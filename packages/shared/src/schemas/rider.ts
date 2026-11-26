@@ -80,16 +80,32 @@ export const deliverySchema = z.object({
 });
 export type Delivery = z.infer<typeof deliverySchema>;
 
+/** One order inside a batched job offer. */
+export const jobOfferOrderSchema = z.object({
+  orderId: idSchema,
+  code: z.string(),
+  merchantName: z.string(),
+  pickupLocation: latLngSchema,
+  dropoffLocation: latLngSchema,
+  collectCentavos: nonNegativeCentavosSchema,
+});
+export type JobOfferOrder = z.infer<typeof jobOfferOrderSchema>;
+
 export const jobOfferSchema = z.object({
+  /** Accept/decline this id (POST /v1/rider/offers/:offerId/accept|decline). */
+  offerId: idSchema,
   deliveryId: idSchema,
+  /** First order of the job; `orders` lists all of them when the job is batched. */
   orderId: idSchema,
   merchantName: z.string(),
   pickupLocation: latLngSchema,
   dropoffLocation: latLngSchema,
   distanceMeters: z.number().int().nonnegative(),
   riderFeeCentavos: nonNegativeCentavosSchema,
+  /** Total COD across the job's orders. */
   collectCentavos: nonNegativeCentavosSchema,
   expiresAt: timestampSchema,
+  orders: z.array(jobOfferOrderSchema).min(1).optional(),
 });
 export type JobOffer = z.infer<typeof jobOfferSchema>;
 

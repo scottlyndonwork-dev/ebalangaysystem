@@ -129,6 +129,8 @@ export const fil: Resources = {
     CONFLICT: 'May ibang nagbago nito. Paki-refresh at subukan ulit.',
     INVALID_TRANSITION: 'Hindi na puwedeng i-update ang order sa ganitong paraan.', // TODO(native-review)
     IDEMPOTENCY_CONFLICT: 'Pinoproseso na ang request na ito.',
+    OFFER_UNAVAILABLE: 'Hindi na available ang job na ito.', // TODO(native-review)
+    RIDER_ON_DELIVERY: 'Tapusin muna ang kasalukuyang delivery.', // TODO(native-review)
     OTP_INVALID: 'Mali ang code.',
     OTP_EXPIRED: 'Nag-expire na ang code. Humingi ng bago.',
     STORE_CLOSED: 'Sarado ang tindahan ngayon.',
@@ -204,6 +206,36 @@ export const fil: Resources = {
     },
     chatMessage: { title: 'Bagong mensahe', body: '{{from}}: {{text}}' },
     jobOffer: { title: 'Bagong delivery', body: 'Pickup sa {{store}}. Kita: {{fee}}.' }, // TODO(native-review)
+    // TODO(native-review): 2D dispatch strings below
+    jobOfferBatch: {
+      title: 'Bagong batch na delivery',
+      body: '{{count}} order. Unang pickup sa {{store}}. Kita: {{fee}}.',
+    },
+    jobCancelled: {
+      title: 'Binawi ang job',
+      body: 'Hindi na available ang delivery job mula sa {{store}}.',
+    },
+    deliveryCode: {
+      title: 'Iyong delivery code',
+      body: 'Ibigay ang code na {{otp}} sa rider kapag natanggap mo na ang order {{code}}.',
+      sms: 'eBalangay: Ang delivery code mo para sa order {{code}} ay {{otp}}. Ibigay lang ito sa rider kapag natanggap mo na ang order.',
+    },
+    deliveryDelayed: {
+      title: 'Naantala ang delivery',
+      body: 'May naiulat na antala ang rider sa order {{code}}. Darating bandang {{time}}.',
+    },
+    areYouOk: {
+      title: 'Okay ka lang ba?',
+      body: 'Hindi ka gumagalaw nang {{minutes}} minuto. I-tap para sabihing okay ka.',
+    },
+    codRemittanceConfirmed: {
+      title: 'Kumpirmado ang remittance',
+      body: 'Nakumpirma ang COD remittance mo na {{amount}}.',
+    },
+    codRemittanceRejected: {
+      title: 'Hindi nakumpirma ang remittance',
+      body: 'Hindi nakumpirma ang COD remittance mo na {{amount}}: {{reason}}.',
+    },
     staffInvite: {
       sms: 'Idinagdag ka sa {{store}} sa eBalangay. Mag-sign in sa eBalangay Merchant app gamit ang numerong ito.', // TODO(native-review)
     },

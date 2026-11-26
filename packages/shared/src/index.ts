@@ -14,6 +14,7 @@ export * from './schemas/browse.js';
 export * from './schemas/cart.js';
 export * from './schemas/catalog.js';
 export * from './schemas/common.js';
+export * from './schemas/dispatch.js';
 export * from './schemas/engagement.js';
 export * from './schemas/finance.js';
 export * from './schemas/merchant.js';

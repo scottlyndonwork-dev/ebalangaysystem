@@ -1,5 +1,10 @@
 import { z } from 'zod';
-import { orderStatusSchema, prepUpdateSchema } from './enums.js';
+import {
+  incidentSeveritySchema,
+  incidentTypeSchema,
+  orderStatusSchema,
+  prepUpdateSchema,
+} from './enums.js';
 import { orderActorSchema } from './order-state-machine.js';
 import { basisPointsSchema, idSchema, latLngSchema, timestampSchema } from './schemas/common.js';
 import { notificationSchema } from './schemas/engagement.js';
@@ -17,7 +22,7 @@ export const SocketEvent = {
   RIDER_LOCATION: 'rider.location',
   RIDER_JOB_OFFER: 'rider.job_offer',
   RIDER_JOB_CANCELLED: 'rider.job_cancelled',
-  /** Safety monitor: helmet-selfie reminder or auto-offline (rider room). */
+  /** Safety monitor: helmet-selfie reminder, auto-offline or "Are you okay?" (rider room). */
   RIDER_SAFETY: 'rider.safety',
   MERCHANT_NEW_ORDER: 'merchant.new_order',
   MERCHANT_ORDER_CANCELLED: 'merchant.order_cancelled',
@@ -35,6 +40,8 @@ export const SocketEvent = {
   ADMIN_ORDER_ALERT: 'admin.order_alert',
   /** A rider needs ops attention (e.g. no GPS during an active delivery). */
   ADMIN_RIDER_ALERT: 'admin.rider_alert',
+  /** A rider filed an incident report (admin room). */
+  ADMIN_INCIDENT: 'admin.incident',
   /** A recurring order ran: placed or skipped (customer's user room). */
   SUBSCRIPTION_RUN: 'subscription.run',
   NOTIFICATION_CREATED: 'notification.created',
@@ -95,9 +102,11 @@ export const socketEventSchemas = {
     z.object({
       riderId: idSchema,
       shiftId: idSchema,
-      kind: z.enum(['helmet_reminder', 'auto_offline']),
-      /** Minutes online without a passed helmet selfie. */
+      kind: z.enum(['helmet_reminder', 'auto_offline', 'are_you_ok']),
+      /** Minutes online without a passed helmet selfie; for are_you_ok, minutes without moving. */
       minutes: z.number().int().nonnegative(),
+      /** The delivery an are_you_ok check is about. */
+      deliveryId: idSchema.optional(),
     }),
   ),
   [SocketEvent.MERCHANT_NEW_ORDER]: socketEnvelope(
@@ -142,8 +151,14 @@ export const socketEventSchemas = {
       orderId: idSchema,
       code: z.string(),
       status: orderStatusSchema,
-      kind: z.enum(['no_rider']),
+      /**
+       * no_rider: accepted without a rider too long; dispatch_failed: the widest search radius
+       * timed out; otp_locked: too many wrong delivery codes; cod_mismatch: cash collected
+       * differs from what was due.
+       */
+      kind: z.enum(['no_rider', 'dispatch_failed', 'otp_locked', 'cod_mismatch']),
       minutes: z.number().int().nonnegative(),
+      deliveryId: idSchema.optional(),
     }),
   ),
   [SocketEvent.ADMIN_RIDER_ALERT]: socketEnvelope(
@@ -151,10 +166,21 @@ export const socketEventSchemas = {
       riderId: idSchema,
       deliveryId: idSchema,
       orderIds: z.array(idSchema),
-      kind: z.enum(['no_gps']),
+      /** no_gps: pings stopped; no_response: an "Are you okay?" check went unanswered. */
+      kind: z.enum(['no_gps', 'no_response']),
       /** Minutes since the last ping (or since assignment when it never pinged). */
       minutes: z.number().int().nonnegative(),
       lastSeenAt: timestampSchema.nullable(),
+    }),
+  ),
+  [SocketEvent.ADMIN_INCIDENT]: socketEnvelope(
+    z.object({
+      incidentId: idSchema,
+      riderId: idSchema,
+      orderId: idSchema.nullable(),
+      type: incidentTypeSchema,
+      severity: incidentSeveritySchema,
+      location: latLngSchema.nullable(),
     }),
   ),
   [SocketEvent.SUBSCRIPTION_RUN]: socketEnvelope(

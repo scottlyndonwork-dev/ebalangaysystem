@@ -129,6 +129,8 @@ export const en = {
     CONFLICT: 'This was changed by someone else. Please refresh and try again.',
     INVALID_TRANSITION: 'This order can no longer be updated that way.',
     IDEMPOTENCY_CONFLICT: 'This request is already being processed.',
+    OFFER_UNAVAILABLE: 'This job is no longer available.',
+    RIDER_ON_DELIVERY: 'Finish your current delivery first.',
     OTP_INVALID: 'That code is incorrect.',
     OTP_EXPIRED: 'That code has expired. Please request a new one.',
     STORE_CLOSED: 'This store is closed right now.',
@@ -201,6 +203,35 @@ export const en = {
     },
     chatMessage: { title: 'New message', body: '{{from}}: {{text}}' },
     jobOffer: { title: 'New delivery job', body: 'Pickup at {{store}}. Earn {{fee}}.' },
+    jobOfferBatch: {
+      title: 'New batched job',
+      body: '{{count}} orders. First pickup at {{store}}. Earn {{fee}}.',
+    },
+    jobCancelled: {
+      title: 'Job withdrawn',
+      body: 'The delivery job from {{store}} is no longer available.',
+    },
+    deliveryCode: {
+      title: 'Your delivery code',
+      body: 'Give code {{otp}} to your rider when you receive order {{code}}.',
+      sms: 'eBalangay: Your delivery code for order {{code}} is {{otp}}. Give it to your rider only when you receive your order.',
+    },
+    deliveryDelayed: {
+      title: 'Delivery delayed',
+      body: 'Your rider reported a delay on order {{code}}. New arrival around {{time}}.',
+    },
+    areYouOk: {
+      title: 'Are you okay?',
+      body: 'You have not moved for {{minutes}} minutes. Tap to tell us you are okay.',
+    },
+    codRemittanceConfirmed: {
+      title: 'Remittance confirmed',
+      body: 'Your COD remittance of {{amount}} was confirmed.',
+    },
+    codRemittanceRejected: {
+      title: 'Remittance not confirmed',
+      body: 'Your COD remittance of {{amount}} was not confirmed: {{reason}}.',
+    },
     staffInvite: {
       sms: 'You were added to {{store}} on eBalangay. Sign in to the eBalangay Merchant app with this number.',
     },

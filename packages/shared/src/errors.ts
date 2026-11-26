@@ -10,6 +10,10 @@ export const ErrorCode = {
   CONFLICT: 'CONFLICT',
   INVALID_TRANSITION: 'INVALID_TRANSITION',
   IDEMPOTENCY_CONFLICT: 'IDEMPOTENCY_CONFLICT',
+  /** The job offer expired, was withdrawn, or another rider took the job. */
+  OFFER_UNAVAILABLE: 'OFFER_UNAVAILABLE',
+  /** The rider cannot do this while on a delivery (e.g. go offline). */
+  RIDER_ON_DELIVERY: 'RIDER_ON_DELIVERY',
   OTP_INVALID: 'OTP_INVALID',
   OTP_EXPIRED: 'OTP_EXPIRED',
   STORE_CLOSED: 'STORE_CLOSED',
@@ -36,6 +40,8 @@ export const ERROR_HTTP_STATUS: Record<ErrorCode, number> = {
   CONFLICT: 409,
   INVALID_TRANSITION: 409,
   IDEMPOTENCY_CONFLICT: 409,
+  OFFER_UNAVAILABLE: 409,
+  RIDER_ON_DELIVERY: 409,
   OTP_INVALID: 400,
   OTP_EXPIRED: 400,
   STORE_CLOSED: 422,

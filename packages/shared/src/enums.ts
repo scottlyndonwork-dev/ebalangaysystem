@@ -194,6 +194,117 @@ export const DeliveryStatus = {
 export type DeliveryStatus = ValueOf<typeof DeliveryStatus>;
 export const deliveryStatusSchema = zEnum(DeliveryStatus);
 
+export const DeliveryOfferStatus = {
+  OFFERED: 'offered',
+  ACCEPTED: 'accepted',
+  DECLINED: 'declined',
+  EXPIRED: 'expired',
+  /** Withdrawn by the server (batch re-plan, admin assign, order cancelled). */
+  SUPERSEDED: 'superseded',
+} as const;
+export type DeliveryOfferStatus = ValueOf<typeof DeliveryOfferStatus>;
+export const deliveryOfferStatusSchema = zEnum(DeliveryOfferStatus);
+
+/** One row per dispatch step in `dispatch_attempts`. */
+export const DispatchOutcome = {
+  OFFERED: 'offered',
+  ACCEPTED: 'accepted',
+  DECLINED: 'declined',
+  EXPIRED: 'expired',
+  SUPERSEDED: 'superseded',
+  NO_CANDIDATES: 'no_candidates',
+  RADIUS_WIDENED: 'radius_widened',
+  ESCALATED: 'escalated',
+  MANUAL_ASSIGN: 'manual_assign',
+  REASSIGNED: 'reassigned',
+  BATCHED: 'batched',
+} as const;
+export type DispatchOutcome = ValueOf<typeof DispatchOutcome>;
+export const dispatchOutcomeSchema = zEnum(DispatchOutcome);
+
+export const OfferDeclineReason = {
+  TOO_FAR: 'too_far',
+  LOW_FEE: 'low_fee',
+  BUSY: 'busy',
+  VEHICLE_ISSUE: 'vehicle_issue',
+  ENDING_SHIFT: 'ending_shift',
+  OTHER: 'other',
+} as const;
+export type OfferDeclineReason = ValueOf<typeof OfferDeclineReason>;
+export const offerDeclineReasonSchema = zEnum(OfferDeclineReason);
+
+export const DeliveryLegKind = { PICKUP: 'pickup', DROPOFF: 'dropoff' } as const;
+export type DeliveryLegKind = ValueOf<typeof DeliveryLegKind>;
+export const deliveryLegKindSchema = zEnum(DeliveryLegKind);
+
+export const DeliveryLegStatus = {
+  PENDING: 'pending',
+  ARRIVED: 'arrived',
+  COMPLETED: 'completed',
+  /** Order cancelled or failed: the stop is dropped from the route. */
+  SKIPPED: 'skipped',
+} as const;
+export type DeliveryLegStatus = ValueOf<typeof DeliveryLegStatus>;
+export const deliveryLegStatusSchema = zEnum(DeliveryLegStatus);
+
+export const DeliveryProofType = {
+  PHOTO: 'photo',
+  /** Left at the door (contactless order): photo of the drop spot. */
+  CONTACTLESS_PHOTO: 'contactless_photo',
+  /** Photo taken on a failed delivery attempt. */
+  FAILED_ATTEMPT_PHOTO: 'failed_attempt_photo',
+  PIN: 'pin',
+} as const;
+export type DeliveryProofType = ValueOf<typeof DeliveryProofType>;
+export const deliveryProofTypeSchema = zEnum(DeliveryProofType);
+
+export const DeliveryFailReason = {
+  CUSTOMER_UNREACHABLE: 'customer_unreachable',
+  CUSTOMER_REFUSED: 'customer_refused',
+  WRONG_ADDRESS: 'wrong_address',
+  UNSAFE_LOCATION: 'unsafe_location',
+  ITEM_DAMAGED: 'item_damaged',
+  OTHER: 'other',
+} as const;
+export type DeliveryFailReason = ValueOf<typeof DeliveryFailReason>;
+export const deliveryFailReasonSchema = zEnum(DeliveryFailReason);
+
+export const CodRemittanceMethod = {
+  GCASH: 'gcash',
+  MAYA: 'maya',
+  CASH_HUB: 'cash_hub',
+} as const;
+export type CodRemittanceMethod = ValueOf<typeof CodRemittanceMethod>;
+export const codRemittanceMethodSchema = zEnum(CodRemittanceMethod);
+
+export const CodRemittanceStatus = {
+  PENDING: 'pending',
+  CONFIRMED: 'confirmed',
+  REJECTED: 'rejected',
+} as const;
+export type CodRemittanceStatus = ValueOf<typeof CodRemittanceStatus>;
+export const codRemittanceStatusSchema = zEnum(CodRemittanceStatus);
+
+export const IncidentType = {
+  ACCIDENT: 'accident',
+  HARASSMENT: 'harassment',
+  VEHICLE: 'vehicle',
+  CUSTOMER_UNREACHABLE: 'customer_unreachable',
+  SOS: 'sos',
+  OTHER: 'other',
+} as const;
+export type IncidentType = ValueOf<typeof IncidentType>;
+export const incidentTypeSchema = zEnum(IncidentType);
+
+export const IncidentSeverity = {
+  LOW: 'low',
+  MEDIUM: 'medium',
+  HIGH: 'high',
+  CRITICAL: 'critical',
+} as const;
+export type IncidentSeverity = ValueOf<typeof IncidentSeverity>;
+export const incidentSeveritySchema = zEnum(IncidentSeverity);
+
 export const WalletTransactionType = {
   TOP_UP: 'top_up',
   PAYMENT: 'payment',
