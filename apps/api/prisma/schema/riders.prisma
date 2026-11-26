@@ -1,24 +1,29 @@
 model Rider {
-  id                 String                                 @id @default(uuid(7)) @db.Uuid
-  userId             String                                 @unique @map("user_id") @db.Uuid
-  status             RiderStatus                            @default(offline)
-  verificationStatus RiderVerificationStatus                @default(pending) @map("verification_status")
-  vehicleType        VehicleType                            @map("vehicle_type")
-  plateNumber        String?                                @map("plate_number")
-  licenseNumberEnc   String?                                @map("license_number_enc")
+  id                  String                                 @id @default(uuid(7)) @db.Uuid
+  userId              String                                 @unique @map("user_id") @db.Uuid
+  status              RiderStatus                            @default(offline)
+  verificationStatus  RiderVerificationStatus                @default(pending) @map("verification_status")
+  vehicleType         VehicleType                            @map("vehicle_type")
+  plateNumber         String?                                @map("plate_number")
+  licenseNumberEnc    String?                                @map("license_number_enc")
   /// Last known position; live pings go to Redis GEO, this is a periodic snapshot.
-  lastLat            Float?                                 @map("last_lat")
-  lastLng            Float?                                 @map("last_lng")
-  lastLocation       Unsupported("geography(Point, 4326)")? @map("last_location")
-  lastLocationAt     DateTime?                              @map("last_location_at") @db.Timestamptz(3)
-  ratingAverage      Decimal                                @default(0) @map("rating_average") @db.Decimal(3, 2)
-  ratingCount        Int                                    @default(0) @map("rating_count")
+  lastLat             Float?                                 @map("last_lat")
+  lastLng             Float?                                 @map("last_lng")
+  lastLocation        Unsupported("geography(Point, 4326)")? @map("last_location")
+  lastLocationAt      DateTime?                              @map("last_location_at") @db.Timestamptz(3)
+  ratingAverage       Decimal                                @default(0) @map("rating_average") @db.Decimal(3, 2)
+  ratingCount         Int                                    @default(0) @map("rating_count")
   /// Max unremitted COD cash before the rider is blocked from COD jobs.
-  codLimitCentavos   BigInt                                 @default(500000) @map("cod_limit_centavos")
-  codBalanceCentavos BigInt                                 @default(0) @map("cod_balance_centavos")
-  version            Int                                    @default(0)
-  createdAt          DateTime                               @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt          DateTime                               @updatedAt @map("updated_at") @db.Timestamptz(3)
+  codLimitCentavos    BigInt                                 @default(500000) @map("cod_limit_centavos")
+  codBalanceCentavos  BigInt                                 @default(0) @map("cod_balance_centavos")
+  /// 0-100, recomputed nightly (acceptance, completion, rating); boosts ranking at peak hours.
+  trustScore          Int                                    @default(50) @map("trust_score")
+  /// Admin override; wins over the computed score while set.
+  trustScoreOverride  Int?                                   @map("trust_score_override")
+  trustScoreUpdatedAt DateTime?                              @map("trust_score_updated_at") @db.Timestamptz(3)
+  version             Int                                    @default(0)
+  createdAt           DateTime                               @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime                               @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   user              User                 @relation(fields: [userId], references: [id], onDelete: Restrict)
   documents         RiderDocument[]
@@ -39,6 +44,7 @@ model Rider {
   reviews           Review[]
   payouts           Payout[]
   settlements       Settlement[]
+  dispatchAttempts  DispatchAttempt[]
 
   @@index([status])
   @@index([verificationStatus])
@@ -107,6 +113,11 @@ model Delivery {
   version           Int                  @default(0)
   assignedAt        DateTime?            @map("assigned_at") @db.Timestamptz(3)
   completedAt       DateTime?            @map("completed_at") @db.Timestamptz(3)
+  /// Start of the current search round; the overall timeout runs from here.
+  searchStartedAt   DateTime?            @map("search_started_at") @db.Timestamptz(3)
+  searchRadiusM     Int?                 @map("search_radius_m")
+  /// Set when the widest radius timed out and ops was alerted.
+  escalatedAt       DateTime?            @map("escalated_at") @db.Timestamptz(3)
   createdAt         DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt         DateTime             @updatedAt @map("updated_at") @db.Timestamptz(3)
   rider             Rider?               @relation(fields: [riderId], references: [id], onDelete: SetNull)
@@ -115,9 +126,11 @@ model Delivery {
   breadcrumbs       DeliveryBreadcrumb[]
   offers            DeliveryOffer[]
   insuranceSessions InsuranceSession[]
+  dispatchAttempts  DispatchAttempt[]
 
   @@index([riderId, status])
   @@index([status, createdAt])
+  @@index([status, searchStartedAt])
   @@index([zoneId])
   @@map("deliveries")
 }
@@ -136,6 +149,9 @@ model DeliveryLeg {
   status      String                                 @default("pending")
   arrivedAt   DateTime?                              @map("arrived_at") @db.Timestamptz(3)
   completedAt DateTime?                              @map("completed_at") @db.Timestamptz(3)
+  /// Drop-off OTP, encrypted (shown to the customer, checked at hand-over).
+  otpEnc      String?                                @map("otp_enc")
+  otpAttempts Int                                    @default(0) @map("otp_attempts")
   delivery    Delivery                               @relation(fields: [deliveryId], references: [id], onDelete: Cascade)
   order       Order                                  @relation(fields: [orderId], references: [id], onDelete: Cascade)
   proofs      DeliveryProof[]
@@ -165,19 +181,21 @@ model DeliveryBreadcrumb {
 }
 
 model DeliveryOffer {
-  id          String    @id @default(uuid(7)) @db.Uuid
-  deliveryId  String    @map("delivery_id") @db.Uuid
-  riderId     String    @map("rider_id") @db.Uuid
+  id          String            @id @default(uuid(7)) @db.Uuid
+  deliveryId  String            @map("delivery_id") @db.Uuid
+  riderId     String            @map("rider_id") @db.Uuid
   /// offered | accepted | declined | expired
-  status      String    @default("offered")
-  expiresAt   DateTime  @map("expires_at") @db.Timestamptz(3)
-  respondedAt DateTime? @map("responded_at") @db.Timestamptz(3)
-  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
-  delivery    Delivery  @relation(fields: [deliveryId], references: [id], onDelete: Cascade)
-  rider       Rider     @relation(fields: [riderId], references: [id], onDelete: Cascade)
+  status      String            @default("offered")
+  expiresAt   DateTime          @map("expires_at") @db.Timestamptz(3)
+  respondedAt DateTime?         @map("responded_at") @db.Timestamptz(3)
+  createdAt   DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  delivery    Delivery          @relation(fields: [deliveryId], references: [id], onDelete: Cascade)
+  rider       Rider             @relation(fields: [riderId], references: [id], onDelete: Cascade)
+  attempts    DispatchAttempt[]
 
   @@index([deliveryId])
   @@index([riderId, status])
+  @@index([status, expiresAt])
   @@map("delivery_offers")
 }
 
@@ -200,7 +218,11 @@ model CodCollection {
   id             String         @id @default(uuid(7)) @db.Uuid
   orderId        String         @unique @map("order_id") @db.Uuid
   riderId        String         @map("rider_id") @db.Uuid
+  /// Collected by the rider.
   amountCentavos BigInt         @map("amount_centavos")
+  /// What the server said was due; differs from amount only with a note (ops alerted).
+  dueCentavos    BigInt         @default(0) @map("due_centavos")
+  note           String?
   remittanceId   String?        @map("remittance_id") @db.Uuid
   collectedAt    DateTime       @default(now()) @map("collected_at") @db.Timestamptz(3)
   order          Order          @relation(fields: [orderId], references: [id], onDelete: Restrict)
@@ -457,4 +479,35 @@ model SurgeEvent {
   @@index([zoneId, startsAt])
   @@index([ruleId])
   @@map("surge_events")
+}
+
+/// Dispatch log: one row per step (offer, decline, expiry, radius change, escalation, manual assign).
+model DispatchAttempt {
+  id         String         @id @default(uuid(7)) @db.Uuid
+  deliveryId String         @map("delivery_id") @db.Uuid
+  orderId    String?        @map("order_id") @db.Uuid
+  riderId    String?        @map("rider_id") @db.Uuid
+  offerId    String?        @map("offer_id") @db.Uuid
+  /// Search round (radius step), 1-based.
+  round      Int            @default(1)
+  radiusM    Int            @map("radius_m")
+  rank       Int?
+  distanceM  Int?           @map("distance_m")
+  /// offered | accepted | declined | expired | superseded | no_candidates | radius_widened | escalated | manual_assign | reassigned | batched
+  outcome    String
+  reason     String?
+  startedAt  DateTime       @default(now()) @map("started_at") @db.Timestamptz(3)
+  endedAt    DateTime?      @map("ended_at") @db.Timestamptz(3)
+  metadata   Json           @default("{}")
+  delivery   Delivery       @relation(fields: [deliveryId], references: [id], onDelete: Cascade)
+  order      Order?         @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  rider      Rider?         @relation(fields: [riderId], references: [id], onDelete: SetNull)
+  offer      DeliveryOffer? @relation(fields: [offerId], references: [id], onDelete: SetNull)
+
+  @@index([deliveryId, startedAt])
+  @@index([riderId, startedAt])
+  @@index([orderId])
+  @@index([offerId])
+  @@index([outcome])
+  @@map("dispatch_attempts")
 }

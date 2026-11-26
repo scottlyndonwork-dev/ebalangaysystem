@@ -58,6 +58,10 @@ model Order {
   voucherId                        String?                                @map("voucher_id") @db.Uuid
   pointsRedeemed                   Int                                    @default(0) @map("points_redeemed")
   etaAt                            DateTime?                              @map("eta_at") @db.Timestamptz(3)
+  /// When dispatch should start looking for a rider (confirm/release: prep minus rider travel; ready: now).
+  dispatchAt                       DateTime?                              @map("dispatch_at") @db.Timestamptz(3)
+  /// Drop-off needs the customer's OTP (high value, failure history or admin flag).
+  deliveryOtpRequired              Boolean                                @default(false) @map("delivery_otp_required")
   placedAt                         DateTime?                              @map("placed_at") @db.Timestamptz(3)
   confirmedAt                      DateTime?                              @map("confirmed_at") @db.Timestamptz(3)
   preparingAt                      DateTime?                              @map("preparing_at") @db.Timestamptz(3)
@@ -95,6 +99,7 @@ model Order {
   tickets            Ticket[]
   settlementItems    SettlementItem[]
   donations          Donation[]
+  dispatchAttempts   DispatchAttempt[]
 
   @@unique([customerId, idempotencyKey])
   @@index([merchantId, status, createdAt])
@@ -108,6 +113,7 @@ model Order {
   @@index([voucherId])
   @@index([scheduledFor])
   @@index([releasedAt, scheduledFor])
+  @@index([status, dispatchAt])
   @@index([dropoffLocation], type: Gist)
   @@map("orders")
 }
