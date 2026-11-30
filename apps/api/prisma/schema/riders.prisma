@@ -283,7 +283,7 @@ model SafetyCheck {
   id           String      @id @default(uuid(7)) @db.Uuid
   riderId      String      @map("rider_id") @db.Uuid
   shiftId      String?     @map("shift_id") @db.Uuid
-  /// helmet_selfie | vehicle_check
+  /// helmet_selfie | vehicle_check | wellness (answered "Are you okay?")
   type         String
   photoFileKey String?     @map("photo_file_key")
   passed       Boolean

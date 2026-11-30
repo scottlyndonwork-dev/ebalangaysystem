@@ -19,6 +19,8 @@ import { haversineM } from '../../lib/geo.js';
 import type { RedisClient } from '../../redis.js';
 import { transitionOrder } from '../orders/transitions.js';
 import { ETA } from '../pricing/eta.js';
+import { loadSafetySettings } from '../riders/safety-settings.js';
+import { trackMovement } from '../riders/wellness.js';
 
 export const LocationKeys = {
   /** GEO set of every rider's latest position (member = rider id). */
@@ -44,7 +46,7 @@ export const MAX_PING_SKEW_MS = 30_000;
 export const NEARBY_ETA_SECONDS = 120;
 
 /** Orders whose room sees the rider's position. */
-const LIVE: readonly OrderStatus[] = [
+export const LIVE_ORDER_STATUSES: readonly OrderStatus[] = [
   'rider_assigned',
   'rider_at_merchant',
   'picked_up',
@@ -52,7 +54,11 @@ const LIVE: readonly OrderStatus[] = [
   'rider_nearby',
 ];
 /** Rider is carrying the order: show the ETA to the drop-off. */
-const EN_ROUTE: readonly OrderStatus[] = ['picked_up', 'on_the_way', 'rider_nearby'];
+export const EN_ROUTE_STATUSES: readonly OrderStatus[] = [
+  'picked_up',
+  'on_the_way',
+  'rider_nearby',
+];
 
 export interface Breadcrumb {
   id: string;
@@ -113,7 +119,7 @@ export async function ingestRiderLocation(
   if (!latest) return { accepted: 0, nearbyOrderIds: [] };
 
   const orders = await db.order.findMany({
-    where: { riderId, status: { in: [...LIVE] } },
+    where: { riderId, status: { in: [...LIVE_ORDER_STATUSES] } },
     select: {
       id: true,
       version: true,
@@ -161,6 +167,14 @@ export async function ingestRiderLocation(
   if (!seqResult || seqResult[0])
     throw new AppError('SERVICE_UNAVAILABLE', 'Location store failed');
   const version = Number(seqResult[1]);
+  await trackMovement(
+    redis,
+    riderId,
+    latest,
+    deliveryIds.length
+      ? { deliveryIds, thresholdM: (await loadSafetySettings(db)).safetyMoveThresholdM }
+      : null,
+  );
 
   const nearbyOrderIds: string[] = [];
   for (const o of orders) {
@@ -169,7 +183,7 @@ export async function ingestRiderLocation(
         ? { lat: o.dropoffLat, lng: o.dropoffLng }
         : null;
     const etaSeconds =
-      dropoff && EN_ROUTE.includes(o.status) ? driveSeconds(latest, dropoff) : null;
+      dropoff && EN_ROUTE_STATUSES.includes(o.status) ? driveSeconds(latest, dropoff) : null;
     const payload: SocketEventPayload<typeof SocketEvent.RIDER_LOCATION> = {
       eventId: randomUUID(),
       id: riderId,

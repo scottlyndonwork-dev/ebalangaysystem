@@ -101,7 +101,8 @@ export const socketEventSchemas = {
   [SocketEvent.RIDER_SAFETY]: socketEnvelope(
     z.object({
       riderId: idSchema,
-      shiftId: idSchema,
+      /** Always set for helmet_reminder/auto_offline; are_you_ok carries it when a shift is open. */
+      shiftId: idSchema.optional(),
       kind: z.enum(['helmet_reminder', 'auto_offline', 'are_you_ok']),
       /** Minutes online without a passed helmet selfie; for are_you_ok, minutes without moving. */
       minutes: z.number().int().nonnegative(),

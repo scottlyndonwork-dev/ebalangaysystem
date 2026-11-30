@@ -1,59 +1,16 @@
 import { Rooms, SocketEvent } from '@ebalangay/shared';
 import type { Logger } from 'pino';
-import { z } from 'zod';
-import type { Db, Tx } from '../../db.js';
+import type { Db } from '../../db.js';
 import { writeAudit } from '../../lib/audit.js';
 import { writeEvent } from '../../lib/outbox.js';
-import { loadSettings } from '../../lib/settings.js';
 import type { RedisClient } from '../../redis.js';
-import { lastSeen } from '../tracking/location.js';
-
-const minutes = z
-  .number()
-  .int()
-  .min(1)
-  .max(24 * 60);
-
-/** Rider safety knobs (platform_settings rows, snake_case keys). */
-export const safetySettingsSchema = z.object({
-  /** Online this long in a shift without a passed helmet selfie: remind once. */
-  safetySelfieReminderMinutes: minutes,
-  /** ...and this long: set the rider offline (only while not on a delivery). */
-  safetyAutoOfflineMinutes: minutes,
-  /** Active delivery with no GPS ping for this long: alert ops. */
-  safetyGpsStaleMinutes: minutes,
-  /** Picked up, past ETA, and moved less than safetyMoveThresholdM for this long: "Are you okay?". */
-  safetyStillMinutes: minutes,
-  /** Movement below this many metres counts as not moving. */
-  safetyMoveThresholdM: z.number().int().min(10).max(1000),
-  /** No answer to "Are you okay?" within this long: alert ops. */
-  safetyOkTimeoutMinutes: minutes,
-  /** ETA push-back per incident severity. */
-  safetyIncidentDelayMinutes: z.object({
-    low: z.number().int().min(0).max(240),
-    medium: z.number().int().min(0).max(240),
-    high: z.number().int().min(0).max(240),
-    critical: z.number().int().min(0).max(240),
-  }),
-});
-export type SafetySettings = z.infer<typeof safetySettingsSchema>;
-
-export const DEFAULT_SAFETY_SETTINGS: SafetySettings = {
-  safetySelfieReminderMinutes: 15,
-  safetyAutoOfflineMinutes: 30,
-  safetyGpsStaleMinutes: 10,
-  safetyStillMinutes: 10,
-  safetyMoveThresholdM: 50,
-  safetyOkTimeoutMinutes: 5,
-  safetyIncidentDelayMinutes: { low: 5, medium: 10, high: 20, critical: 30 },
-};
-
-export const loadSafetySettings = (db: Db | Tx) =>
-  loadSettings(db, safetySettingsSchema, DEFAULT_SAFETY_SETTINGS);
+import { DELIVERY_ACTIVE } from '../dispatch/legs.js';
+import { EN_ROUTE_STATUSES, lastSeen } from '../tracking/location.js';
+import { loadSafetySettings, type SafetySettings } from './safety-settings.js';
+import { WELLNESS_TTL_S, WellnessKeys } from './wellness.js';
 
 export const SAFETY_BATCH_SIZE = 200;
 export const HELMET_SELFIE = 'helmet_selfie';
-const ACTIVE_DELIVERY = ['assigned', 'at_merchant', 'picked_up'] as const;
 const MARKER_TTL_S = 24 * 3600;
 /** Re-alert a delivery that is still dark after this long. */
 const GPS_ALERT_TTL_S = 30 * 60;
@@ -66,6 +23,10 @@ export interface SafetyResult {
   reminders: number;
   autoOffline: number;
   gpsAlerts: number;
+  /** "Are you okay?" checks sent. */
+  wellnessAsks: number;
+  /** Unanswered checks escalated to ops. */
+  noResponseAlerts: number;
 }
 
 const ago = (now: Date, m: number) => new Date(now.getTime() - m * 60_000);
@@ -78,8 +39,8 @@ async function claim(redis: RedisClient, key: string, ttl: number) {
 }
 
 /**
- * Every minute: helmet-selfie reminders and auto-offline for open shifts, plus an ops alert
- * for active deliveries whose rider stopped sending GPS.
+ * Every minute: helmet-selfie reminders and auto-offline for open shifts, an ops alert for
+ * active deliveries whose rider stopped sending GPS, and the "Are you okay?" wellness check.
  */
 export async function monitorSafety(
   deps: { db: Db; redis: RedisClient; log?: Logger },
@@ -87,7 +48,13 @@ export async function monitorSafety(
 ): Promise<SafetyResult> {
   const { db, redis } = deps;
   const s = await loadSafetySettings(db);
-  const result: SafetyResult = { reminders: 0, autoOffline: 0, gpsAlerts: 0 };
+  const result: SafetyResult = {
+    reminders: 0,
+    autoOffline: 0,
+    gpsAlerts: 0,
+    wellnessAsks: 0,
+    noResponseAlerts: 0,
+  };
 
   // Open shifts of riders still working, with no passed helmet selfie in the shift.
   const shifts = await db.riderShift.findMany({
@@ -146,7 +113,9 @@ export async function monitorSafety(
   }
 
   result.gpsAlerts = await alertDarkDeliveries(deps, s, now);
-  if (result.autoOffline || result.gpsAlerts) deps.log?.warn(result, 'rider safety actions');
+  Object.assign(result, await checkWellness(deps, s, now));
+  if (result.autoOffline || result.gpsAlerts || result.noResponseAlerts)
+    deps.log?.warn(result, 'rider safety actions');
   return result;
 }
 
@@ -207,7 +176,7 @@ async function alertDarkDeliveries(
   const cutoff = ago(now, s.safetyGpsStaleMinutes);
   const deliveries = await deps.db.delivery.findMany({
     where: {
-      status: { in: [...ACTIVE_DELIVERY] },
+      status: { in: [...DELIVERY_ACTIVE] },
       riderId: { not: null },
       // Grace after assignment for the first ping.
       assignedAt: { lt: cutoff },
@@ -257,4 +226,127 @@ async function alertDarkDeliveries(
     }
   }
   return alerts;
+}
+
+/**
+ * Wellness check: a rider carrying an order past its ETA who has not moved for
+ * safetyStillMinutes gets an "Are you okay?" push. No answer (POST /v1/rider/safety/ok or
+ * moving again) within safetyOkTimeoutMinutes alerts ops once per check.
+ */
+async function checkWellness(
+  deps: { db: Db; redis: RedisClient },
+  s: SafetySettings,
+  now: Date,
+): Promise<Pick<SafetyResult, 'wellnessAsks' | 'noResponseAlerts'>> {
+  const { db, redis } = deps;
+  const late = await db.order.findMany({
+    where: { status: { in: [...EN_ROUTE_STATUSES] }, riderId: { not: null }, etaAt: { lt: now } },
+    select: {
+      id: true,
+      deliveryLegs: {
+        where: { kind: 'dropoff', delivery: { status: 'picked_up', riderId: { not: null } } },
+        select: { delivery: { select: { id: true, riderId: true } } },
+        take: 1,
+      },
+    },
+    orderBy: [{ etaAt: 'asc' }, { id: 'asc' }],
+    take: SAFETY_BATCH_SIZE,
+  });
+  const byDelivery = new Map<string, { riderId: string; orderIds: string[] }>();
+  for (const o of late) {
+    const d = o.deliveryLegs[0]?.delivery;
+    if (!d?.riderId) continue;
+    const entry = byDelivery.get(d.id) ?? { riderId: d.riderId, orderIds: [] };
+    entry.orderIds.push(o.id);
+    byDelivery.set(d.id, entry);
+  }
+
+  const out = { wellnessAsks: 0, noResponseAlerts: 0 };
+  for (const [deliveryId, { riderId, orderIds }] of byDelivery) {
+    const anchor = await redis.hget(WellnessKeys.anchor(riderId), 'at');
+    if (!anchor) continue;
+    const stillSince = new Date(Number(anchor));
+    const asked = await redis.get(WellnessKeys.ask(deliveryId));
+
+    if (asked) {
+      const askedAt = Number(asked);
+      if (now.getTime() - askedAt < s.safetyOkTimeoutMinutes * 60_000) continue;
+      const key = WellnessKeys.noResponse(deliveryId, askedAt);
+      if (!(await claim(redis, key, WELLNESS_TTL_S))) continue;
+      const seen = await lastSeen(redis, riderId);
+      try {
+        await db.$transaction((tx) =>
+          writeEvent(tx, {
+            event: SocketEvent.ADMIN_RIDER_ALERT,
+            aggregateType: 'delivery',
+            aggregateId: deliveryId,
+            version: Math.floor(now.getTime() / 60_000),
+            data: {
+              riderId,
+              deliveryId,
+              orderIds,
+              kind: 'no_response',
+              minutes: minutesSince(now, stillSince),
+              lastSeenAt: seen ? seen.at.toISOString() : null,
+            },
+            rooms: [Rooms.admin()],
+            occurredAt: now,
+          }),
+        );
+        out.noResponseAlerts++;
+      } catch (err) {
+        await redis.del(key);
+        throw err;
+      }
+      continue;
+    }
+
+    const still = minutesSince(now, stillSince);
+    if (still < s.safetyStillMinutes) continue;
+    const key = WellnessKeys.ask(deliveryId);
+    if ((await redis.set(key, String(now.getTime()), 'EX', WELLNESS_TTL_S, 'NX')) !== 'OK') {
+      continue;
+    }
+    try {
+      const [rider, shift] = await Promise.all([
+        db.rider.findUniqueOrThrow({ where: { id: riderId }, select: { userId: true } }),
+        db.riderShift.findFirst({
+          where: { riderId, endedAt: null },
+          select: { id: true },
+          orderBy: { startedAt: 'desc' },
+        }),
+      ]);
+      await db.$transaction((tx) =>
+        writeEvent(tx, {
+          event: SocketEvent.RIDER_SAFETY,
+          aggregateType: 'delivery',
+          aggregateId: deliveryId,
+          version: Math.floor(now.getTime() / 60_000),
+          data: {
+            riderId,
+            ...(shift ? { shiftId: shift.id } : {}),
+            deliveryId,
+            kind: 'are_you_ok',
+            minutes: still,
+          },
+          rooms: [Rooms.rider(riderId)],
+          push: {
+            userIds: [rider.userId],
+            titleKey: 'notifications:areYouOk.title',
+            bodyKey: 'notifications:areYouOk.body',
+            params: { minutes: still },
+            category: 'system',
+            app: 'rider',
+            dedupeKey: `delivery:${deliveryId}:are_you_ok:${now.getTime()}`,
+          },
+          occurredAt: now,
+        }),
+      );
+      out.wellnessAsks++;
+    } catch (err) {
+      await redis.del(key);
+      throw err;
+    }
+  }
+  return out;
 }

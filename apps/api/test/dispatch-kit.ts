@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import type { RiderJob } from '@ebalangay/shared';
 import sharp from 'sharp';
 import request from 'supertest';
 import type { OrderStatus } from '../src/generated/prisma/client.js';
@@ -101,5 +102,58 @@ export function dispatchKit(getCtx: () => Ctx, fx: Fx, zoneId: () => string) {
   const accept = (r: KitRider, offerId: string) =>
     api().post(`/v1/rider/offers/${offerId}/accept`).set(bearer(r.token));
 
-  return { api, db, tick, north, move, order, riderAt, openOffer, deliveryOf, attempts, accept };
+  type Leg = RiderJob['legs'][number];
+  const legUrl = (job: RiderJob, leg: Leg, action: string) =>
+    `/v1/rider/deliveries/${job.deliveryId}/legs/${leg.id}/${action}`;
+  const riderPost = (r: KitRider, url: string) => api().post(url).set(bearer(r.token));
+  const pickupOf = (job: RiderJob, orderId: string) =>
+    must(job.legs.find((l) => l.orderId === orderId && l.kind === 'pickup'));
+  const dropoffOf = (job: RiderJob, orderId: string) =>
+    must(job.legs.find((l) => l.orderId === orderId && l.kind === 'dropoff'));
+
+  /** A ready COD order dispatched to a nearby rider who accepted it. */
+  async function acceptedJob(customerNorthM = 1000) {
+    const s = await fx.store();
+    const r = await riderAt(300);
+    const orderId = await order(s, 'ready', customerNorthM);
+    await tick();
+    const offer = must(await openOffer(r.riderId), 'offer');
+    const job = (await accept(r, offer.id).expect(200)).body as RiderJob;
+    return { r, orderId, job };
+  }
+
+  /** acceptedJob, then arrive + pick up (`before` runs between accept and arrive). */
+  async function pickedUp(customerNorthM = 1000, before?: (orderId: string) => Promise<unknown>) {
+    const j = await acceptedJob(customerNorthM);
+    await before?.(j.orderId);
+    await riderPost(j.r, legUrl(j.job, pickupOf(j.job, j.orderId), 'arrive'))
+      .send({})
+      .expect(200);
+    const job = (
+      await riderPost(j.r, legUrl(j.job, pickupOf(j.job, j.orderId), 'pickup'))
+        .send({})
+        .expect(200)
+    ).body as RiderJob;
+    return { ...j, job };
+  }
+
+  return {
+    api,
+    db,
+    tick,
+    north,
+    move,
+    order,
+    riderAt,
+    openOffer,
+    deliveryOf,
+    attempts,
+    accept,
+    legUrl,
+    riderPost,
+    pickupOf,
+    dropoffOf,
+    acceptedJob,
+    pickedUp,
+  };
 }

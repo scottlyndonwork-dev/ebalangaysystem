@@ -11,51 +11,19 @@ const fx = fixtures(() => ctx);
 const ADMIN_IP = '10.8.8.8';
 
 let zoneId = '';
-const { api, db, tick, order, riderAt, openOffer, accept } = dispatchKit(
-  () => ctx,
-  fx,
-  () => zoneId,
-);
+const { api, db, order, legUrl, riderPost, pickupOf, dropoffOf, acceptedJob, pickedUp } =
+  dispatchKit(
+    () => ctx,
+    fx,
+    () => zoneId,
+  );
 
 let admin = '';
 const asAdmin = (method: 'get' | 'post', path: string) =>
   api()[method](`/v1/admin${path}`).set('x-forwarded-for', ADMIN_IP).set(bearer(admin));
 
-type Leg = RiderJob['legs'][number];
-const legUrl = (job: RiderJob, leg: Leg, action: string) =>
-  `/v1/rider/deliveries/${job.deliveryId}/legs/${leg.id}/${action}`;
-const riderPost = (r: KitRider, url: string) => api().post(url).set(bearer(r.token));
-const pickupOf = (job: RiderJob, orderId: string) =>
-  must(job.legs.find((l) => l.orderId === orderId && l.kind === 'pickup'));
-const dropoffOf = (job: RiderJob, orderId: string) =>
-  must(job.legs.find((l) => l.orderId === orderId && l.kind === 'dropoff'));
 const orderRow = async (id: string) => must(await db().order.findUnique({ where: { id } }));
 const riderRow = async (id: string) => must(await db().rider.findUnique({ where: { id } }));
-
-/** A ready COD order dispatched to a nearby rider who accepted it. */
-async function acceptedJob(customerNorthM = 1000) {
-  const s = await fx.store();
-  const r = await riderAt(300);
-  const orderId = await order(s, 'ready', customerNorthM);
-  await tick();
-  const offer = must(await openOffer(r.riderId), 'offer');
-  const job = (await accept(r, offer.id).expect(200)).body as RiderJob;
-  return { r, orderId, job };
-}
-
-async function pickedUp(customerNorthM = 1000, before?: (orderId: string) => Promise<unknown>) {
-  const j = await acceptedJob(customerNorthM);
-  await before?.(j.orderId);
-  await riderPost(j.r, legUrl(j.job, pickupOf(j.job, j.orderId), 'arrive'))
-    .send({})
-    .expect(200);
-  const job = (
-    await riderPost(j.r, legUrl(j.job, pickupOf(j.job, j.orderId), 'pickup'))
-      .send({})
-      .expect(200)
-  ).body as RiderJob;
-  return { ...j, job };
-}
 
 let photo = Buffer.alloc(0);
 const deliver = (
