@@ -15,6 +15,7 @@ import type { RedisClient } from '../../redis.js';
 import { loadOrderOpsSettings } from '../orders/ops-settings.js';
 import { ETA } from '../pricing/eta.js';
 import { LocationKeys } from '../tracking/location.js';
+import { tryBatch } from './batch.js';
 import { findCandidates, ridersNear, setCooldown } from './candidates.js';
 import { firstPickup, jobCodCentavos, jobOrders, type JobRow, loadJob, toJobOffer } from './job.js';
 import { DELIVERY_DONE, DELIVERY_SEARCHING } from './legs.js';
@@ -41,6 +42,8 @@ export interface DispatchScope {
 export interface TickResult {
   locked: boolean;
   started: number;
+  /** Of `started`: orders that joined an open delivery instead of opening one. */
+  batched: number;
   expired: number;
   widened: number;
   escalated: number;
@@ -48,6 +51,11 @@ export interface TickResult {
 }
 
 export type OfferOutcome = 'offered' | 'none' | 'skip';
+
+export interface StartOutcome {
+  offer: OfferOutcome;
+  batched: boolean;
+}
 
 // ---------- helpers ----------
 
@@ -143,8 +151,9 @@ export async function offerNext(
   const since = d.searchStartedAt ?? d.createdAt;
   const round = roundOf(d, s);
 
+  // A superseded offer (job changed under it) was never refused, so that rider stays eligible.
   const tried = await tx.deliveryOffer.findMany({
-    where: { deliveryId, createdAt: { gte: since } },
+    where: { deliveryId, createdAt: { gte: since }, status: { not: 'superseded' } },
     select: { riderId: true },
   });
   const candidates = await findCandidates(tx, redis, {
@@ -252,14 +261,17 @@ async function announceOffer(
 
 // ---------- tick steps ----------
 
-/** Creates the searching delivery for one due order and makes the first offer (null: not due). */
+/**
+ * Starts dispatch for one due order: joins an open delivery when it batches well, else opens a
+ * searching delivery; then makes the next offer. Null: not (or no longer) due.
+ */
 export async function startOrder(
   tx: Tx,
   redis: RedisClient,
   orderId: string,
   s: DispatchSettings,
   now: Date,
-): Promise<OfferOutcome | null> {
+): Promise<StartOutcome | null> {
   await lockOrder(tx, orderId);
   const o = await tx.order.findUniqueOrThrow({
     where: { id: orderId },
@@ -284,6 +296,18 @@ export async function startOrder(
 
   const store = { lat: o.merchant.lat, lng: o.merchant.lng };
   const dropoff = { lat: o.dropoffLat, lng: o.dropoffLng };
+  if (o.merchant.zoneId) {
+    const zoneId = o.merchant.zoneId;
+    const riderEarningCentavos = o.riderEarningCentavos;
+    const joined = await tryBatch(
+      tx,
+      redis,
+      { id: o.id, zoneId, store, dropoff, riderEarningCentavos },
+      s,
+      now,
+    );
+    if (joined !== null) return { offer: joined, batched: true };
+  }
   const d = await tx.delivery.create({
     data: {
       zoneId: o.merchant.zoneId,
@@ -302,7 +326,7 @@ export async function startOrder(
     },
     select: { id: true },
   });
-  return offerNext(tx, redis, d.id, s, now);
+  return { offer: await offerNext(tx, redis, d.id, s, now), batched: false };
 }
 
 async function startDueOrders(
@@ -310,7 +334,7 @@ async function startDueOrders(
   s: DispatchSettings,
   scope: DispatchScope,
   now: Date,
-): Promise<{ started: number; offered: number }> {
+): Promise<{ started: number; batched: number; offered: number }> {
   const ops = await loadOrderOpsSettings(deps.db);
   const horizon = new Date(now.getTime() + DISPATCH_LOOKAHEAD_MINUTES * 60_000);
   const due = await deps.db.order.findMany({
@@ -336,7 +360,7 @@ async function startDueOrders(
     take: DISPATCH_BATCH_SIZE,
   });
 
-  const res = { started: 0, offered: 0 };
+  const res = { started: 0, batched: 0, offered: 0 };
   for (const o of due) {
     if (!o.readyAt) {
       // Leave when the nearest rider would reach the store as the food is ready.
@@ -347,7 +371,8 @@ async function startDueOrders(
     const r = await deps.db.$transaction((tx) => startOrder(tx, deps.redis, o.id, s, now));
     if (r === null) continue;
     res.started++;
-    if (r === 'offered') res.offered++;
+    if (r.batched) res.batched++;
+    if (r.offer === 'offered') res.offered++;
   }
   return res;
 }
@@ -571,6 +596,7 @@ export async function dispatchTick(
   const result: TickResult = {
     locked: true,
     started: 0,
+    batched: 0,
     expired: 0,
     widened: 0,
     escalated: 0,
@@ -585,6 +611,7 @@ export async function dispatchTick(
     const s = await loadDispatchSettings(deps.db);
     const st = await startDueOrders(deps, s, scope, now);
     result.started = st.started;
+    result.batched = st.batched;
     const e = await expireOffers(deps, s, scope, now);
     result.expired = e.expired;
     const a = await advanceSearches(deps, s, scope, now);

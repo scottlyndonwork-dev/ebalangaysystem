@@ -1,96 +1,23 @@
-import { randomUUID } from 'node:crypto';
 import { type JobOffer, Rooms, SocketEvent } from '@ebalangay/shared';
-import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import type { OrderStatus } from '../src/generated/prisma/client.js';
 import { cooldownKey } from '../src/modules/dispatch/candidates.js';
-import { dispatchTick } from '../src/modules/dispatch/engine.js';
-import { transitionOrder } from '../src/modules/orders/transitions.js';
 import { LocationKeys } from '../src/modules/tracking/location.js';
+import { dispatchKit } from './dispatch-kit.js';
 import { bearer, fixtures, must } from './fixtures.js';
 import { buildTestApp } from './helpers.js';
 
 type Ctx = Awaited<ReturnType<typeof buildTestApp>>;
 let ctx: Ctx;
-const api = () => request(ctx.app.server);
-const db = () => ctx.app.db;
 const fx = fixtures(() => ctx);
-type Rider = Awaited<ReturnType<typeof fx.rider>>;
-type Store = Awaited<ReturnType<typeof fx.store>>;
 
 let zoneId = '';
 const secs = (n: number, from: Date) => new Date(from.getTime() + n * 1000);
-const tick = (at = new Date()) => dispatchTick({ db: db(), redis: ctx.app.redis }, at, { zoneId });
-
-/** Metres north of the fixture centre (the store sits at 200 m). */
-const north = (m: number) => ({ lat: fx.center.lat + m / 111_320, lng: fx.center.lng });
-
-const move = (orderId: string, to: OrderStatus, actor: 'merchant' | 'rider', now?: Date) =>
-  db().$transaction((tx) =>
-    transitionOrder(tx, {
-      orderId,
-      to,
-      actor,
-      actorUserId: null,
-      ...(to === 'confirmed' ? { data: { prepTimeMinutes: 15 } } : {}),
-      now,
-    }),
+const { api, db, tick, move, order, riderAt, openOffer, deliveryOf, attempts, accept } =
+  dispatchKit(
+    () => ctx,
+    fx,
+    () => zoneId,
   );
-
-/** A COD order placed through the API, walked to `until` by the merchant. */
-async function order(s: Store, until: OrderStatus = 'ready') {
-  const item = await fx.product(s.merchantId, { price: 10_000 });
-  const c = await fx.customer();
-  const cart = await api()
-    .post('/v1/carts/items')
-    .set(bearer(c.token))
-    .send({ merchantId: s.merchantId, productId: item.id, quantity: 1 })
-    .expect(200);
-  const placed = await api()
-    .post('/v1/orders')
-    .set(bearer(c.token))
-    .set('Idempotency-Key', randomUUID())
-    .send({
-      cartId: (cart.body as { id: string }).id,
-      addressId: c.addressId,
-      paymentMethod: 'cod',
-    })
-    .expect(201);
-  const orderId = (placed.body as { id: string }).id;
-  for (const to of ['confirmed', 'preparing', 'ready'] as const) {
-    await move(orderId, to, 'merchant');
-    if (to === until) break;
-  }
-  return orderId;
-}
-
-/** Approved, online rider in the current zone with a fresh ping `m` metres north. */
-async function riderAt(m: number, at = new Date()): Promise<Rider> {
-  const r = await fx.rider();
-  await api()
-    .post('/v1/rider/location')
-    .set(bearer(r.token))
-    .send({
-      pings: [{ ...north(m), heading: 0, speedMps: 0, accuracyM: 5, recordedAt: at.toISOString() }],
-    })
-    .expect(200);
-  return r;
-}
-
-const openOffer = (riderId: string) =>
-  db().deliveryOffer.findFirst({ where: { riderId, status: 'offered' } });
-const deliveryOf = async (orderId: string) =>
-  must(
-    await db().delivery.findFirst({
-      where: { legs: { some: { orderId } } },
-      include: { legs: { orderBy: { sequence: 'asc' } } },
-    }),
-    'delivery',
-  );
-const attempts = (deliveryId: string) =>
-  db().dispatchAttempt.findMany({ where: { deliveryId }, orderBy: { startedAt: 'asc' } });
-const accept = (r: Rider, offerId: string) =>
-  api().post(`/v1/rider/offers/${offerId}/accept`).set(bearer(r.token));
 
 beforeAll(async () => {
   ctx = await buildTestApp();

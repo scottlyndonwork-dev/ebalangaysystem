@@ -47,6 +47,14 @@ export const setRiderStatusInputSchema = z.object({
 });
 export type SetRiderStatusInput = z.infer<typeof setRiderStatusInputSchema>;
 
+/** POST /v1/rider/status result: the rider's status and the open shift, if any. */
+export const riderStatusResultSchema = z.object({
+  status: riderStatusSchema,
+  shiftId: idSchema.nullable(),
+  shiftStartedAt: timestampSchema.nullable(),
+});
+export type RiderStatusResult = z.infer<typeof riderStatusResultSchema>;
+
 export const riderLocationPingSchema = latLngSchema.extend({
   heading: z.number().min(0).max(360).nullable(),
   speedMps: z.number().min(0).max(100).nullable(),

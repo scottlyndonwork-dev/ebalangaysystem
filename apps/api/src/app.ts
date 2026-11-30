@@ -22,6 +22,7 @@ import { orderChatRoutes } from './modules/orders/chat.js';
 import { merchantOrderRoutes } from './modules/orders/merchant-routes.js';
 import { riderOrderRoutes } from './modules/orders/rider-routes.js';
 import { riderOfferRoutes } from './modules/riders/offer-routes.js';
+import { riderStatusRoutes } from './modules/riders/status-routes.js';
 import {
   orderTrackingLinkRoutes,
   publicTrackingRoutes,
@@ -133,6 +134,7 @@ export async function buildApp({
   await app.register(merchantOrderRoutes, { prefix: '/v1/merchants' });
   await app.register(riderOrderRoutes, { prefix: '/v1/rider/orders' });
   await app.register(riderOfferRoutes, { prefix: '/v1/rider/offers' });
+  await app.register(riderStatusRoutes, { prefix: '/v1/rider/status' });
   await app.register(riderLocationRoutes, { prefix: '/v1/rider/location' });
   await app.register(orderTrackingLinkRoutes, { prefix: '/v1/orders' });
   await app.register(publicTrackingRoutes, { prefix: '/v1/track' });

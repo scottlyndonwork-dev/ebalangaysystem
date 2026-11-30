@@ -190,7 +190,8 @@ export async function startWorkers(deps: WorkerDeps): Promise<WorkerRuntime> {
     QueueName.DISPATCH,
     async () => {
       const r = await dispatchTick({ db, redis: deps.redis, log });
-      if (r.started || r.expired || r.widened || r.escalated) log.debug(r, 'dispatch tick');
+      if (r.started || r.batched || r.expired || r.widened || r.escalated)
+        log.debug(r, 'dispatch tick');
       return r;
     },
     { ...base, concurrency: 1 },

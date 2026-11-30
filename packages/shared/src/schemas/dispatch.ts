@@ -206,6 +206,8 @@ export type RiderIncidentView = z.infer<typeof riderIncidentSchema>;
 // ---------- Admin: dispatch ----------
 
 export const dispatchQueueQuerySchema = cursorPageQuerySchema.extend({
+  /** Delivery id (time-ordered UUIDv7): the queue runs oldest first. */
+  cursor: idSchema.optional(),
   state: z.enum(['all', 'searching', 'escalated']).default('all'),
   zoneId: idSchema.optional(),
 });
@@ -248,6 +250,12 @@ export const dispatchAttemptSchema = z.object({
 });
 export type DispatchAttemptView = z.infer<typeof dispatchAttemptSchema>;
 
+/** GET /v1/admin/deliveries/:id/attempts: oldest first; cursor = attempt id. */
+export const dispatchAttemptQuerySchema = cursorPageQuerySchema.extend({
+  cursor: idSchema.optional(),
+});
+export type DispatchAttemptQuery = z.infer<typeof dispatchAttemptQuerySchema>;
+
 /** POST /v1/admin/deliveries/:id/assign — assign, or reassign before pickup. */
 export const adminAssignRiderInputSchema = z.object({
   riderId: idSchema,
@@ -267,3 +275,13 @@ export const riderTrustScoreOverrideInputSchema = z.object({
   note: z.string().trim().min(1).max(500),
 });
 export type RiderTrustScoreOverrideInput = z.infer<typeof riderTrustScoreOverrideInputSchema>;
+
+export const riderTrustScoreSchema = z.object({
+  riderId: idSchema,
+  /** Nightly computed score. */
+  trustScore: z.number().int().min(0).max(100),
+  trustScoreOverride: z.number().int().min(0).max(100).nullable(),
+  /** What dispatch uses: the override when set, else the computed score. */
+  effectiveTrustScore: z.number().int().min(0).max(100),
+});
+export type RiderTrustScore = z.infer<typeof riderTrustScoreSchema>;
