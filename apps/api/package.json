@@ -15,7 +15,8 @@
     "prisma:validate": "prisma validate",
     "prisma:format": "prisma format",
     "db:generate": "prisma generate",
-    "db:test:reset": "node scripts/db-test-reset.mjs"
+    "db:test:reset": "node scripts/db-test-reset.mjs",
+    "sim:dispatch": "tsx scripts/sim-dispatch.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1171.0",

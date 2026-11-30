@@ -4,6 +4,7 @@ import type { Db } from '../../db.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { AppError } from '../../lib/errors.js';
 import { writeEvent } from '../../lib/outbox.js';
+import { allRows } from '../../lib/paging.js';
 import type { RedisClient } from '../../redis.js';
 import { loadOrderOpsSettings } from './ops-settings.js';
 import { transitionOrder } from './transitions.js';
@@ -83,24 +84,26 @@ export async function sweepStaleOrders(
     result.merchantTimeouts += await cancel(o, CancelReason.MERCHANT_TIMEOUT);
 
   const cutoff = ago(now, s.noRiderAlertMinutes);
-  const stuck = await db.order.findMany({
-    where: {
-      status: { in: ['confirmed', 'preparing', 'ready'] },
-      riderId: null,
-      type: { not: 'pos' },
-      OR: [{ scheduledFor: null, confirmedAt: { lt: cutoff } }, { releasedAt: { lt: cutoff } }],
-    },
-    select: {
-      id: true,
-      code: true,
-      version: true,
-      status: true,
-      confirmedAt: true,
-      releasedAt: true,
-    },
-    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-    take: SWEEP_BATCH_SIZE,
-  });
+  const stuck = await allRows(SWEEP_BATCH_SIZE, (p) =>
+    db.order.findMany({
+      where: {
+        status: { in: ['confirmed', 'preparing', 'ready'] },
+        riderId: null,
+        type: { not: 'pos' },
+        OR: [{ scheduledFor: null, confirmedAt: { lt: cutoff } }, { releasedAt: { lt: cutoff } }],
+      },
+      select: {
+        id: true,
+        code: true,
+        version: true,
+        status: true,
+        confirmedAt: true,
+        releasedAt: true,
+      },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      ...p,
+    }),
+  );
   for (const o of stuck) {
     // Once per order per day; the marker is dropped again if the write fails.
     const key = noRiderAlertKey(o.id);

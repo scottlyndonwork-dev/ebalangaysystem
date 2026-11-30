@@ -1,7 +1,7 @@
 import { SocketEvent, type WeatherReading, type WeatherSurgeEvent } from '@ebalangay/shared';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { HELMET_SELFIE, monitorSafety } from '../src/modules/riders/safety.js';
+import { HELMET_SELFIE, monitorSafety, SAFETY_BATCH_SIZE } from '../src/modules/riders/safety.js';
 import { LocationKeys } from '../src/modules/tracking/location.js';
 import { MemoryWeatherFeed } from '../src/modules/weather/feed.js';
 import {
@@ -154,6 +154,26 @@ describe('safety monitor: GPS', () => {
     expect(b[0]?.payload).toMatchObject({ data: { minutes: 12 } });
     expect(await events(live.deliveryId)).toHaveLength(0);
     expect(await events(fresh.deliveryId)).toHaveLength(0);
+  });
+
+  it('still reaches a newer dark delivery behind a full batch of older, already-alerted ones', async () => {
+    const old = await fx.rider();
+    await db().delivery.createMany({
+      data: Array.from({ length: SAFETY_BATCH_SIZE + 1 }, () => ({
+        riderId: old.riderId,
+        status: 'picked_up' as const,
+        assignedAt: ago(24 * 60),
+      })),
+    });
+    await monitor();
+    const newer = await delivery(15);
+    await monitor();
+    expect(await events(newer.deliveryId, SocketEvent.ADMIN_RIDER_ALERT)).toHaveLength(1);
+    // Close them so the bulk rows don't slow later monitor runs.
+    await db().delivery.updateMany({
+      where: { riderId: { in: [old.riderId, newer.riderId] } },
+      data: { status: 'delivered' },
+    });
   });
 });
 

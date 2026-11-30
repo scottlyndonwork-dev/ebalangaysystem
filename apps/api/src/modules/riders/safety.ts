@@ -2,6 +2,7 @@ import { Rooms, SocketEvent } from '@ebalangay/shared';
 import type { Logger } from 'pino';
 import type { Db } from '../../db.js';
 import { writeAudit } from '../../lib/audit.js';
+import { allRows } from '../../lib/paging.js';
 import { writeEvent } from '../../lib/outbox.js';
 import type { RedisClient } from '../../redis.js';
 import { DELIVERY_ACTIVE } from '../dispatch/legs.js';
@@ -57,21 +58,23 @@ export async function monitorSafety(
   };
 
   // Open shifts of riders still working, with no passed helmet selfie in the shift.
-  const shifts = await db.riderShift.findMany({
-    where: {
-      endedAt: null,
-      startedAt: { lt: ago(now, s.safetySelfieReminderMinutes) },
-      rider: { status: { in: ['online', 'on_delivery'] } },
-      safetyChecks: { none: { type: HELMET_SELFIE, passed: true } },
-    },
-    select: {
-      id: true,
-      startedAt: true,
-      rider: { select: { id: true, userId: true, status: true } },
-    },
-    orderBy: [{ startedAt: 'asc' }, { id: 'asc' }],
-    take: SAFETY_BATCH_SIZE,
-  });
+  const shifts = await allRows(SAFETY_BATCH_SIZE, (p) =>
+    db.riderShift.findMany({
+      where: {
+        endedAt: null,
+        startedAt: { lt: ago(now, s.safetySelfieReminderMinutes) },
+        rider: { status: { in: ['online', 'on_delivery'] } },
+        safetyChecks: { none: { type: HELMET_SELFIE, passed: true } },
+      },
+      select: {
+        id: true,
+        startedAt: true,
+        rider: { select: { id: true, userId: true, status: true } },
+      },
+      orderBy: [{ startedAt: 'asc' }, { id: 'asc' }],
+      ...p,
+    }),
+  );
 
   for (const shift of shifts) {
     const online = minutesSince(now, shift.startedAt);
@@ -174,22 +177,24 @@ async function alertDarkDeliveries(
   now: Date,
 ): Promise<number> {
   const cutoff = ago(now, s.safetyGpsStaleMinutes);
-  const deliveries = await deps.db.delivery.findMany({
-    where: {
-      status: { in: [...DELIVERY_ACTIVE] },
-      riderId: { not: null },
-      // Grace after assignment for the first ping.
-      assignedAt: { lt: cutoff },
-    },
-    select: {
-      id: true,
-      riderId: true,
-      assignedAt: true,
-      legs: { select: { orderId: true } },
-    },
-    orderBy: [{ assignedAt: 'asc' }, { id: 'asc' }],
-    take: SAFETY_BATCH_SIZE,
-  });
+  const deliveries = await allRows(SAFETY_BATCH_SIZE, (p) =>
+    deps.db.delivery.findMany({
+      where: {
+        status: { in: [...DELIVERY_ACTIVE] },
+        riderId: { not: null },
+        // Grace after assignment for the first ping.
+        assignedAt: { lt: cutoff },
+      },
+      select: {
+        id: true,
+        riderId: true,
+        assignedAt: true,
+        legs: { select: { orderId: true } },
+      },
+      orderBy: [{ assignedAt: 'asc' }, { id: 'asc' }],
+      ...p,
+    }),
+  );
 
   let alerts = 0;
   for (const d of deliveries) {
@@ -239,19 +244,21 @@ async function checkWellness(
   now: Date,
 ): Promise<Pick<SafetyResult, 'wellnessAsks' | 'noResponseAlerts'>> {
   const { db, redis } = deps;
-  const late = await db.order.findMany({
-    where: { status: { in: [...EN_ROUTE_STATUSES] }, riderId: { not: null }, etaAt: { lt: now } },
-    select: {
-      id: true,
-      deliveryLegs: {
-        where: { kind: 'dropoff', delivery: { status: 'picked_up', riderId: { not: null } } },
-        select: { delivery: { select: { id: true, riderId: true } } },
-        take: 1,
+  const late = await allRows(SAFETY_BATCH_SIZE, (p) =>
+    db.order.findMany({
+      where: { status: { in: [...EN_ROUTE_STATUSES] }, riderId: { not: null }, etaAt: { lt: now } },
+      select: {
+        id: true,
+        deliveryLegs: {
+          where: { kind: 'dropoff', delivery: { status: 'picked_up', riderId: { not: null } } },
+          select: { delivery: { select: { id: true, riderId: true } } },
+          take: 1,
+        },
       },
-    },
-    orderBy: [{ etaAt: 'asc' }, { id: 'asc' }],
-    take: SAFETY_BATCH_SIZE,
-  });
+      orderBy: [{ etaAt: 'asc' }, { id: 'asc' }],
+      ...p,
+    }),
+  );
   const byDelivery = new Map<string, { riderId: string; orderIds: string[] }>();
   for (const o of late) {
     const d = o.deliveryLegs[0]?.delivery;
