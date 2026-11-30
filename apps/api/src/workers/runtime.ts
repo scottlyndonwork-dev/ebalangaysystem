@@ -6,6 +6,7 @@ import type { SmsSender } from '../lib/sms.js';
 import type { Storage } from '../lib/storage.js';
 import { refreshAnalyticsViews } from '../modules/analytics/refresh.js';
 import { menuBoundaryTick } from '../modules/catalog/menu-cache.js';
+import { dispatchTick } from '../modules/dispatch/engine.js';
 import { evaluateVerifiedBadges } from '../modules/merchants/verified-badge.js';
 import { pushJobSchema } from '../modules/notifications/payload.js';
 import {
@@ -31,6 +32,8 @@ import { attachDeadLetter, QueueName, type Queues } from './queues.js';
 export const OUTBOX_SCHEDULER_ID = 'outbox-relay-tick';
 export const BREADCRUMB_SCHEDULER_ID = 'rider-breadcrumbs-flush';
 export const BREADCRUMB_FLUSH_MS = 60_000;
+export const DISPATCH_SCHEDULER_ID = 'dispatch-tick';
+export const DISPATCH_TICK_MS = 2_000;
 
 /** Jobs on the `scheduled-jobs` queue; the job name picks the handler. */
 export const ScheduledJob = {
@@ -88,6 +91,7 @@ export interface WorkerDeps {
   log: Logger;
   outboxPollMs: number;
   breadcrumbFlushMs?: number;
+  dispatchTickMs?: number;
   /** Override tick intervals (tests). */
   scheduledEveryMs?: Partial<Record<ScheduledJob, number>>;
   /** Must match the queues' prefix (tests isolate keys with one). */
@@ -182,11 +186,22 @@ export async function startWorkers(deps: WorkerDeps): Promise<WorkerRuntime> {
     { ...base, concurrency: 1 },
   );
 
-  const workers = [outbox, breadcrumbs, notifications, scheduledJobs];
+  const dispatch = new Worker(
+    QueueName.DISPATCH,
+    async () => {
+      const r = await dispatchTick({ db, redis: deps.redis, log });
+      if (r.started || r.expired || r.widened || r.escalated) log.debug(r, 'dispatch tick');
+      return r;
+    },
+    { ...base, concurrency: 1 },
+  );
+  dispatch.on('failed', (_job, err) => log.warn({ err }, 'dispatch tick failed'));
+
+  const workers = [outbox, breadcrumbs, notifications, scheduledJobs, dispatch];
   for (const w of workers)
     w.on('error', (err) => log.error({ err, queue: w.name }, 'worker error'));
   // Ticks of a schedule aren't dead-lettered: the next tick is the retry.
-  const ticks: string[] = [QueueName.OUTBOX, QueueName.BREADCRUMBS];
+  const ticks: string[] = [QueueName.OUTBOX, QueueName.BREADCRUMBS, QueueName.DISPATCH];
   for (const w of workers.filter((x) => !ticks.includes(x.name))) {
     attachDeadLetter(
       w,
@@ -207,6 +222,11 @@ export async function startWorkers(deps: WorkerDeps): Promise<WorkerRuntime> {
     BREADCRUMB_SCHEDULER_ID,
     { every: deps.breadcrumbFlushMs ?? BREADCRUMB_FLUSH_MS },
     { name: 'flush' },
+  );
+  await queues.dispatch.upsertJobScheduler(
+    DISPATCH_SCHEDULER_ID,
+    { every: deps.dispatchTickMs ?? DISPATCH_TICK_MS },
+    { name: 'tick' },
   );
 
   for (const [name, every] of Object.entries(SCHEDULED_EVERY_MS)) {

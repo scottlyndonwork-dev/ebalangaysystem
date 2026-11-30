@@ -8,6 +8,8 @@ export const QueueName = {
   BREADCRUMBS: 'rider-breadcrumbs',
   /** Periodic housekeeping (scheduled-order release, stale sweeper, subscriptions, ...). */
   SCHEDULED: 'scheduled-jobs',
+  /** Dispatch tick every 2s: start due orders, expire offers, widen searches. */
+  DISPATCH: 'dispatch',
   /** Jobs that failed every attempt land here for inspection (Bull Board). No consumer. */
   DEAD_LETTER: 'dead-letter',
 } as const;
@@ -43,6 +45,7 @@ export interface Queues {
   notifications: Queue;
   breadcrumbs: Queue;
   scheduled: Queue;
+  dispatch: Queue;
   deadLetter: Queue;
 }
 
@@ -67,6 +70,8 @@ export function createQueues(connection: ConnectionOptions, prefix?: string): Qu
       removeOnComplete: { age: 24 * 3600, count: 500 },
       removeOnFail: { age: 7 * 24 * 3600 },
     }),
+    // Ticks: the next one (2s later) is the retry; keep only a few failures for inspection.
+    dispatch: make(QueueName.DISPATCH, { attempts: 1, removeOnComplete: true, removeOnFail: 100 }),
     deadLetter: make(QueueName.DEAD_LETTER, { removeOnComplete: { age: 30 * 24 * 3600 } }),
   };
 }
@@ -76,6 +81,7 @@ export const allQueues = (q: Queues): Queue[] => [
   q.notifications,
   q.breadcrumbs,
   q.scheduled,
+  q.dispatch,
   q.deadLetter,
 ];
 

@@ -12,9 +12,11 @@ import {
   SocketEvent,
 } from '@ebalangay/shared';
 import type { Tx } from '../../db.js';
-import type { DeliveryStatus, Prisma } from '../../generated/prisma/client.js';
+import type { Prisma } from '../../generated/prisma/client.js';
 import { AppError } from '../../lib/errors.js';
 import { syncKeyProductAutoPause, changeStock } from '../catalog/service.js';
+import { syncDeliveryLegs } from '../dispatch/legs.js';
+import { initialDispatchAt } from '../dispatch/schedule.js';
 import { cancellationCompensation } from '../pricing/engine.js';
 import { loadPricingSettings } from '../pricing/settings.js';
 import { loadOrder, type OrderRow, orderRooms, writeOutbox } from './service.js';
@@ -34,16 +36,6 @@ const STATUS_TIMESTAMP: Partial<Record<OrderStatus, keyof Prisma.OrderUncheckedU
   delivered: 'deliveredAt',
   cancelled: 'cancelledAt',
 };
-
-/** Order statuses that move the rider job along (single-order deliveries for now). */
-const DELIVERY_STATUS: Partial<Record<OrderStatus, DeliveryStatus>> = {
-  rider_at_merchant: 'at_merchant',
-  picked_up: 'picked_up',
-  delivered: 'delivered',
-  cancelled: 'cancelled',
-  failed: 'failed',
-};
-const DELIVERY_DONE: readonly DeliveryStatus[] = ['delivered', 'cancelled', 'failed'];
 
 const CUSTOMER_PUSH: Partial<Record<OrderStatus, string>> = {
   confirmed: 'orderConfirmed',
@@ -112,6 +104,23 @@ export async function transitionOrder(tx: Tx, req: TransitionRequest): Promise<O
     }
   }
   if (req.to === 'delivered' && order.paymentMethod === 'cod') data.paymentStatus = 'paid';
+  if (req.to === 'confirmed') {
+    data.dispatchAt = await initialDispatchAt(
+      tx,
+      {
+        type: order.type,
+        scheduledFor: order.scheduledFor,
+        confirmedAt: now,
+        readyAt: null,
+        prepTimeMinutes: (data.prepTimeMinutes as number | undefined) ?? order.prepTimeMinutes,
+      },
+      now,
+    );
+  }
+  // Ready early: look for a rider now.
+  if (req.to === 'ready' && !order.riderId && order.dispatchAt && order.dispatchAt > now) {
+    data.dispatchAt = now;
+  }
 
   // Optimistic lock: a concurrent transition bumps the version first and this matches 0 rows.
   const { count } = await tx.order.updateMany({
@@ -133,18 +142,7 @@ export async function transitionOrder(tx: Tx, req: TransitionRequest): Promise<O
     },
   });
 
-  const deliveryStatus = DELIVERY_STATUS[req.to];
-  if (deliveryStatus && order.riderId) {
-    const done = DELIVERY_DONE.includes(deliveryStatus);
-    await tx.delivery.updateMany({
-      where: { legs: { some: { orderId: order.id } }, status: { notIn: [...DELIVERY_DONE] } },
-      data: {
-        status: deliveryStatus,
-        version: { increment: 1 },
-        ...(done ? { completedAt: now } : {}),
-      },
-    });
-  }
+  await syncDeliveryLegs(tx, { orderId: order.id, status: req.to, now, reason: req.reason });
 
   if (req.to === 'cancelled' || req.to === 'failed') {
     await releaseOrderHolds(tx, order, !AFTER_PICKUP.includes(from), req.actorUserId);

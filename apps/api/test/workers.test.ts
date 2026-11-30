@@ -326,6 +326,7 @@ describe('bull board', () => {
     expect(names.map((q) => q.name).sort()).toEqual(
       [
         'dead-letter',
+        'dispatch',
         'notifications',
         'outbox-relay',
         'rider-breadcrumbs',
