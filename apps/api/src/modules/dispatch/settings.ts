@@ -43,6 +43,10 @@ export const dispatchSettingsSchema = z.object({
   dispatchOtpLookbackDays: z.number().int().min(1).max(365),
   /** Wrong codes allowed before the leg locks and ops is alerted. */
   dispatchOtpMaxAttempts: z.number().int().min(1).max(20),
+  /** Trust Score looks back this far. */
+  dispatchTrustWindowDays: z.number().int().min(1).max(365),
+  /** Riders with fewer answered offers in the window keep the neutral score. */
+  dispatchTrustMinOffers: z.number().int().min(0).max(1000),
 });
 export type DispatchSettings = z.infer<typeof dispatchSettingsSchema>;
 
@@ -67,6 +71,8 @@ export const DEFAULT_DISPATCH_SETTINGS: DispatchSettings = {
   dispatchOtpFailedDeliveries: 2,
   dispatchOtpLookbackDays: 90,
   dispatchOtpMaxAttempts: 5,
+  dispatchTrustWindowDays: 30,
+  dispatchTrustMinOffers: 10,
 };
 
 export const loadDispatchSettings = (db: Db | Tx): Promise<DispatchSettings> =>

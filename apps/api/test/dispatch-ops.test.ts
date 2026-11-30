@@ -41,6 +41,8 @@ beforeAll(async () => {
   admin = fx.tokenFor(u.id, ['admin'], 'admin-web');
 });
 afterAll(async () => {
+  // The last per-test zone overlaps zones later test files create: switch it off.
+  if (zoneId) await db().zone.update({ where: { id: zoneId }, data: { isActive: false } });
   await ctx.close();
 });
 // A zone per test (see dispatch.test.ts): searches from earlier tests can't leak in.

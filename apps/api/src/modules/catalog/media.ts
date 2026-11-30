@@ -14,6 +14,7 @@ import sharp from 'sharp';
 import { z } from 'zod';
 import { withMerchantContext } from '../../db.js';
 import { AppError } from '../../lib/errors.js';
+import { assertImage, MAX_INPUT_PIXELS } from '../../lib/image.js';
 import type { ZodTypeProvider } from '../../lib/zod-provider.js';
 import { authOf, requireMerchantPermission } from '../../plugins/auth.js';
 import { applyImport, parseImport } from './import.js';
@@ -24,8 +25,6 @@ const params = z.object({ merchantId: z.uuid() });
 const productParams = params.extend({ productId: z.uuid() });
 const imageParams = productParams.extend({ imageId: z.uuid() });
 
-/** Decompression-bomb guard: refuse anything over ~40 MP before decoding. */
-const MAX_INPUT_PIXELS = 40_000_000;
 const RENDITIONS = ['thumb', 'display', 'full'] as const;
 
 /** Reads the single uploaded file; 413 (via the error plugin) when it is over `maxBytes`. */
@@ -42,15 +41,7 @@ async function readFile(req: FastifyRequest, maxBytes: number): Promise<Buffer> 
 export async function renderProductImage(
   input: Buffer,
 ): Promise<Record<(typeof RENDITIONS)[number], Buffer>> {
-  let format: string | undefined;
-  try {
-    format = (await sharp(input, { limitInputPixels: MAX_INPUT_PIXELS }).metadata()).format;
-  } catch {
-    throw new AppError('VALIDATION_FAILED', 'File is not a readable image', { field: 'file' });
-  }
-  if (!format || !['jpeg', 'png', 'webp'].includes(format)) {
-    throw new AppError('VALIDATION_FAILED', 'Use a JPEG, PNG or WebP image', { field: 'file' });
-  }
+  await assertImage(input);
   const base = sharp(input, { limitInputPixels: MAX_INPUT_PIXELS }).rotate();
   const [thumb, display, full] = await Promise.all([
     base.clone().resize(200, 200, { fit: 'cover' }).webp({ quality: 75 }).toBuffer(),

@@ -10,6 +10,9 @@ import { transitionOrder } from './transitions.js';
 
 const params = z.object({ orderId: z.uuid() });
 
+/** These carry proof, the delivery code or COD: only the job endpoints may make them. */
+const JOB_ONLY = ['picked_up', 'delivered', 'failed'];
+
 /** The order, if it is assigned to the calling rider (404 otherwise). */
 async function riderOrder(db: Db | Tx, userId: string, orderId: string) {
   const rider = await db.rider.findUnique({ where: { userId }, select: { id: true } });
@@ -18,8 +21,8 @@ async function riderOrder(db: Db | Tx, userId: string, orderId: string) {
 }
 
 /**
- * /v1/rider/orders — the assigned rider's status updates (arrived, picked up, on the way,
- * nearby, delivered, failed). Offers, dispatch and tracking come with the rider phase.
+ * /v1/rider/orders — the assigned rider's order view and simple status updates (arrived, on the
+ * way, nearby). Pickup, delivery and failure go through /v1/rider/deliveries.
  */
 export async function riderOrderRoutes(app: FastifyInstance): Promise<void> {
   const r = app.withTypeProvider<ZodTypeProvider>();
@@ -42,6 +45,11 @@ export async function riderOrderRoutes(app: FastifyInstance): Promise<void> {
       const userId = authOf(req).userId;
       const o = await app.db.$transaction(async (tx) => {
         await riderOrder(tx, userId, req.params.orderId);
+        if (JOB_ONLY.includes(req.body.to)) {
+          throw new AppError('INVALID_TRANSITION', 'Use the job endpoints (/v1/rider/deliveries)', {
+            to: req.body.to,
+          });
+        }
         return transitionOrder(tx, {
           orderId: req.params.orderId,
           to: req.body.to,

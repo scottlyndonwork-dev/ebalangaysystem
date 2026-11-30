@@ -103,6 +103,14 @@ export const orderSchema = z.object({
 });
 export type Order = z.infer<typeof orderSchema>;
 
+/**
+ * GET /v1/orders/:id (the customer's own order). `deliveryCode` is the hand-over code the
+ * customer reads out to the rider; set between pickup and delivery when one is required.
+ * Never part of the rider or merchant views.
+ */
+export const customerOrderSchema = orderSchema.extend({ deliveryCode: z.string().nullable() });
+export type CustomerOrder = z.infer<typeof customerOrderSchema>;
+
 /** Merchant-app view: adds the customer's name and the money split. */
 export const merchantOrderSchema = orderSchema.extend({
   customerName: z.string().nullable(),

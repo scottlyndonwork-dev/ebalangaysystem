@@ -3,6 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { ZodTypeProvider } from '../../lib/zod-provider.js';
 import { requireAdmin } from '../../plugins/auth.js';
+import { adminCodRoutes } from './cod.js';
 import { adminDispatchRoutes } from './dispatch.js';
 import { adminMerchantRoutes } from './merchants.js';
 import { adminWeatherRoutes } from './weather.js';
@@ -67,4 +68,5 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
   await app.register(adminMerchantRoutes);
   await app.register(adminWeatherRoutes);
   await app.register(adminDispatchRoutes);
+  await app.register(adminCodRoutes);
 }

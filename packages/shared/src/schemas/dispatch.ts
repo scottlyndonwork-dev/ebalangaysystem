@@ -75,6 +75,12 @@ export const riderJobSchema = z.object({
 });
 export type RiderJob = z.infer<typeof riderJobSchema>;
 
+/** GET /v1/rider/deliveries/active: the rider's live jobs (at most the concurrency cap). */
+export const riderActiveJobsSchema = z.object({ jobs: z.array(riderJobSchema) });
+export type RiderActiveJobs = z.infer<typeof riderActiveJobsSchema>;
+
+export const deliveryParamsSchema = z.object({ deliveryId: idSchema });
+
 export const legParamsSchema = z.object({ deliveryId: idSchema, legId: idSchema });
 
 /** Body of arrive/pickup: where the rider is (optional, for the audit trail). */
@@ -128,6 +134,10 @@ export const codCollectionSchema = z.object({
 });
 export type CodCollectionView = z.infer<typeof codCollectionSchema>;
 
+/** GET /v1/rider/cod query; cursor = collection id (newest first). */
+export const riderCodQuerySchema = cursorPageQuerySchema.extend({ cursor: idSchema.optional() });
+export type RiderCodQuery = z.infer<typeof riderCodQuerySchema>;
+
 /** GET /v1/rider/cod: balance + unremitted collections (cursor-paginated). */
 export const codSummarySchema = z.object({
   balanceCentavos: nonNegativeCentavosSchema,
@@ -164,7 +174,9 @@ export const codRemittanceSchema = z.object({
 });
 export type CodRemittance = z.infer<typeof codRemittanceSchema>;
 
+/** GET /v1/admin/cod/remittances; cursor = remittance id (oldest first). */
 export const codRemittanceQuerySchema = cursorPageQuerySchema.extend({
+  cursor: idSchema.optional(),
   status: codRemittanceStatusSchema.optional(),
   riderId: idSchema.optional(),
 });
@@ -174,6 +186,12 @@ export const reviewCodRemittanceInputSchema = z.object({
   note: z.string().trim().min(1).max(500).optional(),
 });
 export type ReviewCodRemittanceInput = z.infer<typeof reviewCodRemittanceInputSchema>;
+
+/** Rejecting needs a reason (sent to the rider). */
+export const rejectCodRemittanceInputSchema = z.object({
+  note: z.string().trim().min(1).max(500),
+});
+export type RejectCodRemittanceInput = z.infer<typeof rejectCodRemittanceInputSchema>;
 
 // ---------- Rider: wellness + incidents ----------
 

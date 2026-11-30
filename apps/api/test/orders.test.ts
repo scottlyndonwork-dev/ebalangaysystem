@@ -10,6 +10,7 @@ import type {
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { assignRider } from '../src/modules/orders/dispatch.js';
+import { proofPhoto } from './dispatch-kit.js';
 import { bearer, fixtures, must } from './fixtures.js';
 import { buildTestApp } from './helpers.js';
 
@@ -304,18 +305,27 @@ describe('order lifecycle', () => {
     expect(m.prepUpdate).toBe('being_packed');
     await merchantPost(s, o.id, 'transition', { to: 'ready', version: m.version }).expect(200);
 
-    let cur: { id: string; version: number } = await assign(o.id, rider.riderId);
-    for (const to of [
-      'rider_at_merchant',
-      'picked_up',
-      'on_the_way',
-      'rider_nearby',
-      'delivered',
-    ]) {
-      o = (await riderMove(rider, cur, to).expect(200)).body as Order;
-      expect(o.status).toBe(to);
-      cur = o;
-    }
+    const cur = await assign(o.id, rider.riderId);
+    o = (await riderMove(rider, cur, 'rider_at_merchant').expect(200)).body as Order;
+    expect(o.status).toBe('rider_at_merchant');
+    // Proof-carrying steps go through the job endpoints only.
+    await riderMove(rider, o, 'picked_up').expect(409);
+    const legs = await db().deliveryLeg.findMany({
+      where: { orderId: o.id },
+      orderBy: { sequence: 'asc' },
+    });
+    const [pickup, dropoff] = legs as [(typeof legs)[0], (typeof legs)[0]];
+    const legUrl = (l: { deliveryId: string; id: string }, action: string) =>
+      `/v1/rider/deliveries/${l.deliveryId}/legs/${l.id}/${action}`;
+    const riderPost = (url: string) => api().post(url).set(bearer(rider.token));
+    await riderPost(legUrl(pickup, 'pickup')).send({}).expect(200);
+    await riderPost(legUrl(dropoff, 'arrive')).send({}).expect(200);
+    await riderPost(legUrl(dropoff, 'deliver'))
+      .field('collectedCentavos', String(o.pricing.totalCentavos))
+      .attach('photo', await proofPhoto(), 'proof.jpg')
+      .expect(200);
+    o = (await api().get(`/v1/orders/${o.id}`).set(bearer(c.token)).expect(200)).body as Order;
+    expect(o.status).toBe('delivered');
     expect(o.paymentStatus).toBe('paid');
     expect(o.deliveredAt).not.toBeNull();
 

@@ -23,6 +23,8 @@ beforeAll(async () => {
   ctx = await buildTestApp();
 });
 afterAll(async () => {
+  // The last per-test zone overlaps zones later test files create: switch it off.
+  if (zoneId) await db().zone.update({ where: { id: zoneId }, data: { isActive: false } });
   await ctx.close();
 });
 // A zone per test: riders and searches from earlier tests can't leak in. Zones overlap (same

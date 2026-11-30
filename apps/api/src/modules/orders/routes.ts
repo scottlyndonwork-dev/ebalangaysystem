@@ -1,4 +1,5 @@
 import {
+  customerOrderSchema,
   cancelOrderInputSchema,
   createOrderInputSchema,
   cursorPageSchema,
@@ -13,6 +14,7 @@ import type { Prisma } from '../../generated/prisma/client.js';
 import type { ZodTypeProvider } from '../../lib/zod-provider.js';
 import { authOf, requireAuth } from '../../plugins/auth.js';
 import { cursorArgs, pageOf } from '../catalog/service.js';
+import { deliveryCodeFor } from '../dispatch/job-actions.js';
 import { placeOrder } from './place.js';
 import { respondReplacement } from './replacements.js';
 import { loadOrder, orderInclude, toOrder } from './service.js';
@@ -96,11 +98,14 @@ export async function orderRoutes(app: FastifyInstance): Promise<void> {
   r.get(
     '/:orderId',
     {
-      schema: { tags, params: orderParams, response: { 200: orderSchema } },
+      schema: { tags, params: orderParams, response: { 200: customerOrderSchema } },
       preHandler: requireAuth,
     },
-    async (req) =>
-      toOrder(await loadOrder(app.db, { id: req.params.orderId, customerId: authOf(req).userId })),
+    async (req) => {
+      const o = await loadOrder(app.db, { id: req.params.orderId, customerId: authOf(req).userId });
+      const deliveryCode = await deliveryCodeFor(app.db, app.env.DATA_ENCRYPTION_KEY, o);
+      return { ...toOrder(o), deliveryCode };
+    },
   );
 
   r.post(

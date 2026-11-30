@@ -1,10 +1,17 @@
 import { randomUUID } from 'node:crypto';
+import sharp from 'sharp';
 import request from 'supertest';
 import type { OrderStatus } from '../src/generated/prisma/client.js';
 import { dispatchTick } from '../src/modules/dispatch/engine.js';
 import { transitionOrder } from '../src/modules/orders/transitions.js';
 import { bearer, type fixtures, must } from './fixtures.js';
 import type { buildTestApp } from './helpers.js';
+
+/** A small JPEG to attach as delivery proof. */
+export const proofPhoto = () =>
+  sharp({ create: { width: 64, height: 48, channels: 3, background: '#7a9' } })
+    .jpeg()
+    .toBuffer();
 
 type Ctx = Awaited<ReturnType<typeof buildTestApp>>;
 type Fx = ReturnType<typeof fixtures>;
