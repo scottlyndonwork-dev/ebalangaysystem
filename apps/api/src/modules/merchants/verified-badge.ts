@@ -11,57 +11,55 @@ import { merchantStaffUserIds } from '../orders/transitions.js';
 export const badgeSettingsSchema = z.object({
   badgeWindowDays: z.number().int().min(7).max(365),
   badgeMinDelivered: z.number().int().min(1),
-  /** Max share of placed orders the merchant cancelled, in basis points. */
-  badgeMaxMerchantCancelBps: z.number().int().min(0).max(10_000),
+  /** Min share of orders the store saw through, in basis points. */
+  badgeMinCompletionBps: z.number().int().min(0).max(10_000),
   /** Minimum average rating x100 (450 = 4.50). */
   badgeMinRatingX100: z.number().int().min(100).max(500),
   badgeMinReviews: z.number().int().min(0),
-  badgeMinTrustScore: z.number().int().min(0).max(100),
+  /** Days (Manila) with an accepted order, within the last `badgeActiveWindowDays`. */
+  badgeMinActiveDays: z.number().int().min(0).max(365),
+  badgeActiveWindowDays: z.number().int().min(1).max(365),
 });
 export type BadgeSettings = z.infer<typeof badgeSettingsSchema>;
 
 export const DEFAULT_BADGE_SETTINGS: BadgeSettings = {
   badgeWindowDays: 90,
   badgeMinDelivered: 30,
-  badgeMaxMerchantCancelBps: 500,
+  badgeMinCompletionBps: 9_500,
   badgeMinRatingX100: 450,
   badgeMinReviews: 10,
-  badgeMinTrustScore: 70,
+  badgeMinActiveDays: 20,
+  badgeActiveWindowDays: 30,
 };
 
 export const BADGE_BATCH_SIZE = 200;
 
 export interface BadgeMetrics {
   status: string;
-  trustScore: number;
-  placed: number;
   delivered: number;
-  merchantCancelled: number;
+  /** Cancelled by the store, or cancelled by the system because nobody accepted them. */
+  notCompleted: number;
+  activeDays: number;
   reviews: number;
   /** Null without reviews. */
   rating: number | null;
 }
 
 export type BadgeCheck =
-  | 'active'
-  | 'min_delivered'
-  | 'max_merchant_cancel'
-  | 'min_rating'
-  | 'min_reviews'
-  | 'min_trust_score';
+  'active' | 'min_delivered' | 'min_completion' | 'min_rating' | 'min_reviews' | 'min_active_days';
 
 /** Checks the merchant fails; empty = qualifies. */
 export function failedBadgeChecks(m: BadgeMetrics, s: BadgeSettings): BadgeCheck[] {
   const failed: BadgeCheck[] = [];
   if (m.status !== 'active') failed.push('active');
   if (m.delivered < s.badgeMinDelivered) failed.push('min_delivered');
-  // Integer compare: cancelled / placed <= bps / 10000.
-  if (m.merchantCancelled * 10_000 > s.badgeMaxMerchantCancelBps * m.placed)
-    failed.push('max_merchant_cancel');
+  // Integer compare: delivered / finished >= bps / 10000.
+  if (m.delivered * 10_000 < s.badgeMinCompletionBps * (m.delivered + m.notCompleted))
+    failed.push('min_completion');
+  if (m.activeDays < s.badgeMinActiveDays) failed.push('min_active_days');
   if (m.reviews < s.badgeMinReviews) failed.push('min_reviews');
   if (m.rating === null || Math.round(m.rating * 100) < s.badgeMinRatingX100)
     failed.push('min_rating');
-  if (m.trustScore < s.badgeMinTrustScore) failed.push('min_trust_score');
   return failed;
 }
 
@@ -76,10 +74,9 @@ interface Row {
   name: string;
   status: string;
   verified_badge: boolean;
-  trust_score: number;
-  placed: number;
   delivered: number;
-  merchant_cancelled: number;
+  not_completed: number;
+  active_days: number;
   reviews: number;
   rating: number | null;
 }
@@ -96,25 +93,31 @@ export async function evaluateVerifiedBadges(
   const { db } = deps;
   const s = await loadSettings(db, badgeSettingsSchema, DEFAULT_BADGE_SETTINGS);
   const since = new Date(now.getTime() - s.badgeWindowDays * 86_400_000);
+  const activeSince = new Date(now.getTime() - s.badgeActiveWindowDays * 86_400_000);
   const result: BadgeResult = { evaluated: 0, granted: 0, revoked: 0 };
   let after = '00000000-0000-0000-0000-000000000000';
   for (;;) {
     const rows = await db.$queryRaw<Row[]>`
-      SELECT m.id, m.name, m.status::text AS status, m.verified_badge, m.trust_score,
-        COALESCE(o.placed, 0)::int AS placed,
+      SELECT m.id, m.name, m.status::text AS status, m.verified_badge,
         COALESCE(o.delivered, 0)::int AS delivered,
-        COALESCE(o.merchant_cancelled, 0)::int AS merchant_cancelled,
+        COALESCE(o.not_completed, 0)::int AS not_completed,
+        COALESCE(d.active_days, 0)::int AS active_days,
         COALESCE(r.reviews, 0)::int AS reviews,
         r.rating::float8 AS rating
       FROM merchants m
       LEFT JOIN LATERAL (
-        SELECT count(*) AS placed,
-          count(*) FILTER (WHERE status = 'delivered') AS delivered,
-          count(*) FILTER (WHERE status = 'cancelled' AND cancelled_by = 'merchant')
-            AS merchant_cancelled
+        SELECT count(*) FILTER (WHERE status = 'delivered') AS delivered,
+          count(*) FILTER (WHERE status = 'cancelled' AND (cancelled_by = 'merchant'
+            OR (cancelled_by = 'system' AND confirmed_at IS NULL))) AS not_completed
         FROM orders
         WHERE merchant_id = m.id AND type <> 'pos' AND placed_at >= ${since}::timestamptz
       ) o ON true
+      LEFT JOIN LATERAL (
+        SELECT count(DISTINCT (placed_at AT TIME ZONE 'Asia/Manila')::date) AS active_days
+        FROM orders
+        WHERE merchant_id = m.id AND type <> 'pos' AND placed_at >= ${activeSince}::timestamptz
+          AND confirmed_at IS NOT NULL
+      ) d ON true
       LEFT JOIN LATERAL (
         SELECT count(*) AS reviews, avg(rating) AS rating
         FROM reviews
@@ -129,10 +132,9 @@ export async function evaluateVerifiedBadges(
       result.evaluated++;
       const metrics: BadgeMetrics = {
         status: row.status,
-        trustScore: row.trust_score,
-        placed: row.placed,
         delivered: row.delivered,
-        merchantCancelled: row.merchant_cancelled,
+        notCompleted: row.not_completed,
+        activeDays: row.active_days,
         reviews: row.reviews,
         rating: row.rating,
       };

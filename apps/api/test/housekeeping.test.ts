@@ -136,6 +136,50 @@ describe('verified badge', () => {
   });
 });
 
+describe('verified badge rules', () => {
+  it('grants the badge to a store that meets every rule, and not one active day short', async () => {
+    const c = await fx.customer();
+    // 32 delivered on `days` different days, a missed order, and 10 ratings averaging 4.5.
+    const seed = async (days: number) => {
+      const s = await fx.store();
+      const orders = await Promise.all(
+        Array.from({ length: 32 }, (_, i) => {
+          const at = new Date(Date.now() - ((i % days) + 1) * DAY);
+          return fx.pastOrder(s.merchantId, c.userId, {
+            placedAt: at,
+            confirmedAt: at,
+            deliveredAt: at,
+          });
+        }),
+      );
+      // Not accepted, on a day of its own: not an active day, and 32/33 is still over 95%.
+      await fx.pastOrder(s.merchantId, c.userId, {
+        status: 'cancelled',
+        cancelledBy: 'system',
+        placedAt: new Date(Date.now() - 25 * DAY),
+        confirmedAt: null,
+      });
+      await db().review.createMany({
+        data: orders.slice(0, 10).map((o, i) => ({
+          orderId: o.id,
+          authorId: c.userId,
+          target: 'merchant' as const,
+          merchantId: s.merchantId,
+          rating: i % 2 ? 5 : 4,
+        })),
+      });
+      return s.merchantId;
+    };
+    const yes = await seed(20);
+    const no = await seed(19);
+    await evaluateVerifiedBadges({ db: db() });
+    const badge = async (id: string) =>
+      (await db().merchant.findUniqueOrThrow({ where: { id } })).verifiedBadge;
+    expect(await badge(yes)).toBe(true);
+    expect(await badge(no)).toBe(false);
+  });
+});
+
 describe('menu schedule cache', () => {
   it('reads through Redis and is invalidated by schedule writes', async () => {
     const redis = ctx.app.redis;

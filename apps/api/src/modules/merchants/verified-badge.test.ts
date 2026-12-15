@@ -3,10 +3,9 @@ import { type BadgeMetrics, DEFAULT_BADGE_SETTINGS, failedBadgeChecks } from './
 
 const good: BadgeMetrics = {
   status: 'active',
-  trustScore: 70,
-  placed: 100,
-  delivered: 30,
-  merchantCancelled: 5,
+  delivered: 95,
+  notCompleted: 5,
+  activeDays: 20,
   reviews: 10,
   rating: 4.5,
 };
@@ -20,15 +19,16 @@ describe('failedBadgeChecks', () => {
 
   it('flags each rule just past its threshold', () => {
     expect(check({ status: 'suspended' })).toEqual(['active']);
-    expect(check({ delivered: 29 })).toEqual(['min_delivered']);
-    expect(check({ merchantCancelled: 6 })).toEqual(['max_merchant_cancel']);
+    expect(check({ delivered: 30, notCompleted: 1 })).toEqual([]);
+    expect(check({ delivered: 29, notCompleted: 1 })).toEqual(['min_delivered']);
+    expect(check({ notCompleted: 6 })).toEqual(['min_completion']);
+    expect(check({ activeDays: 19 })).toEqual(['min_active_days']);
     expect(check({ reviews: 9 })).toEqual(['min_reviews']);
     expect(check({ rating: 4.49 })).toEqual(['min_rating']);
     expect(check({ rating: null, reviews: 0 })).toEqual(['min_reviews', 'min_rating']);
-    expect(check({ trustScore: 69 })).toEqual(['min_trust_score']);
   });
 
-  it('treats no orders as failing delivered but not the cancel rate', () => {
-    expect(check({ placed: 0, delivered: 0, merchantCancelled: 0 })).toEqual(['min_delivered']);
+  it('treats no orders as failing delivered but not the completion rate', () => {
+    expect(check({ delivered: 0, notCompleted: 0 })).toEqual(['min_delivered']);
   });
 });
