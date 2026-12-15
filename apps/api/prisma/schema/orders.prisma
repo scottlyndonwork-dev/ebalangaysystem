@@ -128,28 +128,33 @@ model Order {
 
 /// Point-in-time snapshot: later product edits never change past orders.
 model OrderItem {
-  id                String             @id @default(uuid(7)) @db.Uuid
-  orderId           String             @map("order_id") @db.Uuid
-  productId         String?            @map("product_id") @db.Uuid
-  variantId         String?            @map("variant_id") @db.Uuid
-  name              String
-  variantName       String?            @map("variant_name")
-  quantity          Int
-  unitPriceCentavos BigInt             @map("unit_price_centavos")
+  id                        String             @id @default(uuid(7)) @db.Uuid
+  orderId                   String             @map("order_id") @db.Uuid
+  productId                 String?            @map("product_id") @db.Uuid
+  variantId                 String?            @map("variant_id") @db.Uuid
+  name                      String
+  variantName               String?            @map("variant_name")
+  quantity                  Int
+  unitPriceCentavos         BigInt             @map("unit_price_centavos")
+  /// Unit price without the flash sale; set only for flash sale items.
+  originalUnitPriceCentavos BigInt?            @map("original_unit_price_centavos")
+  flashSaleEventId          String?            @map("flash_sale_event_id") @db.Uuid
   /// [{ name, priceDeltaCentavos }]
-  modifiers         Json               @default("[]")
-  lineTotalCentavos BigInt             @map("line_total_centavos")
-  notes             String?
+  modifiers                 Json               @default("[]")
+  lineTotalCentavos         BigInt             @map("line_total_centavos")
+  notes                     String?
   /// Set when the customer rejects a replacement for an out-of-stock item; excluded from totals.
-  removedAt         DateTime?          @map("removed_at") @db.Timestamptz(3)
-  order             Order              @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  product           Product?           @relation(fields: [productId], references: [id], onDelete: SetNull)
-  variant           Variant?           @relation(fields: [variantId], references: [id], onDelete: SetNull)
-  replacements      OrderReplacement[]
+  removedAt                 DateTime?          @map("removed_at") @db.Timestamptz(3)
+  order                     Order              @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product                   Product?           @relation(fields: [productId], references: [id], onDelete: SetNull)
+  variant                   Variant?           @relation(fields: [variantId], references: [id], onDelete: SetNull)
+  flashSaleEvent            FlashSaleEvent?    @relation(fields: [flashSaleEventId], references: [id], onDelete: SetNull)
+  replacements              OrderReplacement[]
 
   @@index([orderId])
   @@index([productId])
   @@index([variantId])
+  @@index([flashSaleEventId])
   @@map("order_items")
 }
 

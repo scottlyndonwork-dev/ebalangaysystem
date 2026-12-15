@@ -111,22 +111,39 @@ model TicketMessage {
 }
 
 model Story {
-  id         String         @id @default(uuid(7)) @db.Uuid
-  merchantId String         @map("merchant_id") @db.Uuid
-  mediaType  StoryMediaType @map("media_type")
-  mediaUrl   String         @map("media_url")
-  caption    String?
-  productId  String?        @map("product_id") @db.Uuid
-  viewCount  Int            @default(0) @map("view_count")
-  expiresAt  DateTime       @map("expires_at") @db.Timestamptz(3)
-  createdAt  DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
-  merchant   Merchant       @relation(fields: [merchantId], references: [id], onDelete: Cascade)
-  product    Product?       @relation(fields: [productId], references: [id], onDelete: SetNull)
+  id          String         @id @default(uuid(7)) @db.Uuid
+  merchantId  String         @map("merchant_id") @db.Uuid
+  mediaType   StoryMediaType @map("media_type")
+  mediaUrl    String         @map("media_url")
+  caption     String?
+  productId   String?        @map("product_id") @db.Uuid
+  viewCount   Int            @default(0) @map("view_count")
+  /// Followers got a push for this story (stores are limited to one every few hours).
+  pushedAt    DateTime?      @map("pushed_at") @db.Timestamptz(3)
+  createdById String?        @map("created_by_id") @db.Uuid
+  expiresAt   DateTime       @map("expires_at") @db.Timestamptz(3)
+  createdAt   DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  merchant    Merchant       @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  product     Product?       @relation(fields: [productId], references: [id], onDelete: SetNull)
+  views       StoryView[]
 
   @@index([merchantId, expiresAt])
   @@index([productId])
   @@index([expiresAt])
   @@map("stories")
+}
+
+/// One row per viewer, so a story's view count is people, not taps.
+model StoryView {
+  storyId  String   @map("story_id") @db.Uuid
+  userId   String   @map("user_id") @db.Uuid
+  viewedAt DateTime @default(now()) @map("viewed_at") @db.Timestamptz(3)
+  story    Story    @relation(fields: [storyId], references: [id], onDelete: Cascade)
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([storyId, userId])
+  @@index([userId])
+  @@map("story_views")
 }
 
 model Notification {

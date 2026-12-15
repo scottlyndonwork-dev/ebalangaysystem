@@ -178,7 +178,10 @@ model Voucher {
   usageLimit          Int?                @map("usage_limit")
   perUserLimit        Int                 @default(1) @map("per_user_limit")
   usedCount           Int                 @default(0) @map("used_count")
-  newUsersOnly        Boolean             @default(false) @map("new_users_only")
+  /// everyone | new_customers | lapsed | loyal | followers. A store's voucher counts orders at that store.
+  segment             String              @default("everyone")
+  /// Listed to customers; otherwise only people who know the code can use it.
+  isPublic            Boolean             @default(false) @map("is_public")
   isActive            Boolean             @default(true) @map("is_active")
   createdById         String?             @map("created_by_id") @db.Uuid
   createdAt           DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
@@ -207,19 +210,44 @@ model VoucherRedemption {
   @@map("voucher_redemptions")
 }
 
+/// Someone invited a customer, rider or store. Rewards are paid once, by the worker.
 model Referral {
-  id         String    @id @default(uuid(7)) @db.Uuid
-  referrerId String    @map("referrer_id") @db.Uuid
-  refereeId  String    @unique @map("referee_id") @db.Uuid
-  code       String
-  /// pending | qualified | rewarded | rejected
-  status     String    @default("pending")
-  rewardedAt DateTime? @map("rewarded_at") @db.Timestamptz(3)
-  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
-  referrer   User      @relation("Referrer", fields: [referrerId], references: [id], onDelete: Cascade)
-  referee    User      @relation("Referee", fields: [refereeId], references: [id], onDelete: Cascade)
+  id                 String    @id @default(uuid(7)) @db.Uuid
+  /// customer | rider | merchant
+  kind               String    @default("customer")
+  /// Who shared the code (for a store: the owner's account).
+  referrerId         String    @map("referrer_id") @db.Uuid
+  refereeId          String    @map("referee_id") @db.Uuid
+  /// Merchant referrals only.
+  referrerMerchantId String?   @map("referrer_merchant_id") @db.Uuid
+  refereeMerchantId  String?   @map("referee_merchant_id") @db.Uuid
+  /// "{kind}:{user or store id}": a customer, rider or store is referred at most once.
+  refereeKey         String    @unique @map("referee_key")
+  code               String
+  /// pending | review (held for an admin) | rewarded | rejected
+  status             String    @default("pending")
+  /// same_device | same_phone | device_reused
+  flagReasons        String[]  @default([]) @map("flag_reasons")
+  /// Set when the target was reached.
+  qualifiedAt        DateTime? @map("qualified_at") @db.Timestamptz(3)
+  /// What was paid, from the settings at that moment.
+  rewardPoints       Int       @default(0) @map("reward_points")
+  rewardCentavos     BigInt    @default(0) @map("reward_centavos")
+  rewardedAt         DateTime? @map("rewarded_at") @db.Timestamptz(3)
+  /// Set when an admin decided; an approved referral is not held again.
+  reviewedById       String?   @map("reviewed_by_id") @db.Uuid
+  reviewedAt         DateTime? @map("reviewed_at") @db.Timestamptz(3)
+  reviewNote         String?   @map("review_note")
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  referrer           User      @relation("Referrer", fields: [referrerId], references: [id], onDelete: Cascade)
+  referee            User      @relation("Referee", fields: [refereeId], references: [id], onDelete: Cascade)
+  referrerMerchant   Merchant? @relation("ReferrerStore", fields: [referrerMerchantId], references: [id], onDelete: Cascade)
+  refereeMerchant    Merchant? @relation("RefereeStore", fields: [refereeMerchantId], references: [id], onDelete: Cascade)
 
   @@index([referrerId])
-  @@index([status])
+  @@index([refereeId])
+  @@index([referrerMerchantId])
+  @@index([refereeMerchantId])
+  @@index([status, kind])
   @@map("referrals")
 }

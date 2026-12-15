@@ -49,6 +49,8 @@ model Merchant {
   applicationReviewedAt  DateTime?                              @map("application_reviewed_at") @db.Timestamptz(3)
   ratingAverage          Decimal                                @default(0) @map("rating_average") @db.Decimal(3, 2)
   ratingCount            Int                                    @default(0) @map("rating_count")
+  /// Shared with other stores; made on first use.
+  referralCode           String?                                @unique @map("referral_code")
   version                Int                                    @default(0)
   createdAt              DateTime                               @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt              DateTime                               @updatedAt @map("updated_at") @db.Timestamptz(3)
@@ -79,6 +81,9 @@ model Merchant {
   invoices           Invoice[]
   adCampaigns        AdCampaign[]
   flashSales         FlashSaleMerchant[]
+  ownFlashSales      FlashSaleEvent[]
+  referralsMade      Referral[]              @relation("ReferrerStore")
+  referredBy         Referral[]              @relation("RefereeStore")
   subscriptionOrders SubscriptionOrder[]
   customerBlocks     MerchantCustomerBlock[]
 
