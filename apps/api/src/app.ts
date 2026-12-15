@@ -40,6 +40,7 @@ import {
   storeReviewRoutes,
 } from './modules/reviews/routes.js';
 import { merchantSettlementRoutes } from './modules/settlements/merchant-routes.js';
+import { supportRoutes } from './modules/support/routes.js';
 import { walletRoutes } from './modules/wallet/routes.js';
 import { registerAppVersionCheck } from './plugins/app-version.js';
 import { authPlugin } from './plugins/auth.js';
@@ -141,6 +142,7 @@ export async function buildApp({
   await app.register(storeRoutes, { prefix: '/v1/stores' });
   await app.register(browseStoreRoutes, { prefix: '/v1/stores' });
   await app.register(storeReviewRoutes, { prefix: '/v1/stores' });
+  await app.register(supportRoutes, { prefix: '/v1/support' });
   await app.register(reviewRoutes, { prefix: '/v1/reviews' });
   await app.register(searchRoutes, { prefix: '/v1/search' });
   await app.register(cartRoutes, { prefix: '/v1/carts' });
