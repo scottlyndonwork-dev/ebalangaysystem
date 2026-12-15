@@ -4,6 +4,7 @@ import {
   paymentStatusSchema,
   pointsTransactionTypeSchema,
   voucherFundingSchema,
+  voucherSegmentSchema,
   walletTransactionTypeSchema,
 } from '../enums.js';
 import {
@@ -105,6 +106,9 @@ const voucherBase = z.object({
   usageLimit: z.number().int().positive().nullable(),
   perUserLimit: z.number().int().positive(),
   usedCount: z.number().int().nonnegative(),
+  segment: voucherSegmentSchema,
+  /** Listed to customers; otherwise they need the code. */
+  isPublic: z.boolean(),
   isActive: z.boolean(),
 });
 

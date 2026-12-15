@@ -356,6 +356,21 @@ export const VoucherFunding = { PLATFORM: 'platform', MERCHANT: 'merchant' } as 
 export type VoucherFunding = ValueOf<typeof VoucherFunding>;
 export const voucherFundingSchema = zEnum(VoucherFunding);
 
+/** Who may use a voucher. For a store's voucher, orders are counted at that store. */
+export const VoucherSegment = {
+  EVERYONE: 'everyone',
+  /** No delivered order yet. */
+  NEW_CUSTOMERS: 'new_customers',
+  /** Ordered before, but not lately. */
+  LAPSED: 'lapsed',
+  /** Orders often. */
+  LOYAL: 'loyal',
+  /** Follows the store (store vouchers only). */
+  FOLLOWERS: 'followers',
+} as const;
+export type VoucherSegment = ValueOf<typeof VoucherSegment>;
+export const voucherSegmentSchema = zEnum(VoucherSegment);
+
 export const ReviewTarget = { MERCHANT: 'merchant', RIDER: 'rider' } as const;
 export type ReviewTarget = ValueOf<typeof ReviewTarget>;
 export const reviewTargetSchema = zEnum(ReviewTarget);

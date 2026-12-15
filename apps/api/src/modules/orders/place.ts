@@ -366,6 +366,15 @@ export async function placeFromLines(tx: Tx, a: PlaceFromLinesArgs): Promise<Ord
       UPDATE vouchers SET used_count = used_count + 1
       WHERE id = ${p.voucher.id}::uuid AND (usage_limit IS NULL OR used_count < usage_limit)`;
     if (used === 0) throw new AppError('VOUCHER_INVALID', 'This voucher has been fully used');
+    // Checked again under the voucher's row lock: two carts may check out at the same moment.
+    const { perUserLimit } = await tx.voucher.findUniqueOrThrow({
+      where: { id: p.voucher.id },
+      select: { perUserLimit: true },
+    });
+    const uses = await tx.voucherRedemption.count({ where: { voucherId: p.voucher.id, userId } });
+    if (uses >= perUserLimit) {
+      throw new AppError('VOUCHER_INVALID', 'You already used this voucher');
+    }
     await tx.voucherRedemption.create({
       data: {
         voucherId: p.voucher.id,

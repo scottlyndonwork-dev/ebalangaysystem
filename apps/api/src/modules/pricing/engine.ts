@@ -8,6 +8,7 @@
 import {
   addCentavos,
   type PriceBreakdown,
+  type VoucherSegment,
   applyBasisPoints,
   type Centavos,
   multiplyCentavos,
@@ -61,7 +62,7 @@ export interface VoucherInput {
   usageLimit: number | null;
   usedCount: number;
   perUserLimit: number;
-  newUsersOnly: boolean;
+  segment: VoucherSegment;
 }
 
 export interface PricingInput {
@@ -91,8 +92,8 @@ export interface PricingInput {
     isWholesaleEligible: boolean;
     pointsBalance: number;
     walletBalanceCentavos: Centavos;
-    /** Delivered orders so far (new-user vouchers). */
-    completedOrderCount: number;
+    /** Belongs to the voucher's customer group (vouchers/segments.ts). */
+    inVoucherSegment: boolean;
     /** Times this buyer already redeemed the voucher. */
     voucherUses: number;
   };
@@ -115,6 +116,7 @@ export type PricingIssueCode =
   | 'VOUCHER_USAGE_LIMIT'
   | 'VOUCHER_USER_LIMIT'
   | 'VOUCHER_NEW_USERS_ONLY'
+  | 'VOUCHER_NOT_ELIGIBLE'
   | 'VOUCHER_MIN_SPEND'
   | 'VOUCHER_NOT_APPLICABLE'
   | 'POINTS_CAPPED'
@@ -246,7 +248,9 @@ export function voucherIneligibility(
   if (v.merchantId !== null && v.merchantId !== input.merchant.id) return 'VOUCHER_WRONG_MERCHANT';
   if (v.usageLimit !== null && v.usedCount >= v.usageLimit) return 'VOUCHER_USAGE_LIMIT';
   if (input.buyer.voucherUses >= v.perUserLimit) return 'VOUCHER_USER_LIMIT';
-  if (v.newUsersOnly && input.buyer.completedOrderCount > 0) return 'VOUCHER_NEW_USERS_ONLY';
+  if (!input.buyer.inVoucherSegment) {
+    return v.segment === 'new_customers' ? 'VOUCHER_NEW_USERS_ONLY' : 'VOUCHER_NOT_ELIGIBLE';
+  }
   if (subtotal < v.minSpendCentavos) return 'VOUCHER_MIN_SPEND';
   return null;
 }

@@ -58,6 +58,8 @@ describe('schemas', () => {
       usageLimit: null,
       perUserLimit: 1,
       usedCount: 0,
+      segment: 'everyone',
+      isPublic: true,
       isActive: true,
       discountType: 'fixed',
       amountCentavos: 5000,

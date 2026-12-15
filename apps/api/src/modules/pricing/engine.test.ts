@@ -40,7 +40,7 @@ const voucher = (over: Partial<VoucherInput> = {}): VoucherInput => ({
   usageLimit: null,
   usedCount: 0,
   perUserLimit: 1,
-  newUsersOnly: false,
+  segment: 'everyone',
   ...over,
 });
 
@@ -57,7 +57,7 @@ function input(over: Partial<PricingInput> = {}): PricingInput {
       isWholesaleEligible: false,
       pointsBalance: 0,
       walletBalanceCentavos: 0,
-      completedOrderCount: 3,
+      inVoucherSegment: true,
       voucherUses: 0,
     },
     voucher: null,
@@ -298,7 +298,8 @@ describe('vouchers', () => {
     [{ merchantId: 'other' }, {}, 'VOUCHER_WRONG_MERCHANT'],
     [{ usageLimit: 10, usedCount: 10 }, {}, 'VOUCHER_USAGE_LIMIT'],
     [{ perUserLimit: 1 }, { voucherUses: 1 }, 'VOUCHER_USER_LIMIT'],
-    [{ newUsersOnly: true }, { completedOrderCount: 1 }, 'VOUCHER_NEW_USERS_ONLY'],
+    [{ segment: 'new_customers' }, { inVoucherSegment: false }, 'VOUCHER_NEW_USERS_ONLY'],
+    [{ segment: 'loyal' }, { inVoucherSegment: false }, 'VOUCHER_NOT_ELIGIBLE'],
     [{ minSpendCentavos: 40_001 }, {}, 'VOUCHER_MIN_SPEND'],
   ] as const)('rejects %o -> %s (non-blocking, not applied)', (v, buyer, code) => {
     const q = priceOrder(input({ voucher: voucher(v), buyer: { ...input().buyer, ...buyer } }));
@@ -310,8 +311,8 @@ describe('vouchers', () => {
   it('accepts min spend exactly met and new users with no orders', () => {
     const q = priceOrder(
       input({
-        voucher: voucher({ minSpendCentavos: 40_000, newUsersOnly: true }),
-        buyer: { ...input().buyer, completedOrderCount: 0 },
+        voucher: voucher({ minSpendCentavos: 40_000, segment: 'new_customers' }),
+        buyer: { ...input().buyer, inVoucherSegment: true },
       }),
     );
     expect(q.issues).toEqual([]);

@@ -2,13 +2,20 @@
  * Loads everything priceOrder needs for a cart (catalog, delivery, buyer, voucher, zone) and runs
  * it. Shared by cart views, checkout quotes and order placement so all three agree.
  */
-import type { AddressSnapshot, CartWarning, CodTerms, PricingIssue } from '@ebalangay/shared';
+import type {
+  AddressSnapshot,
+  CartWarning,
+  CodTerms,
+  PricingIssue,
+  VoucherSegment,
+} from '@ebalangay/shared';
 import type { Db, Tx } from '../../db.js';
 import { AppError } from '../../lib/errors.js';
 import { zoneAt } from '../browse/service.js';
 import { availabilityOf, type MerchantWithProfile, profileInclude } from '../merchants/service.js';
 import { pointsMultiplierBps } from '../points/earn.js';
 import { codTerms } from '../trust/cod.js';
+import { isInSegment } from '../vouchers/segments.js';
 import { spendableWallet } from '../wallet/service.js';
 import { resolveCommissionBps } from '../pricing/commission.js';
 import { loadPrepMedians, loadZonePricing, type ZonePricing } from '../pricing/context.js';
@@ -104,7 +111,7 @@ export function toVoucherInput(v: VoucherRow): VoucherInput {
     usageLimit: v.usageLimit,
     usedCount: v.usedCount,
     perUserLimit: v.perUserLimit,
-    newUsersOnly: v.newUsersOnly,
+    segment: v.segment as VoucherSegment,
   };
 }
 
@@ -125,6 +132,7 @@ export const ISSUE_MESSAGES: Record<string, string> = {
   VOUCHER_USAGE_LIMIT: 'This voucher has been fully used',
   VOUCHER_USER_LIMIT: 'You already used this voucher',
   VOUCHER_NEW_USERS_ONLY: 'This voucher is for first orders only',
+  VOUCHER_NOT_ELIGIBLE: 'This voucher is not for your account',
   VOUCHER_MIN_SPEND: 'Spend more to use this voucher',
   VOUCHER_NOT_APPLICABLE: 'This voucher does not apply to this order',
   POINTS_CAPPED: 'Points were limited to the maximum allowed',
@@ -212,9 +220,9 @@ export async function quoteCart(db: Db | Tx, o: QuoteOptions): Promise<CartQuote
     where: { userId: o.userId },
     select: { balance: true },
   });
-  const completedOrderCount = await db.order.count({
-    where: { customerId: o.userId, status: 'delivered' },
-  });
+  const inVoucherSegment = voucher
+    ? await isInSegment(db, o.userId, voucher.segment, voucher.merchantId, o.now)
+    : true;
   const voucherUses = voucher
     ? await db.voucherRedemption.count({ where: { voucherId: voucher.id, userId: o.userId } })
     : 0;
@@ -239,7 +247,7 @@ export async function quoteCart(db: Db | Tx, o: QuoteOptions): Promise<CartQuote
       isWholesaleEligible,
       pointsBalance: points?.balance ?? 0,
       walletBalanceCentavos,
-      completedOrderCount,
+      inVoucherSegment,
       voucherUses,
     },
     voucher,
