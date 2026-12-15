@@ -78,6 +78,7 @@ export interface QuoteParams {
   tipCentavos?: number;
   usePoints?: number;
   roundUpDonation?: boolean;
+  useWallet?: boolean;
   scheduledFor?: string;
 }
 
@@ -102,6 +103,7 @@ export async function quoteOwnCart(
     usePoints: p.usePoints,
     tipCentavos: p.tipCentavos,
     roundUpDonation: p.roundUpDonation,
+    useWallet: p.useWallet,
     now,
     at: p.scheduledFor ? new Date(p.scheduledFor) : now,
   });

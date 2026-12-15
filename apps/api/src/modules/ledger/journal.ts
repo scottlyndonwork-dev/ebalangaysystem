@@ -15,6 +15,11 @@ export interface JournalEntry {
   amountCentavos: Centavos;
   type: WalletTransactionType;
   description: string;
+  /**
+   * The owner owes this whatever their balance (e.g. a store-funded discount larger than the sale),
+   * so the wallet may go negative. Never set it on money an owner asks to take out.
+   */
+  allowOverdraft?: boolean;
 }
 
 export interface JournalInput {
@@ -120,7 +125,7 @@ async function alreadyPosted(
 /**
  * Posts one balanced journal inside the caller's transaction. Safe to retry: the same key and
  * entries post once. Throws INSUFFICIENT_BALANCE when a debit would take a user wallet below its
- * held amount. Wallet rows stay locked until commit, so post as late as possible and at most one
+ * held amount (unless the entry allows overdraft). Wallet rows stay locked until commit, so post as late as possible and at most one
  * journal per transaction (two could deadlock against each other).
  */
 export async function postJournal(tx: Tx, input: JournalInput): Promise<JournalResult> {
@@ -147,13 +152,15 @@ export async function postJournal(tx: Tx, input: JournalInput): Promise<JournalR
     tx,
     entries.map((e) => e.account),
   );
-  const changes = new Map<string, { wallet: LockedWallet; balance: bigint }>();
+  const changes = new Map<string, { wallet: LockedWallet; balance: bigint; overdraft: boolean }>();
   const rows = entries.map((e, i) => {
     const wallet = wallets.get(refOf(e.account));
     if (!wallet) throw new Error(`Ledger wallet ${refOf(e.account)} could not be locked`);
     const amount = BigInt(e.amountCentavos);
-    const balance = (changes.get(wallet.id)?.balance ?? wallet.balance_centavos) + amount;
-    changes.set(wallet.id, { wallet, balance });
+    const prev = changes.get(wallet.id);
+    const balance = (prev?.balance ?? wallet.balance_centavos) + amount;
+    const overdraft = (prev?.overdraft ?? false) || (e.allowOverdraft ?? false);
+    changes.set(wallet.id, { wallet, balance, overdraft });
     return {
       journalId,
       walletId: wallet.id,
@@ -168,18 +175,25 @@ export async function postJournal(tx: Tx, input: JournalInput): Promise<JournalR
     };
   });
 
-  for (const { wallet, balance } of changes.values()) {
+  for (const { wallet, balance, overdraft } of changes.values()) {
     const isDebit = balance < wallet.balance_centavos;
-    if (isDebit && !wallet.allow_negative && balance < wallet.held_centavos) {
+    // allow_negative alone is not enough: it stays set on a wallet that once went into debt.
+    const mayOverdraw = wallet.owner_type === 'platform' ? wallet.allow_negative : overdraft;
+    if (isDebit && !mayOverdraw && balance < wallet.held_centavos) {
       throw new AppError('INSUFFICIENT_BALANCE', 'Not enough balance', {
         availableCentavos: Number(wallet.balance_centavos - wallet.held_centavos),
       });
     }
   }
   for (const { wallet, balance } of changes.values()) {
+    const needsNegative = !wallet.allow_negative && balance < wallet.held_centavos;
     await tx.wallet.update({
       where: { id: wallet.id },
-      data: { balanceCentavos: balance, version: { increment: 1 } },
+      data: {
+        balanceCentavos: balance,
+        version: { increment: 1 },
+        ...(needsNegative ? { allowNegative: true } : {}),
+      },
     });
   }
   await tx.walletTransaction.createMany({ data: rows });

@@ -5,7 +5,7 @@ import request from 'supertest';
 import type { OrderStatus } from '../src/generated/prisma/client.js';
 import { dispatchTick } from '../src/modules/dispatch/engine.js';
 import { transitionOrder } from '../src/modules/orders/transitions.js';
-import { bearer, type fixtures, must } from './fixtures.js';
+import { bearer, type fixtures, must, type StoreOpts } from './fixtures.js';
 import type { buildTestApp } from './helpers.js';
 
 /** A small JPEG to attach as delivery proof. */
@@ -18,6 +18,15 @@ type Ctx = Awaited<ReturnType<typeof buildTestApp>>;
 type Fx = ReturnType<typeof fixtures>;
 export type KitRider = Awaited<ReturnType<Fx['rider']>>;
 export type KitStore = Awaited<ReturnType<Fx['store']>>;
+
+export interface KitOrderOpts {
+  price?: number;
+  store?: StoreOpts;
+  /** Extra checkout fields (tip, points, round-up). */
+  checkout?: object;
+  /** Runs before the order is placed. */
+  before?: (customerId: string) => Promise<unknown>;
+}
 
 /** Dispatch test helpers bound to the test app, fixtures and the current test zone. */
 export function dispatchKit(getCtx: () => Ctx, fx: Fx, zoneId: () => string) {
@@ -43,9 +52,15 @@ export function dispatchKit(getCtx: () => Ctx, fx: Fx, zoneId: () => string) {
     );
 
   /** A COD order placed through the API (drop-off `customerNorthM` north), walked to `until`. */
-  async function order(s: KitStore, until: OrderStatus = 'ready', customerNorthM = 1000) {
-    const item = await fx.product(s.merchantId, { price: 10_000 });
+  async function order(
+    s: KitStore,
+    until: OrderStatus = 'ready',
+    customerNorthM = 1000,
+    o: KitOrderOpts = {},
+  ) {
+    const item = await fx.product(s.merchantId, { price: o.price ?? 10_000 });
     const c = await fx.customer(customerNorthM);
+    await o.before?.(c.userId);
     const cart = await api()
       .post('/v1/carts/items')
       .set(bearer(c.token))
@@ -59,6 +74,7 @@ export function dispatchKit(getCtx: () => Ctx, fx: Fx, zoneId: () => string) {
         cartId: (cart.body as { id: string }).id,
         addressId: c.addressId,
         paymentMethod: 'cod',
+        ...o.checkout,
       })
       .expect(201);
     const orderId = (placed.body as { id: string }).id;
@@ -112,19 +128,23 @@ export function dispatchKit(getCtx: () => Ctx, fx: Fx, zoneId: () => string) {
     must(job.legs.find((l) => l.orderId === orderId && l.kind === 'dropoff'));
 
   /** A ready COD order dispatched to a nearby rider who accepted it. */
-  async function acceptedJob(customerNorthM = 1000) {
-    const s = await fx.store();
+  async function acceptedJob(customerNorthM = 1000, o: KitOrderOpts = {}) {
+    const s = await fx.store(o.store);
     const r = await riderAt(300);
-    const orderId = await order(s, 'ready', customerNorthM);
+    const orderId = await order(s, 'ready', customerNorthM, o);
     await tick();
     const offer = must(await openOffer(r.riderId), 'offer');
     const job = (await accept(r, offer.id).expect(200)).body as RiderJob;
-    return { r, orderId, job };
+    return { s, r, orderId, job };
   }
 
   /** acceptedJob, then arrive + pick up (`before` runs between accept and arrive). */
-  async function pickedUp(customerNorthM = 1000, before?: (orderId: string) => Promise<unknown>) {
-    const j = await acceptedJob(customerNorthM);
+  async function pickedUp(
+    customerNorthM = 1000,
+    before?: (orderId: string) => Promise<unknown>,
+    o: KitOrderOpts = {},
+  ) {
+    const j = await acceptedJob(customerNorthM, o);
     await before?.(j.orderId);
     await riderPost(j.r, legUrl(j.job, pickupOf(j.job, j.orderId), 'arrive'))
       .send({})

@@ -15,6 +15,8 @@ import {
   loadMerchantForCart,
 } from '../carts/quote.js';
 import { loadOwnCart, quoteOwnCart } from '../carts/service.js';
+import { postWalletPayment } from '../ledger/order-postings.js';
+import { loadFinanceSettings } from '../ledger/settings.js';
 import { loadPrepSamples } from '../pricing/context.js';
 import { suggestPrepMinutes } from '../pricing/eta.js';
 import { loadOrder, orderCode, type OrderRow } from './service.js';
@@ -39,7 +41,7 @@ const ISSUE_ERRORS: Record<string, 'STORE_CLOSED' | 'OUT_OF_DELIVERY_ZONE' | 'OU
 const requestHash = (input: PlaceOrderInput) =>
   createHash('sha256').update(JSON.stringify(input)).digest('hex');
 
-function isUniqueViolation(err: unknown): boolean {
+export function isUniqueViolation(err: unknown): boolean {
   return (err as { code?: string } | null)?.code === 'P2002';
 }
 
@@ -161,6 +163,11 @@ async function createOrder(
   if (ONLINE_ONLY.has(input.paymentMethod)) {
     throw new AppError('VALIDATION_FAILED', 'This payment method is not available yet');
   }
+  if (input.useWallet && !(await loadFinanceSettings(tx)).customerWalletEnabled) {
+    throw new AppError('VALIDATION_FAILED', 'Wallet payments are not available yet', {
+      field: 'useWallet',
+    });
+  }
 
   const scheduledFor = input.scheduledFor ? new Date(input.scheduledFor) : null;
   checkSchedule(scheduledFor, merchant.advanceOrderHours, now);
@@ -174,6 +181,7 @@ async function createOrder(
       tipCentavos: input.tipCentavos,
       usePoints: input.usePoints,
       roundUpDonation: input.roundUpDonation,
+      useWallet: input.useWallet,
       scheduledFor: input.scheduledFor ?? undefined,
     },
     { requireAddress: true, now },
@@ -368,7 +376,7 @@ export async function placeFromLines(tx: Tx, a: PlaceFromLinesArgs): Promise<Ord
   if (p.pointsRedeemed > 0) {
     const { count } = await tx.pointsAccount.updateMany({
       where: { userId, balance: { gte: p.pointsRedeemed } },
-      data: { balance: { decrement: p.pointsRedeemed } },
+      data: { balance: { decrement: p.pointsRedeemed }, lastActivityAt: now },
     });
     if (count === 0) throw new AppError('INSUFFICIENT_BALANCE', 'Not enough points');
     const account = await tx.pointsAccount.findUniqueOrThrow({ where: { userId } });
@@ -390,6 +398,8 @@ export async function placeFromLines(tx: Tx, a: PlaceFromLinesArgs): Promise<Ord
         userId,
         orderId: created.id,
         causeSlug: ROUND_UP_CAUSE,
+        barangay: address.barangay,
+        city: address.city,
         amountCentavos: BigInt(p.donationCentavos),
       },
     });
@@ -412,5 +422,7 @@ export async function placeFromLines(tx: Tx, a: PlaceFromLinesArgs): Promise<Ord
       now,
     });
   }
+  // Money last, as in transitionOrder. Throws INSUFFICIENT_BALANCE if the wallet was spent meanwhile.
+  await postWalletPayment(tx, order);
   return order;
 }

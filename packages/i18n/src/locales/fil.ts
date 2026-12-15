@@ -228,6 +228,14 @@ export const fil: Resources = {
       title: 'Okay ka lang ba?',
       body: 'Hindi ka gumagalaw nang {{minutes}} minuto. I-tap para sabihing okay ka.',
     },
+    refundSent: {
+      title: 'Naipadala na ang refund',
+      body: 'Ibinalik namin ang {{amount}} para sa order {{code}}. Reference: {{reference}}.', // TODO(native-review)
+    },
+    refundToWallet: {
+      title: 'Nasa wallet mo na ang refund',
+      body: 'Ang {{amount}} para sa order {{code}} ay nasa eBalangay wallet mo na.', // TODO(native-review)
+    },
     codRemittanceConfirmed: {
       title: 'Kumpirmado ang remittance',
       body: 'Nakumpirma ang COD remittance mo na {{amount}}.',

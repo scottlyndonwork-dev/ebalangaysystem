@@ -273,6 +273,8 @@ export const CodRemittanceMethod = {
   GCASH: 'gcash',
   MAYA: 'maya',
   CASH_HUB: 'cash_hub',
+  /** Paid from the rider's own earnings; confirmed at once. */
+  WALLET_OFFSET: 'wallet_offset',
 } as const;
 export type CodRemittanceMethod = ValueOf<typeof CodRemittanceMethod>;
 export const codRemittanceMethodSchema = zEnum(CodRemittanceMethod);

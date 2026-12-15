@@ -251,6 +251,16 @@ export function voucherIneligibility(
   return null;
 }
 
+/** Points for `spent` (items after discounts and points), times a points event's multiplier. */
+export function pointsEarned(
+  spent: Centavos,
+  s: Pick<PricingSettings, 'pointsEarnPerCentavos'>,
+  multiplierBps = 10_000,
+): number {
+  const base = Math.floor(Math.max(0, spent) / s.pointsEarnPerCentavos);
+  return Math.floor((base * multiplierBps) / 10_000);
+}
+
 const capAt = (amount: Centavos, cap: Centavos | null) =>
   cap === null ? amount : Math.min(amount, cap);
 
@@ -384,9 +394,7 @@ export function priceOrder(input: PricingInput): PriceQuote {
     totalCentavos: total,
     walletAppliedCentavos: wallet,
     amountDueCentavos: total - wallet,
-    pointsEarnable: Math.floor(
-      Math.max(0, itemsAfterDiscount - pointsValue) / s.pointsEarnPerCentavos,
-    ),
+    pointsEarnable: pointsEarned(itemsAfterDiscount - pointsValue, s),
     commissionBps,
     commissionCentavos: commission,
     merchantNetCentavos: merchantNet,

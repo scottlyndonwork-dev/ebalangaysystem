@@ -17,9 +17,11 @@ import { AppError } from '../../lib/errors.js';
 import { syncKeyProductAutoPause, changeStock } from '../catalog/service.js';
 import { syncDeliveryLegs } from '../dispatch/legs.js';
 import { initialDispatchAt } from '../dispatch/schedule.js';
+import { postDelivery, postOrderClosed } from '../ledger/order-postings.js';
+import { creditOrderPoints, pointsForOrder } from '../points/earn.js';
 import { cancellationCompensation } from '../pricing/engine.js';
 import { loadPricingSettings } from '../pricing/settings.js';
-import { loadOrder, type OrderRow, orderRooms, writeOutbox } from './service.js';
+import { cashDueCentavos, loadOrder, type OrderRow, orderRooms, writeOutbox } from './service.js';
 
 /** Inventory movement reasons written by orders. */
 export const STOCK_REASON_ORDER = 'sale';
@@ -104,6 +106,7 @@ export async function transitionOrder(tx: Tx, req: TransitionRequest): Promise<O
     }
   }
   if (req.to === 'delivered' && order.paymentMethod === 'cod') data.paymentStatus = 'paid';
+  if (req.to === 'delivered') data.pointsEarned = await pointsForOrder(tx, order);
   if (req.to === 'confirmed') {
     data.dispatchAt = await initialDispatchAt(
       tx,
@@ -149,7 +152,11 @@ export async function transitionOrder(tx: Tx, req: TransitionRequest): Promise<O
   }
 
   const updated = await loadOrder(tx, { id: order.id });
+  if (req.to === 'delivered') await creditOrderPoints(tx, updated, now);
   await announceStatus(tx, updated, from, req.actor, req.reason ?? null);
+  // Money last: the journal locks platform wallets that every other order needs too.
+  if (req.to === 'delivered') await postDelivery(tx, updated, now);
+  if (req.to === 'cancelled' || req.to === 'failed') await postOrderClosed(tx, updated, req.to);
   return updated;
 }
 
@@ -166,7 +173,7 @@ export async function announceStatus(
     select: { name: true },
   });
   // COD: the picked-up push becomes the cash reminder (push + SMS).
-  const cod = o.status === 'picked_up' && o.paymentMethod === 'cod';
+  const cod = o.status === 'picked_up' && cashDueCentavos(o) > 0n;
   const pushKey = cod ? 'codReminder' : CUSTOMER_PUSH[o.status];
   const smsKey = cod ? 'codReminder' : CUSTOMER_SMS[o.status];
   // Customers don't need a push for a change they made themselves.
@@ -191,7 +198,7 @@ export async function announceStatus(
             params: {
               store: merchant?.name ?? '',
               code: o.code,
-              amount: formatCentavos(Number(o.totalCentavos)),
+              amount: formatCentavos(Number(cod ? cashDueCentavos(o) : o.totalCentavos)),
             },
             category: 'order',
             app: 'customer',

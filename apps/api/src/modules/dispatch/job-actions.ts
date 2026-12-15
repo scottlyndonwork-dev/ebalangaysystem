@@ -20,6 +20,7 @@ import { AppError } from '../../lib/errors.js';
 import { renderEvidencePhoto } from '../../lib/image.js';
 import { writeEvent } from '../../lib/outbox.js';
 import { objectKey, type Storage } from '../../lib/storage.js';
+import { cashDueCentavos } from '../orders/service.js';
 import { transitionOrder } from '../orders/transitions.js';
 import { lockOrders } from './engine.js';
 import { jobInclude, loadJob, toRiderJob } from './job.js';
@@ -60,6 +61,7 @@ const legSelect = {
       version: true,
       paymentMethod: true,
       totalCentavos: true,
+      walletAppliedCentavos: true,
       riderEarningCentavos: true,
       customerId: true,
       contactless: true,
@@ -362,7 +364,7 @@ export async function deliverLeg(
   const f = parseFields(deliverLegFieldsSchema, form.fields);
   if (!form.photo) throw new AppError('VALIDATION_FAILED', 'Take a photo', { field: 'photo' });
   const cod = pre.order.paymentMethod === 'cod';
-  const due = cod ? pre.order.totalCentavos : 0n;
+  const due = cashDueCentavos(pre.order);
   if (cod && f.collectedCentavos === undefined) {
     throw new AppError('VALIDATION_FAILED', 'Enter the cash collected', {
       field: 'collectedCentavos',
@@ -412,7 +414,6 @@ export async function deliverLeg(
         });
         if (mismatch) await orderAlert(tx, o, deliveryId, 'cod_mismatch', now);
       }
-      await step(tx, o.id, 'delivered', userId, now);
       await tx.riderShift.updateMany({
         where: { riderId: rider.id, endedAt: null },
         data: {
@@ -420,6 +421,8 @@ export async function deliverLeg(
           earningsCentavos: { increment: o.riderEarningCentavos },
         },
       });
+      // Last: it posts the ledger journal (using the collection above) and locks shared wallets.
+      await step(tx, o.id, 'delivered', userId, now);
     }),
   );
   return job(db, deliveryId);

@@ -32,6 +32,7 @@ import {
   riderLocationRoutes,
 } from './modules/tracking/routes.js';
 import { orderRoutes } from './modules/orders/routes.js';
+import { walletRoutes } from './modules/wallet/routes.js';
 import { registerAppVersionCheck } from './plugins/app-version.js';
 import { authPlugin } from './plugins/auth.js';
 import { BULL_BOARD_PATH, bullBoardPlugin } from './plugins/bull-board.js';
@@ -125,6 +126,7 @@ export async function buildApp({
   await app.register(meRoutes, { prefix: '/v1/me' });
   await app.register(meStoreRoutes, { prefix: '/v1/me' });
   await app.register(notificationRoutes, { prefix: '/v1/me/notifications' });
+  await app.register(walletRoutes, { prefix: '/v1/me/wallet' });
   await app.register(merchantRoutes, { prefix: '/v1/merchants' });
   await app.register(catalogRoutes, { prefix: '/v1/merchants' });
   await app.register(storeRoutes, { prefix: '/v1/stores' });

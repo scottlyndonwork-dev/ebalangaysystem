@@ -224,6 +224,14 @@ export const en = {
       title: 'Are you okay?',
       body: 'You have not moved for {{minutes}} minutes. Tap to tell us you are okay.',
     },
+    refundSent: {
+      title: 'Refund sent',
+      body: 'We sent {{amount}} back for order {{code}}. Reference: {{reference}}.',
+    },
+    refundToWallet: {
+      title: 'Refund added to your wallet',
+      body: '{{amount}} for order {{code}} is now in your eBalangay wallet.',
+    },
     codRemittanceConfirmed: {
       title: 'Remittance confirmed',
       body: 'Your COD remittance of {{amount}} was confirmed.',

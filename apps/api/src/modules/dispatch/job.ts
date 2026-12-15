@@ -7,6 +7,7 @@ import type {
 } from '@ebalangay/shared';
 import type { Db, Tx } from '../../db.js';
 import type { Prisma } from '../../generated/prisma/client.js';
+import { cashDueCentavos } from '../orders/service.js';
 
 export const jobInclude = {
   legs: {
@@ -20,6 +21,7 @@ export const jobInclude = {
           version: true,
           paymentMethod: true,
           totalCentavos: true,
+          walletAppliedCentavos: true,
           riderEarningCentavos: true,
           deliveryOtpRequired: true,
           contactless: true,
@@ -44,10 +46,9 @@ export function jobOrders(d: JobRow): JobLeg['order'][] {
   return [...seen.values()];
 }
 
-const codDue = (o: JobLeg['order']) => (o.paymentMethod === 'cod' ? o.totalCentavos : 0n);
-
 /** Cash the rider will collect on this job. */
-export const jobCodCentavos = (d: JobRow) => jobOrders(d).reduce((n, o) => n + codDue(o), 0n);
+export const jobCodCentavos = (d: JobRow) =>
+  jobOrders(d).reduce((n, o) => n + cashDueCentavos(o), 0n);
 
 /** First open pickup: where candidates are searched from. */
 export function firstPickup(d: JobRow): { lat: number; lng: number } | null {
@@ -69,7 +70,7 @@ export function toJobOffer(d: JobRow, offer: { id: string; expiresAt: Date }): J
       merchantName: o.merchant.name,
       pickupLocation: { lat: p?.lat ?? 0, lng: p?.lng ?? 0 },
       dropoffLocation: { lat: x?.lat ?? 0, lng: x?.lng ?? 0 },
-      collectCentavos: Number(codDue(o)),
+      collectCentavos: Number(cashDueCentavos(o)),
     };
   });
   const first = items[0];
@@ -112,7 +113,7 @@ export function toRiderJob(d: JobRow): RiderJob {
       status: o.status,
       version: o.version,
       merchantName: o.merchant.name,
-      collectCentavos: Number(codDue(o)),
+      collectCentavos: Number(cashDueCentavos(o)),
       otpRequired: o.deliveryOtpRequired,
       contactless: o.contactless,
     })),

@@ -8,6 +8,7 @@ import type { Tx } from '../../db.js';
 import { AppError } from '../../lib/errors.js';
 import { changeStock, syncKeyProductAutoPause } from '../catalog/service.js';
 import { resolveLines, LINE_PROBLEM_MESSAGES } from '../carts/lines.js';
+import { postWalletExcess } from '../ledger/order-postings.js';
 import { resolveCommissionBps } from '../pricing/commission.js';
 import { priceLine } from '../pricing/engine.js';
 import { loadPricingSettings } from '../pricing/settings.js';
@@ -192,6 +193,7 @@ export async function respondReplacement(
     }
   }
 
+  let walletExcess = 0n;
   if (delta !== 0) {
     const merchant = await tx.merchant.findUniqueOrThrow({
       where: { id: o.merchantId },
@@ -199,16 +201,23 @@ export async function respondReplacement(
     });
     const bps = await resolveCommissionBps(tx, merchant, await loadPricingSettings(tx));
     const commissionDelta = applyBasisPoints(delta, bps);
-    const total = Number(o.totalCentavos) + delta;
+    const total = Math.max(0, Number(o.totalCentavos) + delta);
+    // The wallet already paid more than the order now costs: give the rest back.
+    if (o.walletAppliedCentavos > BigInt(total)) {
+      walletExcess = o.walletAppliedCentavos - BigInt(total);
+    }
     await tx.order.update({
       where: { id: o.id },
       data: {
         subtotalCentavos: BigInt(Number(o.subtotalCentavos) + delta),
-        totalCentavos: BigInt(Math.max(0, total)),
+        totalCentavos: BigInt(total),
+        walletAppliedCentavos: o.walletAppliedCentavos - walletExcess,
         commissionCentavos: BigInt(Number(o.commissionCentavos) + commissionDelta),
         merchantNetCentavos: BigInt(Number(o.merchantNetCentavos) + delta - commissionDelta),
       },
     });
   }
-  return bumpAndAnnounce(tx, o.id, 'customer');
+  const updated = await bumpAndAnnounce(tx, o.id, 'customer');
+  await postWalletExcess(tx, updated, r.id, walletExcess);
+  return updated;
 }

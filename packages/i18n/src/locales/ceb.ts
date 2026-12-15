@@ -228,6 +228,14 @@ export const ceb: Resources = {
       title: 'Okay ra ka?',
       body: 'Wala ka naglihok sulod sa {{minutes}} ka minuto. I-tap aron isulti nga okay ra ka.',
     },
+    refundSent: {
+      title: 'Napadala na ang refund',
+      body: 'Among gibalik ang {{amount}} para sa order {{code}}. Reference: {{reference}}.', // TODO(native-review)
+    },
+    refundToWallet: {
+      title: 'Naa na sa imong wallet ang refund',
+      body: 'Ang {{amount}} para sa order {{code}} naa na sa imong eBalangay wallet.', // TODO(native-review)
+    },
     codRemittanceConfirmed: {
       title: 'Nakumpirma ang remittance',
       body: 'Nakumpirma ang imong COD remittance nga {{amount}}.',

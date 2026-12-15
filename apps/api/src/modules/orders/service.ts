@@ -22,6 +22,11 @@ export type OrderRow = Prisma.OrderGetPayload<{ include: typeof orderInclude }>;
 
 const iso = (d: Date | null) => d?.toISOString() ?? null;
 
+/** Cash the rider must collect: what the wallet did not already cover; 0 for prepaid orders. */
+export const cashDueCentavos = (
+  o: Pick<OrderRow, 'paymentMethod' | 'totalCentavos' | 'walletAppliedCentavos'>,
+): bigint => (o.paymentMethod === 'cod' ? o.totalCentavos - o.walletAppliedCentavos : 0n);
+
 /** Item lines a row's totals are based on (rejected replacements are excluded). */
 export const activeItems = (o: Pick<OrderRow, 'items'>) => o.items.filter((i) => !i.removedAt);
 

@@ -62,57 +62,33 @@ describe('stories expiry', () => {
 });
 
 describe('points expiry', () => {
-  it('expires what is left of old credits (FIFO) once', async () => {
-    const c = await fx.customer();
-    const account = await db().pointsAccount.create({
-      data: { userId: c.userId, balance: 100, lifetimeEarned: 110 },
-    });
+  it('expires the whole balance after the inactivity window, once', async () => {
     const now = new Date();
-    await db().pointsTransaction.createMany({
-      data: [
-        // 60 old points, 10 of them redeemed (oldest first) → 50 expire.
-        {
-          accountId: account.id,
-          type: 'earn',
-          points: 60,
-          balanceAfter: 60,
-          description: 'old',
-          expiresAt: new Date(now.getTime() - DAY),
-          createdAt: new Date(now.getTime() - 400 * DAY),
-        },
-        {
-          accountId: account.id,
-          type: 'redeem',
-          points: -10,
-          balanceAfter: 50,
-          description: 'redeem',
-          createdAt: new Date(now.getTime() - 300 * DAY),
-        },
-        {
-          accountId: account.id,
-          type: 'earn',
-          points: 50,
-          balanceAfter: 100,
-          description: 'fresh',
-          expiresAt: new Date(now.getTime() + 100 * DAY),
-          createdAt: new Date(now.getTime() - 10 * DAY),
-        },
-      ],
-    });
+    const monthsAgo = (m: number) => {
+      const d = new Date(now);
+      d.setUTCMonth(d.getUTCMonth() - m);
+      return d;
+    };
+    const account = async (lastActivityAt: Date) => {
+      const c = await fx.customer();
+      return db().pointsAccount.create({
+        data: { userId: c.userId, balance: 100, lifetimeEarned: 110, lastActivityAt },
+      });
+    };
+    const idle = await account(monthsAgo(13));
+    const active = await account(monthsAgo(11));
 
     await expirePoints(db(), now);
-    const after = await db().pointsAccount.findUniqueOrThrow({ where: { id: account.id } });
-    expect(after.balance).toBe(50);
+    await expirePoints(db(), now);
+    const balanceOf = async (id: string) =>
+      (await db().pointsAccount.findUniqueOrThrow({ where: { id } })).balance;
+    expect(await balanceOf(idle.id)).toBe(0);
+    expect(await balanceOf(active.id)).toBe(100);
     const expired = await db().pointsTransaction.findMany({
-      where: { accountId: account.id, type: 'expire' },
+      where: { accountId: { in: [idle.id, active.id] }, type: 'expire' },
     });
     expect(expired).toHaveLength(1);
-    expect(expired[0]).toMatchObject({ points: -50, balanceAfter: 50 });
-
-    await expirePoints(db(), now);
-    expect(
-      await db().pointsTransaction.count({ where: { accountId: account.id, type: 'expire' } }),
-    ).toBe(1);
+    expect(expired[0]).toMatchObject({ accountId: idle.id, points: -100, balanceAfter: 0 });
   });
 });
 

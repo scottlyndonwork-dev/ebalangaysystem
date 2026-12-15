@@ -85,6 +85,8 @@ export const cartQuoteQuerySchema = z.object({
   tipCentavos: z.coerce.number().int().nonnegative().optional(),
   usePoints: z.coerce.number().int().nonnegative().optional(),
   roundUpDonation: z.stringbool().optional(),
+  /** Pay what the wallet covers; the rest is due in cash. */
+  useWallet: z.stringbool().optional(),
   /** Scheduled checkout: store hours are checked at this time instead of now. */
   scheduledFor: timestampSchema.optional(),
 });

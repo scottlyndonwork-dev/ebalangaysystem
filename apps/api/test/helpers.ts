@@ -48,7 +48,12 @@ export async function buildTestApp(
   const env = testEnv(opts.env);
   const db = opts.db ?? createDb(env.DATABASE_URL);
   const redis = opts.redis ?? createRedis(env.REDIS_URL);
-  if (!opts.redis) await redis.connect();
+  if (!opts.redis) {
+    await redis.connect();
+    // Requests without their own IP share one per-minute budget; don't inherit the last file's use.
+    const used = await redis.keys('eb:rl:*127.0.0.1*');
+    if (used.length) await redis.del(used);
+  }
   const sms = new MemorySms();
   const storage = new MemoryStorage();
   const app = await buildApp({ env, db, redis, sms, storage, queues: opts.queues });

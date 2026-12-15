@@ -7,9 +7,11 @@ import type { Db, Tx } from '../../db.js';
 import { AppError } from '../../lib/errors.js';
 import { zoneAt } from '../browse/service.js';
 import { availabilityOf, type MerchantWithProfile, profileInclude } from '../merchants/service.js';
+import { pointsMultiplierBps } from '../points/earn.js';
+import { spendableWallet } from '../wallet/service.js';
 import { resolveCommissionBps } from '../pricing/commission.js';
 import { loadPrepMedians, loadZonePricing, type ZonePricing } from '../pricing/context.js';
-import { type PriceQuote, priceOrder, type VoucherInput } from '../pricing/engine.js';
+import { pointsEarned, type PriceQuote, priceOrder, type VoucherInput } from '../pricing/engine.js';
 import { estimateEta } from '../pricing/eta.js';
 import { loadPricingSettings, type PricingSettings } from '../pricing/settings.js';
 import {
@@ -140,6 +142,8 @@ export interface QuoteOptions {
   usePoints?: number;
   tipCentavos?: number;
   roundUpDonation?: boolean;
+  /** Ignored while the customer wallet is switched off. */
+  useWallet?: boolean;
   now: Date;
   /** Store hours are evaluated at this time (scheduled orders); defaults to now. */
   at?: Date;
@@ -215,6 +219,8 @@ export async function quoteCart(db: Db | Tx, o: QuoteOptions): Promise<CartQuote
 
   const commissionBps = await resolveCommissionBps(db, o.merchant, settings);
 
+  const walletBalanceCentavos = o.useWallet ? await spendableWallet(db, o.userId) : 0;
+
   const quote = priceOrder({
     now: o.now,
     lines: lines.filter((l) => !l.problem).map((l) => l.pricing),
@@ -229,17 +235,22 @@ export async function quoteCart(db: Db | Tx, o: QuoteOptions): Promise<CartQuote
     buyer: {
       isWholesaleEligible,
       pointsBalance: points?.balance ?? 0,
-      walletBalanceCentavos: 0,
+      walletBalanceCentavos,
       completedOrderCount,
       voucherUses,
     },
     voucher,
     usePoints: o.usePoints ?? 0,
-    useWallet: false,
+    useWallet: o.useWallet ?? false,
     tipCentavos: o.tipCentavos ?? 0,
     roundUpDonation: o.roundUpDonation ?? false,
     settings,
   });
+  quote.pointsEarnable = pointsEarned(
+    quote.subtotalCentavos - quote.itemDiscountCentavos - quote.pointsValueCentavos,
+    settings,
+    await pointsMultiplierBps(db, o.merchant.id, o.now),
+  );
   for (const i of quote.issues) add(i.code, i.blocking);
 
   let etaMinutes: number | null = null;

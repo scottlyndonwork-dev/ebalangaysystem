@@ -7,6 +7,8 @@ import { adminCodRoutes } from './cod.js';
 import { adminCommissionRoutes } from './commission.js';
 import { adminDispatchRoutes } from './dispatch.js';
 import { adminMerchantRoutes } from './merchants.js';
+import { adminPointsRoutes } from './points.js';
+import { adminRefundRoutes } from './refunds.js';
 import { adminWeatherRoutes } from './weather.js';
 
 const tags = ['admin'];
@@ -71,4 +73,6 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
   await app.register(adminDispatchRoutes);
   await app.register(adminCodRoutes);
   await app.register(adminCommissionRoutes);
+  await app.register(adminPointsRoutes);
+  await app.register(adminRefundRoutes);
 }

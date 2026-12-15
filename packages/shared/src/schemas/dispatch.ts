@@ -153,10 +153,10 @@ export const createCodRemittanceInputSchema = z
   .object({
     amountCentavos: centavosSchema.refine((v) => v > 0, 'Must be > 0'),
     method: codRemittanceMethodSchema,
-    /** E-wallet reference number; optional for cash handed in at a hub. */
+    /** E-wallet reference number; only GCash and Maya need one. */
     providerRef: z.string().trim().min(1).max(100).optional(),
   })
-  .refine((v) => v.method === 'cash_hub' || v.providerRef !== undefined, {
+  .refine((v) => !['gcash', 'maya'].includes(v.method) || v.providerRef !== undefined, {
     message: 'Reference number is required',
     path: ['providerRef'],
   });

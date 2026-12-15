@@ -93,3 +93,38 @@ export const setMerchantCommissionInputSchema = z.object({
   commissionBps: commissionBpsSchema.nullable(),
 });
 export type SetMerchantCommissionInput = z.infer<typeof setMerchantCommissionInputSchema>;
+
+/** Time window in which orders earn extra points (20000 = double). The best matching event wins. */
+export const pointsEventSchema = z.object({
+  id: idSchema,
+  title: z.string(),
+  multiplierBps: z.number().int(),
+  /** Null = every store. */
+  merchantId: idSchema.nullable(),
+  startsAt: timestampSchema,
+  endsAt: timestampSchema,
+  isActive: z.boolean(),
+  createdAt: timestampSchema,
+});
+export type PointsEvent = z.infer<typeof pointsEventSchema>;
+
+export const createPointsEventInputSchema = z
+  .object({
+    title: z.string().trim().min(1).max(100),
+    /** Above 1x, at most 5x. */
+    multiplierBps: z.number().int().min(10_001).max(50_000),
+    merchantId: idSchema.optional(),
+    startsAt: timestampSchema,
+    endsAt: timestampSchema,
+  })
+  .refine((v) => Date.parse(v.endsAt) > Date.parse(v.startsAt), {
+    message: 'Must end after it starts',
+    path: ['endsAt'],
+  });
+export type CreatePointsEventInput = z.infer<typeof createPointsEventInputSchema>;
+
+/** GET /v1/admin/points/events; cursor = event id (newest first). */
+export const pointsEventQuerySchema = cursorPageQuerySchema.extend({
+  cursor: idSchema.optional(),
+  merchantId: idSchema.optional(),
+});

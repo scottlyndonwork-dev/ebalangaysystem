@@ -147,6 +147,8 @@ export const createOrderInputSchema = z
     gift: giftDetailsSchema.nullable().default(null),
     usePoints: z.number().int().nonnegative().default(0),
     roundUpDonation: z.boolean().default(false),
+    /** Pay what the wallet covers; the rest goes to `paymentMethod`. */
+    useWallet: z.boolean().default(false),
   })
   .refine((o) => o.type !== 'scheduled' || o.scheduledFor !== null, {
     message: 'scheduledFor is required for scheduled orders',

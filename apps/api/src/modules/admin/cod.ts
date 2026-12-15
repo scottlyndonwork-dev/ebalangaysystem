@@ -14,7 +14,7 @@ import { writeAudit } from '../../lib/audit.js';
 import { AppError } from '../../lib/errors.js';
 import { writeEvent } from '../../lib/outbox.js';
 import type { ZodTypeProvider } from '../../lib/zod-provider.js';
-import { applyRemittance, toCodRemittance } from '../riders/cod.js';
+import { applyRemittance, postRemittance, toCodRemittance } from '../riders/cod.js';
 
 const tags = ['admin-cod'];
 
@@ -127,6 +127,7 @@ export async function adminCodRoutes(app: FastifyInstance): Promise<void> {
           },
         });
         await notifyRider(tx, rem, 'codRemittanceConfirmed');
+        await postRemittance(tx, rem);
         return toCodRemittance(updated);
       });
     },

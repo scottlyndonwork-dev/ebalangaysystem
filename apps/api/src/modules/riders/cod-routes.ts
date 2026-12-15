@@ -9,7 +9,12 @@ import { AppError } from '../../lib/errors.js';
 import type { ZodTypeProvider } from '../../lib/zod-provider.js';
 import { authOf, requireRole } from '../../plugins/auth.js';
 import { riderOf } from '../dispatch/offers.js';
-import { pendingRemittanceCentavos, toCodRemittance } from './cod.js';
+import {
+  applyRemittance,
+  pendingRemittanceCentavos,
+  postRemittance,
+  toCodRemittance,
+} from './cod.js';
 
 /** /v1/rider/cod — cash on hand from COD orders and remitting it. */
 export async function riderCodRoutes(app: FastifyInstance): Promise<void> {
@@ -84,14 +89,22 @@ export async function riderCodRoutes(app: FastifyInstance): Promise<void> {
             maxCentavos: Number(open > 0n ? open : 0n),
           });
         }
-        return tx.codRemittance.create({
+        // Paying from earnings moves no outside money, so there is nothing for ops to check.
+        const instant = req.body.method === 'wallet_offset';
+        const created = await tx.codRemittance.create({
           data: {
             riderId,
             amountCentavos: BigInt(req.body.amountCentavos),
             method: req.body.method,
             providerRef: req.body.providerRef ?? null,
+            ...(instant ? { status: 'confirmed', confirmedAt: new Date() } : {}),
           },
         });
+        if (instant) {
+          await applyRemittance(tx, created);
+          await postRemittance(tx, created);
+        }
+        return created;
       });
       return reply.code(201).send(toCodRemittance(row));
     },
