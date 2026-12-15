@@ -74,6 +74,8 @@ model Order {
   cancelledBy                      OrderActor?                            @map("cancelled_by")
   cancelReason                     String?                                @map("cancel_reason")
   failedAt                         DateTime?                              @map("failed_at") @db.Timestamptz(3)
+  /// DeliveryFailReason; null unless status = failed and the rider reported it.
+  failureReason                    String?                                @map("failure_reason")
   /// Failed after pickup: paid | review | declined. Null otherwise.
   failurePay                       String?                                @map("failure_pay")
   createdAt                        DateTime                               @default(now()) @map("created_at") @db.Timestamptz(3)

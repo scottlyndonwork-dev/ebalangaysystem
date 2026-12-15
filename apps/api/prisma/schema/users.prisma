@@ -1,24 +1,33 @@
 model User {
-  id              String     @id @default(uuid(7)) @db.Uuid
-  phone           String?    @unique
-  email           String?    @unique
-  firstName       String     @default("") @map("first_name")
-  lastName        String     @default("") @map("last_name")
-  avatarUrl       String?    @map("avatar_url")
-  locale          Locale     @default(en)
-  roles           UserRole[] @default([customer])
-  status          UserStatus @default(active)
+  id                  String     @id @default(uuid(7)) @db.Uuid
+  phone               String?    @unique
+  email               String?    @unique
+  firstName           String     @default("") @map("first_name")
+  lastName            String     @default("") @map("last_name")
+  avatarUrl           String?    @map("avatar_url")
+  locale              Locale     @default(en)
+  roles               UserRole[] @default([customer])
+  status              UserStatus @default(active)
   /// scrypt hash; only merchant-web/admin-web users set a password.
-  passwordHash    String?    @map("password_hash")
+  passwordHash        String?    @map("password_hash")
   /// AES-GCM encrypted TOTP secret.
-  totpSecretEnc   String?    @map("totp_secret_enc")
-  totpEnabledAt   DateTime?  @map("totp_enabled_at") @db.Timestamptz(3)
-  referralCode    String?    @unique @map("referral_code")
-  phoneVerifiedAt DateTime?  @map("phone_verified_at") @db.Timestamptz(3)
-  lastLoginAt     DateTime?  @map("last_login_at") @db.Timestamptz(3)
-  deletedAt       DateTime?  @map("deleted_at") @db.Timestamptz(3)
-  createdAt       DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt       DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+  totpSecretEnc       String?    @map("totp_secret_enc")
+  totpEnabledAt       DateTime?  @map("totp_enabled_at") @db.Timestamptz(3)
+  referralCode        String?    @unique @map("referral_code")
+  /// 0-100 as a customer, recomputed nightly. Sets the largest COD order allowed.
+  trustScore          Int        @default(50) @map("trust_score")
+  /// Admin override; wins over trust_score.
+  trustScoreOverride  Int?       @map("trust_score_override")
+  trustScoreUpdatedAt DateTime?  @map("trust_score_updated_at") @db.Timestamptz(3)
+  /// Set after repeated failed deliveries that were the customer's fault; an admin lifts it.
+  codBlockedAt        DateTime?  @map("cod_blocked_at") @db.Timestamptz(3)
+  /// Failures before this moment no longer count (set when an admin lifts the block).
+  codBlockLiftedAt    DateTime?  @map("cod_block_lifted_at") @db.Timestamptz(3)
+  phoneVerifiedAt     DateTime?  @map("phone_verified_at") @db.Timestamptz(3)
+  lastLoginAt         DateTime?  @map("last_login_at") @db.Timestamptz(3)
+  deletedAt           DateTime?  @map("deleted_at") @db.Timestamptz(3)
+  createdAt           DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   devices            UserDevice[]
   refreshTokens      RefreshToken[]
@@ -49,6 +58,7 @@ model User {
   subscriptions      Subscription[]
 
   @@index([status])
+  @@index([codBlockedAt])
   @@index([createdAt])
   @@map("users")
 }

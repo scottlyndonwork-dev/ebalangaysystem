@@ -20,6 +20,9 @@ model Merchant {
   verifiedBadge          Boolean                                @default(false) @map("verified_badge")
   /// 0-100, computed from fulfilment, ratings and disputes.
   trustScore             Int                                    @default(50) @map("trust_score")
+  /// Admin override; wins over trust_score.
+  trustScoreOverride     Int?                                   @map("trust_score_override")
+  trustScoreUpdatedAt    DateTime?                              @map("trust_score_updated_at") @db.Timestamptz(3)
   /// Null = platform default commission.
   commissionBps          Int?                                   @map("commission_bps")
   /// AES-GCM encrypted settlement account details; label is safe to display.

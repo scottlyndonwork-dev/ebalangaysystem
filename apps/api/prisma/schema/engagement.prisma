@@ -15,6 +15,7 @@ model Review {
   merchant   Merchant?    @relation(fields: [merchantId], references: [id], onDelete: Cascade)
   rider      Rider?       @relation(fields: [riderId], references: [id], onDelete: Cascade)
   reply      ReviewReply?
+  flags      ReviewFlag[]
 
   @@unique([orderId, target])
   @@index([authorId])
@@ -35,27 +36,57 @@ model ReviewReply {
   @@map("review_replies")
 }
 
+/// A report that a review breaks the rules. An admin dismisses it or hides the review.
+model ReviewFlag {
+  id           String    @id @default(uuid(7)) @db.Uuid
+  reviewId     String    @map("review_id") @db.Uuid
+  reporterId   String    @map("reporter_id") @db.Uuid
+  /// spam | abusive | fake | private_info | off_topic | other
+  reason       String
+  note         String?
+  /// open | dismissed | upheld
+  status       String    @default("open")
+  resolvedById String?   @map("resolved_by_id") @db.Uuid
+  resolvedAt   DateTime? @map("resolved_at") @db.Timestamptz(3)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  review       Review    @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+
+  @@unique([reviewId, reporterId])
+  @@index([status, createdAt])
+  @@index([reporterId])
+  @@map("review_flags")
+}
+
 model Ticket {
-  id          String          @id @default(uuid(7)) @db.Uuid
-  code        String          @unique
-  requesterId String          @map("requester_id") @db.Uuid
-  orderId     String?         @map("order_id") @db.Uuid
+  id                 String          @id @default(uuid(7)) @db.Uuid
+  code               String          @unique
+  requesterId        String          @map("requester_id") @db.Uuid
+  /// Which side opened it: customer, rider or store.
+  requesterRole      UserRole        @default(customer) @map("requester_role")
+  orderId            String?         @map("order_id") @db.Uuid
   /// order | payment | refund | rider | merchant | account | other
-  category    String
-  subject     String
-  status      TicketStatus    @default(open)
-  priority    TicketPriority  @default(normal)
-  assigneeId  String?         @map("assignee_id") @db.Uuid
-  resolvedAt  DateTime?       @map("resolved_at") @db.Timestamptz(3)
-  createdAt   DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt   DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
-  requester   User            @relation(fields: [requesterId], references: [id], onDelete: Cascade)
-  order       Order?          @relation(fields: [orderId], references: [id], onDelete: SetNull)
-  messages    TicketMessage[]
+  category           String
+  subject            String
+  status             TicketStatus    @default(open)
+  priority           TicketPriority  @default(normal)
+  assigneeId         String?         @map("assignee_id") @db.Uuid
+  /// SLA targets, fixed from the priority. Waiting on the requester moves resolution_due_at.
+  firstResponseDueAt DateTime?       @map("first_response_due_at") @db.Timestamptz(3)
+  firstRespondedAt   DateTime?       @map("first_responded_at") @db.Timestamptz(3)
+  resolutionDueAt    DateTime?       @map("resolution_due_at") @db.Timestamptz(3)
+  /// Set while status = awaiting_customer.
+  waitingSince       DateTime?       @map("waiting_since") @db.Timestamptz(3)
+  resolvedAt         DateTime?       @map("resolved_at") @db.Timestamptz(3)
+  createdAt          DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+  requester          User            @relation(fields: [requesterId], references: [id], onDelete: Cascade)
+  order              Order?          @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  messages           TicketMessage[]
 
   @@index([requesterId, createdAt])
   @@index([orderId])
   @@index([status, priority])
+  @@index([status, resolutionDueAt])
   @@index([assigneeId])
   @@map("tickets")
 }
@@ -66,6 +97,7 @@ model TicketMessage {
   authorId       String   @map("author_id") @db.Uuid
   authorRole     UserRole @map("author_role")
   body           String
+  /// Keys in the private bucket, served as short-lived signed links.
   attachmentUrls String[] @map("attachment_urls")
   /// Admin-only notes.
   internal       Boolean  @default(false)
