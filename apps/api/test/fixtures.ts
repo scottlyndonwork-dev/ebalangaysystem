@@ -45,6 +45,7 @@ export function fixtures(getCtx: () => Ctx) {
   // A random spot per test file so zones from other files never overlap.
   const center = { lat: 6 + Math.random() * 10, lng: 119 + Math.random() * 6 };
   let zoneId = '';
+  const ownZones: string[] = [];
 
   const tokenFor = (userId: string, roles: UserRole[], app: AppPlatform) =>
     getCtx().app.jwt.sign({ typ: 'access', sub: userId, roles, app, sid: randomUUID() });
@@ -53,6 +54,15 @@ export function fixtures(getCtx: () => Ctx) {
   async function zone() {
     const d = 0.05;
     const { lat, lng } = center;
+    // Files run one at a time: zones left active by earlier ones may cover this spot.
+    await db().zone.updateMany({
+      where: {
+        isActive: true,
+        id: { notIn: ownZones },
+        OR: [{ name: { startsWith: 'fx-' } }, { name: { startsWith: 'browse' } }],
+      },
+      data: { isActive: false },
+    });
     const z = await db().zone.create({
       data: {
         name: `fx-${randomUUID()}`,
@@ -75,6 +85,7 @@ export function fixtures(getCtx: () => Ctx) {
       },
     });
     zoneId = z.id;
+    ownZones.push(z.id);
     return z;
   }
 

@@ -117,8 +117,9 @@ export async function placeOrder(
     );
     return { order, created: true };
   } catch (err) {
-    // Same key submitted twice at once: the loser returns the winner's order.
-    if (isUniqueViolation(err)) {
+    // Same key submitted twice at once: the loser returns the winner's order. It usually fails on
+    // the cart, which the winner deleted while the loser waited for its lock.
+    if (err instanceof AppError || isUniqueViolation(err)) {
       const winner = await existingFor(db, userId, idempotencyKey, hash);
       if (winner) return { order: winner, created: false };
     }

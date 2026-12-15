@@ -125,6 +125,16 @@ describe('place order', () => {
     ]);
   });
 
+  it('answers both of two simultaneous submits with the same key with the one order', async () => {
+    const c = await fx.customer();
+    const cart = await cartWith(c, s, item.id);
+    const key = randomUUID();
+    const results = await Promise.all([1, 2, 3].map(() => placeReq(c, { cartId: cart.id }, key)));
+    expect(results.map((r) => r.status).sort()).toEqual([200, 200, 201]);
+    expect(new Set(results.map((r) => (r.body as Order).id)).size).toBe(1);
+    expect(await db().order.count({ where: { customerId: c.userId } })).toBe(1);
+  });
+
   it('places one order when the same cart is submitted twice at once', async () => {
     const c = await fx.customer();
     const cart = await cartWith(c, s, item.id);
