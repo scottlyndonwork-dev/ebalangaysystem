@@ -14,6 +14,12 @@ export const financeSettingsSchema = z.object({
   payoutAccountCoolingHours: z.number().int().nonnegative(),
   /** COD cash held longer than this blocks cashouts. */
   codOverdueHours: z.number().int().positive(),
+  /** Hours between a store's settlements, and the shorter wait for a high Trust Score. */
+  settlementIntervalHours: z.number().int().positive(),
+  settlementFastIntervalHours: z.number().int().positive(),
+  settlementFastTrustMin: z.number().int().min(0).max(100),
+  /** Smaller amounts roll into the next settlement. */
+  settlementMinCentavos: centavos.positive(),
   /** Manila dates banks are closed, besides weekends; bank payouts skip them. */
   bankHolidays: z.array(dateKeySchema),
   /** Points expire after this long without earning or redeeming. */
@@ -29,6 +35,10 @@ export const DEFAULT_FINANCE_SETTINGS: FinanceSettings = {
   riderCashoutMaxPerDay: 2,
   payoutAccountCoolingHours: 24,
   codOverdueHours: 24,
+  settlementIntervalHours: 24,
+  settlementFastIntervalHours: 12,
+  settlementFastTrustMin: 80,
+  settlementMinCentavos: 10_000,
   bankHolidays: [],
   pointsInactivityMonths: 12,
   customerWalletEnabled: false,

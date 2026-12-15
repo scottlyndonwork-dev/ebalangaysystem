@@ -6,6 +6,25 @@ export const en = {
   common: {
     appName: 'eBalangay',
     tagline: 'Need mo? eBalangay mo.',
+    statement: {
+      title: 'Settlement statement',
+      period: 'Period: {{from}} to {{to}}',
+      number: 'Statement no. {{id}}',
+      currency: 'All amounts are in Philippine pesos (PHP).',
+      orders: 'Orders',
+      gross: 'Item sales',
+      commission: 'Commission',
+      fees: 'Fees',
+      adjustments: 'Discounts, refunds and adjustments',
+      net: 'Net payable',
+      order: 'Order',
+      date: 'Date',
+      salesColumn: 'Sales',
+      adjustmentsColumn: 'Adjustments',
+      netColumn: 'Net',
+      other: 'Other',
+      page: 'Page {{page}} of {{pages}}',
+    },
     actions: {
       ok: 'OK',
       cancel: 'Cancel',
@@ -243,6 +262,18 @@ export const en = {
     payoutAccountAdded: {
       title: 'New payout account',
       body: '{{destination}} was added to your account. If this was not you, contact support now.',
+    },
+    settlementPaid: {
+      title: 'Settlement sent',
+      body: '{{amount}} for {{store}} was sent to {{destination}}. Reference: {{reference}}.',
+    },
+    settlementFailed: {
+      title: 'Settlement not sent',
+      body: 'The settlement of {{amount}} for {{store}} was not sent: {{reason}}. Check your payout account.',
+    },
+    storePayoutAccountAdded: {
+      title: 'New payout account',
+      body: '{{destination}} was added to {{store}}. If this was not you, contact support now.',
     },
     codRemittanceConfirmed: {
       title: 'Remittance confirmed',

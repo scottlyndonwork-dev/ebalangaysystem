@@ -1,5 +1,6 @@
 import {
   type createPayoutAccountInputSchema,
+  type PayeeType,
   type PayoutAccount,
   type PayoutMethod,
   SocketEvent,
@@ -41,32 +42,58 @@ export const toPayoutAccount = (a: PayoutAccountRow, s: FinanceSettings): Payout
   createdAt: a.createdAt.toISOString(),
 });
 
-export const listRiderAccounts = (db: Db | Tx, riderId: string) =>
+export interface Payee {
+  type: PayeeType;
+  /** Rider or merchant id. */
+  id: string;
+}
+
+export const payeeColumns = (p: Payee) =>
+  p.type === 'rider' ? { riderId: p.id } : { merchantId: p.id };
+
+export const listAccounts = (db: Db | Tx, payee: Payee) =>
   db.payoutAccount.findMany({
-    where: { riderId, deletedAt: null },
+    where: { ...payeeColumns(payee), deletedAt: null },
     orderBy: { id: 'asc' },
   });
 
-/** Serializes everything that changes a rider's payout accounts or cashouts. */
-export const lockRider = (tx: Tx, riderId: string) =>
-  tx.$queryRaw`SELECT id FROM riders WHERE id = ${riderId}::uuid FOR UPDATE`;
+/**
+ * Serializes everything that changes a payee's payout accounts, cashouts or settlements. Riders are
+ * row-locked, which also keeps their COD balance still; a store's row is left alone because its
+ * orders need it.
+ */
+export async function lockPayee(tx: Tx, payee: Payee): Promise<void> {
+  if (payee.type === 'rider') {
+    await tx.$queryRaw`SELECT id FROM riders WHERE id = ${payee.id}::uuid FOR UPDATE`;
+  } else {
+    const key = `payouts:merchant:${payee.id}`;
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${key}, 0))`;
+  }
+}
 
 /**
  * Accounts can't be edited, only added and removed, so a changed number always waits out the
- * cooling-off period. The rider is told, in case someone else is signed in as them.
+ * cooling-off period. The payee is told, in case someone else is signed in as them.
  */
-export async function addRiderAccount(
+export async function addAccount(
   tx: Tx,
   a: {
-    rider: { id: string; userId: string };
+    payee: Payee;
+    /** Who is told about it. */
+    notify: {
+      userIds: string[];
+      app: 'rider' | 'merchant';
+      key: 'payoutAccountAdded' | 'storePayoutAccountAdded';
+      params?: Record<string, string>;
+    };
     input: z.output<typeof createPayoutAccountInputSchema>;
     encryptionKey: string;
     hashKey: string;
   },
 ): Promise<PayoutAccountRow> {
-  const { rider, input } = a;
-  await lockRider(tx, rider.id);
-  const existing = await listRiderAccounts(tx, rider.id);
+  const { payee, notify, input } = a;
+  await lockPayee(tx, payee);
+  const existing = await listAccounts(tx, payee);
   const bankCode = input.method === 'bank' ? input.bankCode : null;
   const accountHash = hmac(
     a.hashKey,
@@ -80,8 +107,8 @@ export async function addRiderAccount(
   }
   const created = await tx.payoutAccount.create({
     data: {
-      payeeType: 'rider',
-      riderId: rider.id,
+      payeeType: payee.type,
+      ...payeeColumns(payee),
       method: input.method,
       bankCode,
       accountName: input.accountName,
@@ -104,57 +131,59 @@ export async function addRiderAccount(
     data: {},
     rooms: [],
     push: {
-      userIds: [rider.userId],
-      titleKey: 'notifications:payoutAccountAdded.title',
-      bodyKey: 'notifications:payoutAccountAdded.body',
-      params: { destination: destinationLabel(account) },
+      userIds: notify.userIds,
+      titleKey: `notifications:${notify.key}.title`,
+      bodyKey: `notifications:${notify.key}.body`,
+      params: { destination: destinationLabel(account), ...notify.params },
       category: 'wallet',
-      app: 'rider',
+      app: notify.app,
       dedupeKey: `payout-account:${account.id}`,
     },
   });
   return account;
 }
 
-async function ownAccount(tx: Tx, riderId: string, id: string): Promise<PayoutAccountRow> {
-  const account = await tx.payoutAccount.findFirst({ where: { id, riderId, deletedAt: null } });
+async function ownAccount(tx: Tx, payee: Payee, id: string): Promise<PayoutAccountRow> {
+  const account = await tx.payoutAccount.findFirst({
+    where: { id, ...payeeColumns(payee), deletedAt: null },
+  });
   if (!account) throw new AppError('NOT_FOUND', 'Payout account not found');
   return account;
 }
 
 export async function setDefaultAccount(
   tx: Tx,
-  riderId: string,
+  payee: Payee,
   id: string,
 ): Promise<PayoutAccountRow> {
-  await lockRider(tx, riderId);
-  await ownAccount(tx, riderId, id);
+  await lockPayee(tx, payee);
+  await ownAccount(tx, payee, id);
   await tx.payoutAccount.updateMany({
-    where: { riderId, isDefault: true, id: { not: id } },
+    where: { ...payeeColumns(payee), isDefault: true, id: { not: id } },
     data: { isDefault: false },
   });
   return tx.payoutAccount.update({ where: { id }, data: { isDefault: true } });
 }
 
 /** Wipes the number (RA 10173); the hash stays so a number reused by someone else is still seen. */
-export async function removeRiderAccount(
+export async function removeAccount(
   tx: Tx,
-  riderId: string,
+  payee: Payee,
   id: string,
   now = new Date(),
 ): Promise<PayoutAccountRow> {
-  await lockRider(tx, riderId);
-  const account = await ownAccount(tx, riderId, id);
+  await lockPayee(tx, payee);
+  const account = await ownAccount(tx, payee, id);
   const open = await tx.payout.count({
     where: { payoutAccountId: id, status: { in: ['pending', 'processing'] } },
   });
-  if (open) throw new AppError('CONFLICT', 'A cashout to this account is still on its way');
+  if (open) throw new AppError('CONFLICT', 'A payout to this account is still on its way');
   const removed = await tx.payoutAccount.update({
     where: { id },
     data: { deletedAt: now, isDefault: false, accountNumberEnc: '' },
   });
   if (account.isDefault) {
-    const [next] = await listRiderAccounts(tx, riderId);
+    const [next] = await listAccounts(tx, payee);
     if (next) await tx.payoutAccount.update({ where: { id: next.id }, data: { isDefault: true } });
   }
   return removed;

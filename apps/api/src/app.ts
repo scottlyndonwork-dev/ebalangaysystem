@@ -33,6 +33,7 @@ import {
   riderLocationRoutes,
 } from './modules/tracking/routes.js';
 import { orderRoutes } from './modules/orders/routes.js';
+import { merchantSettlementRoutes } from './modules/settlements/merchant-routes.js';
 import { walletRoutes } from './modules/wallet/routes.js';
 import { registerAppVersionCheck } from './plugins/app-version.js';
 import { authPlugin } from './plugins/auth.js';
@@ -139,6 +140,7 @@ export async function buildApp({
   await app.register(orderRoutes, { prefix: '/v1/orders' });
   await app.register(orderChatRoutes, { prefix: '/v1/orders' });
   await app.register(merchantOrderRoutes, { prefix: '/v1/merchants' });
+  await app.register(merchantSettlementRoutes, { prefix: '/v1/merchants' });
   await app.register(riderOrderRoutes, { prefix: '/v1/rider/orders' });
   await app.register(riderOfferRoutes, { prefix: '/v1/rider/offers' });
   await app.register(riderStatusRoutes, { prefix: '/v1/rider/status' });

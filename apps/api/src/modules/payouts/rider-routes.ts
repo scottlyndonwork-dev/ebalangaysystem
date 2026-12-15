@@ -21,14 +21,17 @@ import { loadFinanceSettings } from '../ledger/settings.js';
 import { idempotencyHeaders } from '../orders/routes.js';
 import { toWalletTransaction } from '../wallet/service.js';
 import {
-  addRiderAccount,
-  listRiderAccounts,
-  removeRiderAccount,
+  addAccount,
+  listAccounts,
+  type Payee,
+  removeAccount,
   setDefaultAccount,
   toPayoutAccount,
 } from './accounts.js';
 import { requestCashout, riderWalletRow, riderWalletView } from './cashout.js';
 import { cancelRiderPayout, toPayout } from './service.js';
+
+const payeeOf = (riderId: string): Payee => ({ type: 'rider', id: riderId });
 
 /** /v1/rider/{wallet,payout-accounts,payouts}: earnings and cashing them out. */
 export async function riderPayoutRoutes(app: FastifyInstance): Promise<void> {
@@ -76,7 +79,7 @@ export async function riderPayoutRoutes(app: FastifyInstance): Promise<void> {
     async (req) => {
       const riderId = await riderIdOf(req);
       const [rows, settings] = await Promise.all([
-        listRiderAccounts(app.db, riderId),
+        listAccounts(app.db, payeeOf(riderId)),
         loadFinanceSettings(app.db),
       ]);
       return { items: rows.map((a) => toPayoutAccount(a, settings)) };
@@ -97,8 +100,9 @@ export async function riderPayoutRoutes(app: FastifyInstance): Promise<void> {
       const { userId } = authOf(req);
       const riderId = await riderIdOf(req);
       const account = await app.db.$transaction(async (tx) => {
-        const added = await addRiderAccount(tx, {
-          rider: { id: riderId, userId },
+        const added = await addAccount(tx, {
+          payee: payeeOf(riderId),
+          notify: { userIds: [userId], app: 'rider', key: 'payoutAccountAdded' },
           input: req.body,
           encryptionKey: app.env.DATA_ENCRYPTION_KEY,
           hashKey: app.env.OTP_PEPPER,
@@ -124,7 +128,7 @@ export async function riderPayoutRoutes(app: FastifyInstance): Promise<void> {
     async (req) => {
       const riderId = await riderIdOf(req);
       const account = await app.db.$transaction((tx) =>
-        setDefaultAccount(tx, riderId, req.params.id),
+        setDefaultAccount(tx, payeeOf(riderId), req.params.id),
       );
       return toPayoutAccount(account, await loadFinanceSettings(app.db));
     },
@@ -136,7 +140,7 @@ export async function riderPayoutRoutes(app: FastifyInstance): Promise<void> {
     async (req, reply) => {
       const riderId = await riderIdOf(req);
       await app.db.$transaction(async (tx) => {
-        const removed = await removeRiderAccount(tx, riderId, req.params.id);
+        const removed = await removeAccount(tx, payeeOf(riderId), req.params.id);
         await writeAudit(tx, req, {
           action: 'rider.payout_account.remove',
           targetType: 'payout_account',

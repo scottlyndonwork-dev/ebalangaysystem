@@ -20,6 +20,7 @@ import { sweepStaleOrders } from '../modules/orders/sweeper.js';
 import { expirePoints } from '../modules/points/expiry.js';
 import { monitorSafety } from '../modules/riders/safety.js';
 import { recomputeTrustScores } from '../modules/riders/trust.js';
+import { settleMerchants } from '../modules/settlements/service.js';
 import { expireStories } from '../modules/stories/expiry.js';
 import { runSubscriptions } from '../modules/subscriptions/run.js';
 import { flushBreadcrumbs } from '../modules/tracking/breadcrumbs.js';
@@ -49,6 +50,7 @@ export const ScheduledJob = {
   SAFETY_MONITOR: 'safety-monitor',
   WEATHER_WATCH: 'weather-watch',
   TRUST_SCORES: 'trust-scores',
+  MERCHANT_SETTLEMENTS: 'merchant-settlements',
 } as const;
 export type ScheduledJob = (typeof ScheduledJob)[keyof typeof ScheduledJob];
 
@@ -72,6 +74,8 @@ export const SCHEDULED_CRON: Partial<Record<ScheduledJob, { pattern: string; ret
   [ScheduledJob.EXPIRE_POINTS]: { pattern: '15 0 * * *', retry: true },
   [ScheduledJob.VERIFIED_BADGES]: { pattern: '0 3 * * 1', retry: true },
   [ScheduledJob.TRUST_SCORES]: { pattern: '30 3 * * *', retry: true },
+  // Hourly check; each store is settled on its own interval.
+  [ScheduledJob.MERCHANT_SETTLEMENTS]: { pattern: '20 * * * *', retry: false },
 };
 
 /** Daily/weekly jobs: 5 tries over ~30 min (1, 2, 4, 8, 16 min). */
@@ -183,6 +187,8 @@ export async function startWorkers(deps: WorkerDeps): Promise<WorkerRuntime> {
           return watchWeather({ db, feed: weather, log });
         case ScheduledJob.TRUST_SCORES:
           return recomputeTrustScores({ db, log });
+        case ScheduledJob.MERCHANT_SETTLEMENTS:
+          return settleMerchants({ db, log });
         default:
           throw new UnrecoverableError(`unknown scheduled job ${job.name}`);
       }

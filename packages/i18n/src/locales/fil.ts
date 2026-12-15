@@ -6,6 +6,26 @@ export const fil: Resources = {
   common: {
     appName: 'eBalangay',
     tagline: 'Need mo? eBalangay mo.',
+    // TODO(native-review)
+    statement: {
+      title: 'Settlement statement',
+      period: 'Panahon: {{from}} hanggang {{to}}',
+      number: 'Statement no. {{id}}',
+      currency: 'Lahat ng halaga ay nasa piso ng Pilipinas (PHP).',
+      orders: 'Mga order',
+      gross: 'Benta ng items',
+      commission: 'Komisyon',
+      fees: 'Mga bayarin',
+      adjustments: 'Mga discount, refund at adjustment',
+      net: 'Netong babayaran',
+      order: 'Order',
+      date: 'Petsa',
+      salesColumn: 'Benta',
+      adjustmentsColumn: 'Adjustment',
+      netColumn: 'Neto',
+      other: 'Iba pa',
+      page: 'Pahina {{page}} ng {{pages}}',
+    },
     actions: {
       ok: 'OK',
       cancel: 'Kanselahin',
@@ -247,6 +267,18 @@ export const fil: Resources = {
     payoutAccountAdded: {
       title: 'Bagong payout account',
       body: 'Naidagdag ang {{destination}} sa account mo. Kung hindi ikaw ito, kontakin agad ang support.', // TODO(native-review)
+    },
+    settlementPaid: {
+      title: 'Naipadala na ang settlement',
+      body: 'Naipadala ang {{amount}} para sa {{store}} sa {{destination}}. Reference: {{reference}}.', // TODO(native-review)
+    },
+    settlementFailed: {
+      title: 'Hindi naipadala ang settlement',
+      body: 'Hindi naipadala ang settlement na {{amount}} para sa {{store}}: {{reason}}. Tingnan ang payout account mo.', // TODO(native-review)
+    },
+    storePayoutAccountAdded: {
+      title: 'Bagong payout account',
+      body: 'Naidagdag ang {{destination}} sa {{store}}. Kung hindi ikaw ito, kontakin agad ang support.', // TODO(native-review)
     },
     codRemittanceConfirmed: {
       title: 'Kumpirmado ang remittance',

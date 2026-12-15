@@ -9,6 +9,7 @@
 import {
   type AdminPayout,
   formatCentavos,
+  MerchantPermission,
   type Payout,
   type PayoutMethod,
   type PayoutReviewReason,
@@ -98,17 +99,41 @@ async function locked(tx: Tx, id: string, allowed: PayoutStatus[]): Promise<Payo
   return p;
 }
 
-async function notifyRider(
-  tx: Tx,
-  p: PayoutRow,
-  key: 'payoutPaid' | 'payoutFailed',
-  params: Record<string, string>,
-): Promise<void> {
-  if (!p.riderId) return;
-  const { userId } = await tx.rider.findUniqueOrThrow({
-    where: { id: p.riderId },
+/** Owners and staff who may see the store's money. */
+export async function financeStaffUserIds(tx: Tx, merchantId: string): Promise<string[]> {
+  const staff = await tx.merchantStaff.findMany({
+    where: {
+      merchantId,
+      isActive: true,
+      OR: [{ rolePreset: 'owner' }, { permissions: { has: MerchantPermission.FINANCE_VIEW } }],
+    },
     select: { userId: true },
   });
+  return staff.map((s) => s.userId);
+}
+
+async function notifyPayee(
+  tx: Tx,
+  p: PayoutRow,
+  outcome: 'Paid' | 'Failed',
+  params: Record<string, string>,
+): Promise<void> {
+  const amount = formatCentavos(Number(p.amountCentavos));
+  let to: { userIds: string[]; key: string; app: 'rider' | 'merchant'; store?: string };
+  if (p.payeeType === 'rider') {
+    const { userId } = await tx.rider.findUniqueOrThrow({
+      where: { id: payeeId(p) },
+      select: { userId: true },
+    });
+    to = { userIds: [userId], key: `payout${outcome}`, app: 'rider' };
+  } else {
+    const { name } = await tx.merchant.findUniqueOrThrow({
+      where: { id: payeeId(p) },
+      select: { name: true },
+    });
+    const userIds = await financeStaffUserIds(tx, payeeId(p));
+    to = { userIds, key: `settlement${outcome}`, app: 'merchant', store: name };
+  }
   await writeEvent(tx, {
     event: SocketEvent.NOTIFICATION_CREATED,
     aggregateType: 'payout',
@@ -117,12 +142,12 @@ async function notifyRider(
     data: {},
     rooms: [],
     push: {
-      userIds: [userId],
-      titleKey: `notifications:${key}.title`,
-      bodyKey: `notifications:${key}.body`,
-      params: { amount: formatCentavos(Number(p.amountCentavos)), ...params },
+      userIds: to.userIds,
+      titleKey: `notifications:${to.key}.title`,
+      bodyKey: `notifications:${to.key}.body`,
+      params: { amount, ...params, ...(to.store ? { store: to.store } : {}) },
       category: 'wallet',
-      app: 'rider',
+      app: to.app,
       dedupeKey: `payout:${p.id}`,
     },
   });
@@ -164,7 +189,13 @@ export async function completePayout(
     where: { id },
     data: { status: 'paid', providerRef: reference, paidAt: now },
   });
-  await notifyRider(tx, p, 'payoutPaid', { destination: p.destinationLabel, reference });
+  if (p.settlementId) {
+    await tx.settlement.update({
+      where: { id: p.settlementId },
+      data: { status: 'paid', paidAt: now },
+    });
+  }
+  await notifyPayee(tx, p, 'Paid', { destination: p.destinationLabel, reference });
   await move(
     tx,
     p,
@@ -183,8 +214,8 @@ export async function failPayout(tx: Tx, id: string, reason: string): Promise<Pa
     where: { id },
     data: { status: 'failed', failureReason: reason },
   });
-  await notifyRider(tx, p, 'payoutFailed', { reason });
-  await move(tx, p, 'returned', clearing, payeeAccount(p), 'Cashout not sent');
+  await notifyPayee(tx, p, 'Failed', { reason });
+  await move(tx, p, 'returned', clearing, payeeAccount(p), 'Payout not sent');
   return p;
 }
 

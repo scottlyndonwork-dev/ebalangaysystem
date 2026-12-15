@@ -15,28 +15,6 @@ import { walletSchema, walletTransactionSchema } from './payment.js';
 export const payeeTypeSchema = z.enum(['merchant', 'rider']);
 export type PayeeType = z.infer<typeof payeeTypeSchema>;
 
-/** Period statement: what the platform owes a merchant or rider. */
-export const settlementSchema = z.object({
-  id: idSchema,
-  payeeType: payeeTypeSchema,
-  payeeId: idSchema,
-  /** Manila calendar days, inclusive. */
-  periodStart: dateKeySchema,
-  periodEnd: dateKeySchema,
-  orderCount: z.number().int().nonnegative(),
-  grossCentavos: nonNegativeCentavosSchema,
-  commissionCentavos: nonNegativeCentavosSchema,
-  feesCentavos: nonNegativeCentavosSchema,
-  /** COD cash the payee already collected and owes back. */
-  cashCollectedCentavos: nonNegativeCentavosSchema,
-  adjustmentsCentavos: centavosSchema,
-  /** May be negative when COD collected exceeds earnings. */
-  netPayableCentavos: centavosSchema,
-  status: settlementStatusSchema,
-  createdAt: timestampSchema,
-});
-export type Settlement = z.infer<typeof settlementSchema>;
-
 export const payoutMethodSchema = z.enum(['gcash', 'maya', 'bank']);
 export type PayoutMethod = z.infer<typeof payoutMethodSchema>;
 
@@ -61,6 +39,32 @@ export const payoutSchema = z.object({
 });
 export type Payout = z.infer<typeof payoutSchema>;
 
+/** Period statement: what the platform owes a merchant or rider. */
+export const settlementSchema = z.object({
+  id: idSchema,
+  payeeType: payeeTypeSchema,
+  payeeId: idSchema,
+  /** Manila calendar days, inclusive. */
+  periodStart: dateKeySchema,
+  periodEnd: dateKeySchema,
+  orderCount: z.number().int().nonnegative(),
+  grossCentavos: nonNegativeCentavosSchema,
+  commissionCentavos: nonNegativeCentavosSchema,
+  feesCentavos: nonNegativeCentavosSchema,
+  /** COD cash the payee already collected and owes back. */
+  cashCollectedCentavos: nonNegativeCentavosSchema,
+  adjustmentsCentavos: centavosSchema,
+  /** May be negative when COD collected exceeds earnings. */
+  netPayableCentavos: centavosSchema,
+  /** closed = statement final, payout on its way; paid = the money arrived. */
+  status: settlementStatusSchema,
+  /** Latest payout; a failed one is replaced by a new one. */
+  payout: payoutSchema.nullable(),
+  paidAt: timestampSchema.nullable(),
+  createdAt: timestampSchema,
+});
+export type Settlement = z.infer<typeof settlementSchema>;
+
 /** Send with an Idempotency-Key header. */
 export const requestPayoutInputSchema = z.object({
   amountCentavos: nonNegativeCentavosSchema.refine((v) => v > 0, 'Amount must be positive'),
@@ -68,11 +72,76 @@ export const requestPayoutInputSchema = z.object({
 });
 export type RequestPayoutInput = z.infer<typeof requestPayoutInputSchema>;
 
+/** GET /v1/admin/settlements; cursor = settlement id (newest first). */
 export const listSettlementsQuerySchema = cursorPageQuerySchema.extend({
+  cursor: idSchema.optional(),
   payeeType: payeeTypeSchema.optional(),
   payeeId: idSchema.optional(),
   status: settlementStatusSchema.optional(),
 });
+
+/** GET /v1/merchants/:merchantId/settlements; cursor = settlement id (newest first). */
+export const merchantSettlementQuerySchema = cursorPageQuerySchema.extend({
+  cursor: idSchema.optional(),
+  status: settlementStatusSchema.optional(),
+});
+
+export const settlementItemTypeSchema = z.enum([
+  'order',
+  'refund',
+  'adjustment',
+  'cod',
+  'commission',
+  'fee',
+]);
+export type SettlementItemType = z.infer<typeof settlementItemTypeSchema>;
+
+/** One ledger entry paid out by a settlement. */
+export const settlementItemSchema = z.object({
+  id: idSchema,
+  orderId: idSchema.nullable(),
+  orderCode: z.string().nullable(),
+  type: settlementItemTypeSchema,
+  amountCentavos: centavosSchema,
+  description: z.string(),
+});
+export type SettlementItem = z.infer<typeof settlementItemSchema>;
+
+export const settlementItemQuerySchema = cursorPageQuerySchema.extend({
+  cursor: idSchema.optional(),
+});
+
+/** Signed link to the statement PDF; open it right away. */
+export const settlementStatementSchema = z.object({
+  url: z.string(),
+  expiresAt: timestampSchema,
+});
+export type SettlementStatement = z.infer<typeof settlementStatementSchema>;
+
+/** Why the next settlement waits. */
+export const settlementBlockSchema = z.enum([
+  'below_minimum',
+  'no_payout_account',
+  'account_cooling',
+  'store_suspended',
+]);
+export type SettlementBlock = z.infer<typeof settlementBlockSchema>;
+
+/** GET /v1/merchants/:merchantId/balance */
+export const merchantBalanceSchema = z.object({
+  /** Everything the platform holds for the store; negative when the store owes. */
+  balanceCentavos: centavosSchema,
+  /** The part the next settlement will pay. */
+  unsettledCentavos: centavosSchema,
+  currency: z.literal('PHP'),
+  minSettlementCentavos: nonNegativeCentavosSchema,
+  /** Hours between settlements for this store (shorter with a high Trust Score). */
+  intervalHours: z.number().int().positive(),
+  /** Earliest next settlement; null when blocked, unless a new payout account only has to wait. */
+  nextSettlementAt: timestampSchema.nullable(),
+  blockedBy: settlementBlockSchema.nullable(),
+});
+export type MerchantBalance = z.infer<typeof merchantBalanceSchema>;
 
 const commissionBpsSchema = basisPointsSchema.max(10_000);
 
@@ -212,12 +281,16 @@ export const riderWalletTransactionSchema = walletTransactionSchema.extend({
 });
 export type RiderWalletTransaction = z.infer<typeof riderWalletTransactionSchema>;
 
+/** A store's balance may be negative too (e.g. a refund it funds). */
+export const merchantTransactionSchema = riderWalletTransactionSchema;
+export type MerchantTransaction = z.infer<typeof merchantTransactionSchema>;
+
 /** GET /v1/rider/payouts; cursor = payout id (newest first). */
 export const riderPayoutQuerySchema = cursorPageQuerySchema.extend({ cursor: idSchema.optional() });
 
 // ---------- Admin: payouts ----------
 
-/** shared_account: another payee uses this number. name_mismatch: not in the rider's name. */
+/** shared_account: another payee uses this number. name_mismatch: not in the payee's name. */
 export const payoutReviewReasonSchema = z.enum(['shared_account', 'name_mismatch']);
 export type PayoutReviewReason = z.infer<typeof payoutReviewReasonSchema>;
 

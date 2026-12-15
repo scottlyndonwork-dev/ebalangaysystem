@@ -4,21 +4,18 @@ import {
   formatCentavos,
   manilaDateKey,
   manilaWallTimeToUtc,
-  type PayoutReviewReason,
   type RequestPayoutInput,
   type RiderWallet,
   startOfManilaDay,
   toManilaParts,
 } from '@ebalangay/shared';
 import type { Db, Tx } from '../../db.js';
-import type {
-  Payout as PayoutRow,
-  PayoutAccount as PayoutAccountRow,
-} from '../../generated/prisma/client.js';
+import type { Payout as PayoutRow } from '../../generated/prisma/client.js';
 import { AppError } from '../../lib/errors.js';
 import { ownerAccount } from '../ledger/accounts.js';
 import { type FinanceSettings, loadFinanceSettings } from '../ledger/settings.js';
-import { destinationLabel, lockRider, usableFrom } from './accounts.js';
+import { destinationLabel, lockPayee, usableFrom } from './accounts.js';
+import { riderReviewReasons } from './review.js';
 import { postPayoutRequested } from './service.js';
 
 const BANK_OPENS = '09:00';
@@ -105,39 +102,6 @@ export async function riderWalletView(
   };
 }
 
-const nameParts = (s: string) =>
-  s
-    .normalize('NFD')
-    .replace(/\p{M}/gu, '')
-    .toLowerCase()
-    .split(/[^a-z]+/)
-    .filter((w) => w.length > 1);
-
-/** Signs of fraud that a person should look at; they hold the payout instead of refusing it. */
-async function reviewReasons(
-  tx: Tx,
-  riderId: string,
-  account: PayoutAccountRow,
-): Promise<PayoutReviewReason[]> {
-  const reasons: PayoutReviewReason[] = [];
-  // Removed accounts count too: passing one number from rider to rider is the pattern to catch.
-  const shared = await tx.payoutAccount.count({
-    where: {
-      accountHash: account.accountHash,
-      OR: [{ riderId: null }, { riderId: { not: riderId } }],
-    },
-  });
-  if (shared) reasons.push('shared_account');
-  const { user } = await tx.rider.findUniqueOrThrow({
-    where: { id: riderId },
-    select: { user: { select: { lastName: true } } },
-  });
-  const surname = nameParts(user.lastName);
-  const onAccount = new Set(nameParts(account.accountName));
-  if (!surname.length || !surname.every((w) => onAccount.has(w))) reasons.push('name_mismatch');
-  return reasons;
-}
-
 const refuse = (
   code: 'VALIDATION_FAILED' | 'CONFLICT',
   reason: CashoutBlock,
@@ -154,7 +118,7 @@ export async function requestCashout(
   const now = a.now ?? new Date();
   const amount = BigInt(input.amountCentavos);
   const idempotencyKey = `rider:${riderId}:${a.idempotencyKey}`;
-  await lockRider(tx, riderId);
+  await lockPayee(tx, { type: 'rider', id: riderId });
 
   const earlier = await tx.payout.findUnique({ where: { idempotencyKey } });
   if (earlier) {
@@ -203,7 +167,7 @@ export async function requestCashout(
     });
   }
 
-  const reasons = await reviewReasons(tx, riderId, account);
+  const reasons = await riderReviewReasons(tx, riderId, account);
   const payout = await tx.payout.create({
     data: {
       payeeType: 'rider',

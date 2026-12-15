@@ -6,6 +6,26 @@ export const ceb: Resources = {
   common: {
     appName: 'eBalangay',
     tagline: 'Need mo? eBalangay mo.',
+    // TODO(native-review)
+    statement: {
+      title: 'Settlement statement',
+      period: 'Panahon: {{from}} hangtod {{to}}',
+      number: 'Statement no. {{id}}',
+      currency: 'Tanang kantidad kay piso sa Pilipinas (PHP).',
+      orders: 'Mga order',
+      gross: 'Halin sa items',
+      commission: 'Komisyon',
+      fees: 'Mga bayronon',
+      adjustments: 'Mga discount, refund ug adjustment',
+      net: 'Netong bayran',
+      order: 'Order',
+      date: 'Petsa',
+      salesColumn: 'Halin',
+      adjustmentsColumn: 'Adjustment',
+      netColumn: 'Neto',
+      other: 'Uban pa',
+      page: 'Panid {{page}} sa {{pages}}',
+    },
     actions: {
       ok: 'OK',
       cancel: 'Kanselahon',
@@ -247,6 +267,18 @@ export const ceb: Resources = {
     payoutAccountAdded: {
       title: 'Bag-ong payout account',
       body: 'Nadugang ang {{destination}} sa imong account. Kung dili ikaw kini, kontaka dayon ang support.', // TODO(native-review)
+    },
+    settlementPaid: {
+      title: 'Napadala na ang settlement',
+      body: 'Napadala ang {{amount}} para sa {{store}} sa {{destination}}. Reference: {{reference}}.', // TODO(native-review)
+    },
+    settlementFailed: {
+      title: 'Wala mapadala ang settlement',
+      body: 'Wala mapadala ang settlement nga {{amount}} para sa {{store}}: {{reason}}. Tan-awa ang imong payout account.', // TODO(native-review)
+    },
+    storePayoutAccountAdded: {
+      title: 'Bag-ong payout account',
+      body: 'Nadugang ang {{destination}} sa {{store}}. Kung dili ikaw kini, kontaka dayon ang support.', // TODO(native-review)
     },
     codRemittanceConfirmed: {
       title: 'Nakumpirma ang remittance',
