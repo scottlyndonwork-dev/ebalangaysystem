@@ -25,6 +25,7 @@ import type {
 } from '../../generated/prisma/client.js';
 import { AppError } from '../../lib/errors.js';
 import { allRows } from '../../lib/paging.js';
+import { effectiveTrustScore } from '../dispatch/ranking.js';
 import { ownerAccount } from '../ledger/accounts.js';
 import { type FinanceSettings, loadFinanceSettings } from '../ledger/settings.js';
 import { dateOfKey } from '../merchants/service.js';
@@ -108,7 +109,7 @@ async function nextSettlement(
 ): Promise<Due> {
   const merchant = await db.merchant.findUniqueOrThrow({
     where: { id: merchantId },
-    select: { status: true, trustScore: true },
+    select: { status: true, trustScore: true, trustScoreOverride: true },
   });
   const wallet = await merchantWalletRow(db, merchantId);
   const last = await db.settlement.findFirst({
@@ -133,7 +134,9 @@ async function nextSettlement(
   const account = accounts.find((a) => a.isDefault) ?? null;
 
   const unsettled = open._sum.amountCentavos ?? 0n;
-  const trusted = merchant.trustScore >= s.settlementFastTrustMin;
+  const trusted =
+    effectiveTrustScore(merchant.trustScore, merchant.trustScoreOverride) >=
+    s.settlementFastTrustMin;
   const intervalHours = trusted
     ? Math.min(s.settlementFastIntervalHours, s.settlementIntervalHours)
     : s.settlementIntervalHours;

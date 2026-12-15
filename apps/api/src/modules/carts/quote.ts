@@ -2,12 +2,13 @@
  * Loads everything priceOrder needs for a cart (catalog, delivery, buyer, voucher, zone) and runs
  * it. Shared by cart views, checkout quotes and order placement so all three agree.
  */
-import type { AddressSnapshot, CartWarning, PricingIssue } from '@ebalangay/shared';
+import type { AddressSnapshot, CartWarning, CodTerms, PricingIssue } from '@ebalangay/shared';
 import type { Db, Tx } from '../../db.js';
 import { AppError } from '../../lib/errors.js';
 import { zoneAt } from '../browse/service.js';
 import { availabilityOf, type MerchantWithProfile, profileInclude } from '../merchants/service.js';
 import { pointsMultiplierBps } from '../points/earn.js';
+import { codTerms } from '../trust/cod.js';
 import { spendableWallet } from '../wallet/service.js';
 import { resolveCommissionBps } from '../pricing/commission.js';
 import { loadPrepMedians, loadZonePricing, type ZonePricing } from '../pricing/context.js';
@@ -161,6 +162,8 @@ export interface CartQuote {
   issues: PricingIssue[];
   warnings: CartWarning[];
   canCheckout: boolean;
+  /** Cash is checked at placement: the quote doesn't know the payment method. */
+  cod: CodTerms;
 }
 
 export async function loadMerchantForCart(db: Db | Tx, merchantId: string, now: Date) {
@@ -287,6 +290,7 @@ export async function quoteCart(db: Db | Tx, o: QuoteOptions): Promise<CartQuote
     issues,
     warnings,
     canCheckout: !issues.some((i) => i.blocking),
+    cod: await codTerms(db, o.userId, quote.totalCentavos - quote.walletAppliedCentavos),
   };
 }
 

@@ -17,6 +17,7 @@ import { failurePayEntries } from '../ledger/order-postings.js';
 import { postJournal } from '../ledger/journal.js';
 import { loadFinanceSettings } from '../ledger/settings.js';
 import { financeStaffUserIds } from '../payouts/service.js';
+import { blockCodAfterFailure } from '../trust/cod.js';
 import { loadOrder, type OrderRow } from './service.js';
 
 const NOT_THE_RIDER: readonly DeliveryFailReason[] = [
@@ -142,10 +143,16 @@ export async function decideFailurePay(
   }
   await tx.order.update({
     where: { id: orderId },
-    data: { failurePay: pay.rider || pay.store ? 'paid' : 'declined' },
+    data: {
+      failurePay: pay.rider || pay.store ? 'paid' : 'declined',
+      // Not paying the rider means their reason wasn't accepted, so it can't count against the
+      // customer. cancel_reason keeps what they reported.
+      ...(pay.rider ? {} : { failureReason: 'other' }),
+    },
   });
   const o = await loadOrder(tx, { id: orderId });
   await announceFailurePay(tx, o, pay, now, pay.note);
+  await blockCodAfterFailure(tx, o, now);
   const amounts = failurePayAmounts(o);
   await postJournal(tx, {
     key: `order:${o.id}:failure-pay`,

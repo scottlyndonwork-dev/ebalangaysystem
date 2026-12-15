@@ -38,6 +38,9 @@ export const cursorPageQuerySchema = z.object({
 });
 export type CursorPageQuery = z.infer<typeof cursorPageQuerySchema>;
 
+/** For lists whose cursor is the last item's id. */
+export const uuidCursorQuerySchema = cursorPageQuerySchema.extend({ cursor: idSchema.optional() });
+
 export const cursorPageSchema = <T extends z.ZodType>(item: T) =>
   z.object({ items: z.array(item), nextCursor: z.string().nullable() });
 export type CursorPage<T> = { items: T[]; nextCursor: string | null };

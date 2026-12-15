@@ -1,6 +1,6 @@
 import type { CodRemittance, CodSummary, CustomerOrder, RiderJob } from '@ebalangay/shared';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { recomputeTrustScores } from '../src/modules/riders/trust.js';
+import { recomputeTrustScores } from '../src/modules/trust/recompute.js';
 import { dispatchKit, type KitRider, proofPhoto } from './dispatch-kit.js';
 import { bearer, fixtures, must } from './fixtures.js';
 import { buildTestApp } from './helpers.js';

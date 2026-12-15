@@ -21,6 +21,7 @@ import { postDelivery, postOrderClosed } from '../ledger/order-postings.js';
 import { creditOrderPoints, pointsForOrder } from '../points/earn.js';
 import { cancellationCompensation } from '../pricing/engine.js';
 import { loadPricingSettings } from '../pricing/settings.js';
+import { blockCodAfterFailure } from '../trust/cod.js';
 import {
   announceFailurePay,
   type FailureReport,
@@ -114,6 +115,7 @@ export async function transitionOrder(tx: Tx, req: TransitionRequest): Promise<O
       );
     }
   }
+  if (req.to === 'failed') data.failureReason = req.failure?.reason ?? null;
   if (req.to === 'failed' && AFTER_PICKUP.includes(from) && order.riderId) {
     data.failurePay = await initialFailurePay(tx, order, req.failure, now);
   }
@@ -171,6 +173,7 @@ export async function transitionOrder(tx: Tx, req: TransitionRequest): Promise<O
   if (req.to === 'cancelled' || req.to === 'failed') {
     if (updated.failurePay) {
       await announceFailurePay(tx, updated, { rider: true, store: true }, now);
+      await blockCodAfterFailure(tx, updated, now);
     }
     const pay = updated.failurePay === 'paid' ? failurePayAmounts(updated) : undefined;
     await postOrderClosed(tx, updated, req.to, pay);

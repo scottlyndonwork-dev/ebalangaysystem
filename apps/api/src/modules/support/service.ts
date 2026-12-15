@@ -231,6 +231,10 @@ export async function createTicket(
   const sla = slaTargets(priority, s);
 
   return deps.db.$transaction(async (tx) => {
+    // Before the user lock: a failing delivery takes the order first and the user second.
+    if (order) {
+      await tx.$queryRaw`SELECT id FROM orders WHERE id = ${order.id}::uuid FOR KEY SHARE`;
+    }
     // One at a time per person, or the open-ticket limit could be raced past.
     await tx.$queryRaw`SELECT id FROM users WHERE id = ${auth.userId}::uuid FOR NO KEY UPDATE`;
     const open = await tx.ticket.count({

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { type ValueOf, zEnum } from '../enums.js';
 import { idSchema, nonNegativeCentavosSchema, timestampSchema } from './common.js';
+import { codTermsSchema } from './trust.js';
 
 /** What the client sends: selections only, never prices. */
 export const cartItemSelectionSchema = z.object({
@@ -122,6 +123,8 @@ export const checkoutQuoteSchema = z.object({
   isWholesale: z.boolean(),
   canCheckout: z.boolean(),
   issues: z.array(pricingIssueSchema),
+  /** Cash on delivery for this order; checkout refuses it when not available. */
+  cod: codTermsSchema,
   /** Group carts only; empty otherwise. */
   memberShares: z.array(memberShareSchema),
 });

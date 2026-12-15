@@ -19,6 +19,7 @@ import { postWalletPayment } from '../ledger/order-postings.js';
 import { loadFinanceSettings } from '../ledger/settings.js';
 import { loadPrepSamples } from '../pricing/context.js';
 import { suggestPrepMinutes } from '../pricing/eta.js';
+import { assertCodAllowed } from '../trust/cod.js';
 import { loadOrder, orderCode, type OrderRow } from './service.js';
 import { announceStatus, STOCK_REASON_ORDER, transitionOrder } from './transitions.js';
 
@@ -246,6 +247,7 @@ export interface PlaceFromLinesArgs {
  */
 export async function placeFromLines(tx: Tx, a: PlaceFromLinesArgs): Promise<OrderRow> {
   const { userId, merchant, quote: q, scheduledFor, now } = a;
+  if (a.paymentMethod === 'cod') assertCodAllowed(q.cod);
   const actorUserId = a.actor === 'customer' ? userId : null;
   const address = await loadAddress(tx, userId, a.addressId);
   if (!address) throw new AppError('VALIDATION_FAILED', 'Add a delivery address');

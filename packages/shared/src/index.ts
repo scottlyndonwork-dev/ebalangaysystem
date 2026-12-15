@@ -22,5 +22,6 @@ export * from './schemas/order.js';
 export * from './schemas/payment.js';
 export * from './schemas/rider.js';
 export * from './schemas/tracking.js';
+export * from './schemas/trust.js';
 export * from './schemas/user.js';
 export * from './schemas/weather.js';

@@ -329,6 +329,7 @@ export async function cartRoutes(app: FastifyInstance): Promise<void> {
         isWholesale: q.quote.isWholesale,
         canCheckout: q.canCheckout,
         issues: q.issues,
+        cod: q.cod,
         memberShares: shares,
       };
     },

@@ -206,6 +206,18 @@ describe('subscription orders', () => {
       },
     });
 
+  it('skips the run when the customer may not pay cash', async () => {
+    const c = await fx.customer();
+    await db().user.update({ where: { id: c.userId }, data: { codBlockedAt: new Date() } });
+    const sub = await subscribe(c, { nextRunAt: at(60) });
+    await runSubs();
+    expect(await db().order.count({ where: { subscriptionOrderId: sub.id } })).toBe(0);
+    const [event] = await outboxFor(sub.id, SocketEvent.SUBSCRIPTION_RUN);
+    expect((must(event).payload as { data: object }).data).toMatchObject({
+      skippedReason: 'cod_unavailable',
+    });
+  });
+
   it('places the next run as a scheduled subscription order, once', async () => {
     const c = await fx.customer();
     const runAt = at(60);
