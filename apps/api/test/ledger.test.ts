@@ -9,7 +9,7 @@ import {
   platformAccount,
 } from '../src/modules/ledger/accounts.js';
 import { type JournalEntry, journalIdFor, postJournal } from '../src/modules/ledger/journal.js';
-import { verifyLedger } from '../src/modules/ledger/verify.js';
+import { checkLedger, verifyLedger } from '../src/modules/ledger/verify.js';
 import { bearer, fixtures, must } from './fixtures.js';
 import { buildTestApp } from './helpers.js';
 
@@ -171,6 +171,36 @@ describe('verifyLedger', () => {
         throw rollback;
       }),
     ).rejects.toBe(rollback);
+  });
+});
+
+describe('nightly ledger check', () => {
+  it('alerts ops when a balance is off, and only then', async () => {
+    const alerts = () =>
+      db().outboxEvent.findMany({ where: { event: 'admin.ledger_alert' }, orderBy: { id: 'asc' } });
+    const before = (await alerts()).length;
+    expect((await checkLedger({ db: db() })).ok).toBe(true);
+    expect(await alerts()).toHaveLength(before);
+
+    const rider = newRider();
+    await post(newKey(), move(rider, 100));
+    const set = (balanceCentavos: bigint) =>
+      db().wallet.update({
+        where: { ownerType_ownerId_purpose: rider },
+        data: { balanceCentavos },
+      });
+    await set(999n);
+    try {
+      expect((await checkLedger({ db: db() })).driftedWallets).toHaveLength(1);
+    } finally {
+      await set(100n);
+    }
+    const sent = await alerts();
+    expect(sent).toHaveLength(before + 1);
+    expect(sent.at(-1)).toMatchObject({
+      rooms: ['admin'],
+      payload: { data: { unbalancedJournals: 0, driftedWallets: 1 } },
+    });
   });
 });
 

@@ -284,6 +284,18 @@ export const ceb: Resources = {
       title: 'Nakumpirma ang remittance',
       body: 'Nakumpirma ang imong COD remittance nga {{amount}}.',
     },
+    failedDeliveryPaid: {
+      title: 'Bayad sa wala madayon nga delivery',
+      body: 'Nakakita ka og {{amount}} para sa order {{code}} bisan wala kini mahatod.', // TODO(native-review)
+    },
+    failedDeliveryDeclined: {
+      title: 'Walay bayad sa wala madayon nga delivery',
+      body: 'Na-review ang order {{code}} ug dili kini bayran: {{reason}}.', // TODO(native-review)
+    },
+    storeFailedDeliveryPaid: {
+      title: 'Bayad sa order nga wala mahatod',
+      body: 'Nadugang ang {{amount}} sa imong balanse para sa order {{code}} nga wala mahatod.', // TODO(native-review)
+    },
     codRemittanceRejected: {
       title: 'Wala nakumpirma ang remittance',
       body: 'Wala nakumpirma ang imong COD remittance nga {{amount}}: {{reason}}.',

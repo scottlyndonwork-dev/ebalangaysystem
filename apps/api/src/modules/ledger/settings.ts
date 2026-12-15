@@ -22,6 +22,9 @@ export const financeSettingsSchema = z.object({
   settlementMinCentavos: centavos.positive(),
   /** Manila dates banks are closed, besides weekends; bank payouts skip them. */
   bankHolidays: z.array(dateKeySchema),
+  /** Failed deliveries a rider is paid for without a review, within the last so many days. */
+  failedDeliveryAutoPayMax: z.number().int().nonnegative(),
+  failedDeliveryWindowDays: z.number().int().positive(),
   /** Points expire after this long without earning or redeeming. */
   pointsInactivityMonths: z.number().int().positive(),
   /** Customer wallet (refund credit, wallet + COD). Off while checkout is COD only. */
@@ -40,6 +43,8 @@ export const DEFAULT_FINANCE_SETTINGS: FinanceSettings = {
   settlementFastTrustMin: 80,
   settlementMinCentavos: 10_000,
   bankHolidays: [],
+  failedDeliveryAutoPayMax: 3,
+  failedDeliveryWindowDays: 7,
   pointsInactivityMonths: 12,
   customerWalletEnabled: false,
 };

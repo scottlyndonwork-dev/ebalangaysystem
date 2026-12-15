@@ -284,6 +284,18 @@ export const fil: Resources = {
       title: 'Kumpirmado ang remittance',
       body: 'Nakumpirma ang COD remittance mo na {{amount}}.',
     },
+    failedDeliveryPaid: {
+      title: 'Bayad sa hindi natuloy na delivery',
+      body: 'Kumita ka ng {{amount}} para sa order {{code}} kahit hindi ito naihatid.', // TODO(native-review)
+    },
+    failedDeliveryDeclined: {
+      title: 'Walang bayad sa hindi natuloy na delivery',
+      body: 'Na-review ang order {{code}} at hindi ito babayaran: {{reason}}.', // TODO(native-review)
+    },
+    storeFailedDeliveryPaid: {
+      title: 'Bayad sa order na hindi naihatid',
+      body: 'Naidagdag ang {{amount}} sa balanse mo para sa order {{code}} na hindi naihatid.', // TODO(native-review)
+    },
     codRemittanceRejected: {
       title: 'Hindi nakumpirma ang remittance',
       body: 'Hindi nakumpirma ang COD remittance mo na {{amount}}: {{reason}}.',

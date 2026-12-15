@@ -160,6 +160,137 @@ describe('delivered order', () => {
   });
 });
 
+describe('failed delivery', () => {
+  type Job = Awaited<ReturnType<typeof pickedUp>>;
+  const fail = async (j: Job, reason: string, withPhoto = true) => {
+    const req = riderPost(j.r, legUrl(j.job, dropoffOf(j.job, j.orderId), 'fail')).field(
+      'reason',
+      reason,
+    );
+    if (withPhoto) void req.attach('photo', photo, 'door.jpg');
+    await req.expect(200);
+    return orderRow(j.orderId);
+  };
+  const pushKeys = async (orderId: string) =>
+    (await db().outboxEvent.findMany({ where: { aggregateId: orderId } })).flatMap((e) => {
+      const key = (e.push as { titleKey?: string } | null)?.titleKey;
+      return key ? [key.replace(/^notifications:|\.title$/g, '')] : [];
+    });
+  const decide = (orderId: string, body: object) =>
+    asAdmin('post', `/failed-deliveries/${orderId}/decide`).send(body);
+
+  it('pays the rider (no tip) and the store at once when the customer is at fault', async () => {
+    const j = await pickedUp(1000, undefined, { checkout: { tipCentavos: 2_000 } });
+    const o = await fail(j, 'customer_unreachable');
+    expect(o).toMatchObject({ status: 'failed', failurePay: 'paid' });
+    expect(o.failedAt).not.toBeNull();
+    const share = o.riderEarningCentavos - 2_000n;
+    expect(share).toBeGreaterThan(0n);
+    expect(await journal(`order:${o.id}:failed`)).toEqual({
+      rider: share,
+      merchant: o.merchantNetCentavos,
+      promo_expense: -(share + o.merchantNetCentavos),
+    });
+    expect(await riderCod(j.r.riderId)).toBe(0n);
+    expect(await pushKeys(o.id)).toEqual(
+      expect.arrayContaining(['failedDeliveryPaid', 'storeFailedDeliveryPaid']),
+    );
+    // A retried upload pays nothing more, and there is nothing left to decide.
+    await fail(j, 'customer_unreachable');
+    expect(await balance(ownerAccount('rider', j.r.riderId))).toBe(share);
+    await decide(o.id, { payRider: true, payStore: true, note: 'again' }).expect(409);
+  });
+
+  it('waits for an admin without a photo or when the rider may be at fault', async () => {
+    const noPhoto = await pickedUp();
+    const damaged = await pickedUp();
+    for (const [j, reason, withPhoto] of [
+      [noPhoto, 'customer_refused', false],
+      [damaged, 'item_damaged', true],
+    ] as const) {
+      const o = await fail(j, reason, withPhoto);
+      expect(o.failurePay).toBe('review');
+      expect(await journal(`order:${o.id}:failed`)).toEqual({});
+      const alert = await db().outboxEvent.findFirst({
+        where: { aggregateId: o.id, event: 'admin.order_alert' },
+      });
+      expect(alert?.payload).toMatchObject({ data: { kind: 'failed_delivery' } });
+    }
+
+    const list = async (status: string) =>
+      (
+        await asAdmin(
+          'get',
+          `/failed-deliveries?status=${status}&riderId=${damaged.r.riderId}`,
+        ).expect(200)
+      ).body.items as { orderId: string; reason: string }[];
+    expect(await list('review')).toMatchObject([
+      { orderId: damaged.orderId, reason: 'item_damaged' },
+    ]);
+    const shot = await asAdmin('get', `/failed-deliveries/${damaged.orderId}/photo`).expect(200);
+    expect(shot.body.url).toContain('/proofs/');
+    await asAdmin('get', `/failed-deliveries/${noPhoto.orderId}/photo`).expect(404);
+
+    // The store did nothing wrong; the rider dropped it.
+    const both = await Promise.all(
+      [1, 2].map(() =>
+        decide(damaged.orderId, { payRider: false, payStore: true, note: 'Dropped the bag' }),
+      ),
+    );
+    expect(both.map((x) => x.status).sort()).toEqual([200, 409]);
+    const o = await orderRow(damaged.orderId);
+    expect(o.failurePay).toBe('paid');
+    expect(await journal(`order:${o.id}:failure-pay`)).toEqual({
+      merchant: o.merchantNetCentavos,
+      promo_expense: -o.merchantNetCentavos,
+    });
+    expect(await pushKeys(o.id)).toEqual(
+      expect.arrayContaining(['failedDeliveryDeclined', 'storeFailedDeliveryPaid']),
+    );
+    expect(await list('review')).toEqual([]);
+
+    await decide(noPhoto.orderId, {
+      payRider: false,
+      payStore: false,
+      note: 'Never went there',
+    }).expect(200);
+    expect((await orderRow(noPhoto.orderId)).failurePay).toBe('declined');
+    expect(await journal(`order:${noPhoto.orderId}:failure-pay`)).toEqual({});
+    expect(
+      await db().auditLog.count({ where: { targetId: o.id, action: 'order.failure_pay.decide' } }),
+    ).toBe(1);
+  });
+
+  it('stops paying on its own when a rider has many failures in a week', async () => {
+    const j = await pickedUp();
+    const s = await fx.store();
+    const earlier = async (daysAgo: number) =>
+      db().order.update({
+        where: { id: await order(s, 'confirmed') },
+        data: {
+          riderId: j.r.riderId,
+          status: 'failed',
+          failurePay: 'paid',
+          failedAt: new Date(Date.now() - daysAgo * 86_400_000),
+        },
+      });
+    for (const days of [1, 2, 8]) await earlier(days);
+    const last = await earlier(3);
+    expect((await fail(j, 'wrong_address')).failurePay).toBe('review');
+    await decide(last.id, { payRider: true, payStore: true, note: 'Checked' }).expect(409);
+  });
+
+  it('pays nothing when an order fails before pickup', async () => {
+    const id = await order(await fx.store(), 'ready');
+    const o = await db().$transaction((tx) =>
+      transitionOrder(tx, { orderId: id, to: 'failed', actor: 'admin', actorUserId: null }),
+    );
+    expect(o.failurePay).toBeNull();
+    expect(await journal(`order:${id}:failed`)).toEqual({});
+    await decide(id, { payRider: true, payStore: true, note: 'Nothing' }).expect(404);
+  });
+});
+
 describe('cancellation protection', () => {
   it('credits the store when a customer cancels during preparation, nothing otherwise', async () => {
     const s = await fx.store();

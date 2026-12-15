@@ -2,6 +2,9 @@
  * Refunds of delivered orders. Wallet refunds settle at once; manual ones wait until ops has sent
  * the money and records its reference. The ledger moves only when the customer gets the money.
  * Every change runs under the order's row lock, so refunds can't add up to more than was paid.
+ *
+ * In proportion to the items refunded, the customer loses the points the order earned and, when
+ * the store pays, the platform returns its commission.
  */
 import {
   type AdminRefund,
@@ -26,6 +29,7 @@ import {
 import { postJournal } from '../ledger/journal.js';
 import { loadFinanceSettings } from '../ledger/settings.js';
 import { loadOrder, type OrderRow, orderRooms, writeOutbox } from '../orders/service.js';
+import { itemsPaidCentavos, takeBackPoints } from '../points/earn.js';
 
 export const toRefund = (r: RefundRow): Refund => ({
   id: r.id,
@@ -66,9 +70,10 @@ async function refundedCentavos(
   tx: Tx,
   orderId: string,
   statuses: RefundStatus[],
+  fundedBy?: RefundFunder,
 ): Promise<bigint> {
   const agg = await tx.refund.aggregate({
-    where: { orderId, status: { in: statuses } },
+    where: { orderId, status: { in: statuses }, ...(fundedBy ? { fundedBy } : {}) },
     _sum: { amountCentavos: true },
   });
   return agg._sum.amountCentavos ?? 0n;
@@ -86,8 +91,19 @@ function customerAccount(o: OrderRow): LedgerAccount {
   return ownerAccount('customer', o.customerId);
 }
 
+/**
+ * Share of `whole` this refund gives back. Refunds count against the items first, and it is worked
+ * out from running totals, so several small refunds return the same as one big one.
+ */
+function shareOf(whole: bigint, o: OrderRow, refundedBefore: bigint, refundedNow: bigint): bigint {
+  const items = itemsPaidCentavos(o);
+  if (items <= 0n) return 0n;
+  const upTo = (refunded: bigint) => (whole * (refunded < items ? refunded : items)) / items;
+  return upTo(refundedNow) - upTo(refundedBefore);
+}
+
 /** A refund that just succeeded: payment status, customer notice, then the ledger. */
-async function settle(tx: Tx, o: OrderRow, r: RefundRow): Promise<void> {
+async function settle(tx: Tx, o: OrderRow, r: RefundRow, now: Date): Promise<void> {
   const refunded = await refundedCentavos(tx, o.id, ['succeeded']);
   const full = refunded >= (await paidCentavos(tx, o));
   await tx.order.update({
@@ -127,6 +143,18 @@ async function settle(tx: Tx, o: OrderRow, r: RefundRow): Promise<void> {
         }
       : {}),
   });
+  const points = shareOf(BigInt(o.pointsEarned), o, refunded - r.amountCentavos, refunded);
+  await takeBackPoints(tx, o, Number(points), now);
+
+  let commission = 0n;
+  if (r.fundedBy === 'merchant') {
+    const byStore = await refundedCentavos(tx, o.id, ['succeeded'], 'merchant');
+    commission = shareOf(o.commissionCentavos, o, byStore - r.amountCentavos, byStore);
+  }
+  const returned = {
+    type: 'commission',
+    description: `Commission returned for order ${o.code}`,
+  } as const;
   const line = { type: 'refund', description: `Refund for order ${o.code}` } as const;
   await postJournal(tx, {
     key: `refund:${r.id}`,
@@ -146,6 +174,16 @@ async function settle(tx: Tx, o: OrderRow, r: RefundRow): Promise<void> {
         amountCentavos: -Number(r.amountCentavos),
         // The store or rider owes it even if they were already paid out.
         allowOverdraft: true,
+      },
+      {
+        ...returned,
+        account: ownerAccount('merchant', o.merchantId),
+        amountCentavos: Number(commission),
+      },
+      {
+        ...returned,
+        account: platformAccount(PlatformAccount.REVENUE),
+        amountCentavos: -Number(commission),
       },
     ],
   });
@@ -227,7 +265,7 @@ export async function createRefund(
       createdAt: now,
     },
   });
-  if (toWallet) await settle(tx, o, refund);
+  if (toWallet) await settle(tx, o, refund, now);
   return { refund, created: true };
 }
 
@@ -255,7 +293,7 @@ export async function completeRefund(
     where: { id: r.id },
     data: { status: 'succeeded', providerRef: reference, processedAt: now },
   });
-  await settle(tx, o, refund);
+  await settle(tx, o, refund, now);
   return refund;
 }
 

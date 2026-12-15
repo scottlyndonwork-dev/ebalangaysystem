@@ -21,6 +21,12 @@ import { postDelivery, postOrderClosed } from '../ledger/order-postings.js';
 import { creditOrderPoints, pointsForOrder } from '../points/earn.js';
 import { cancellationCompensation } from '../pricing/engine.js';
 import { loadPricingSettings } from '../pricing/settings.js';
+import {
+  announceFailurePay,
+  type FailureReport,
+  failurePayAmounts,
+  initialFailurePay,
+} from './failure-pay.js';
 import { cashDueCentavos, loadOrder, type OrderRow, orderRooms, writeOutbox } from './service.js';
 
 /** Inventory movement reasons written by orders. */
@@ -37,6 +43,7 @@ const STATUS_TIMESTAMP: Partial<Record<OrderStatus, keyof Prisma.OrderUncheckedU
   picked_up: 'pickedUpAt',
   delivered: 'deliveredAt',
   cancelled: 'cancelledAt',
+  failed: 'failedAt',
 };
 
 const CUSTOMER_PUSH: Partial<Record<OrderStatus, string>> = {
@@ -61,6 +68,8 @@ export interface TransitionRequest {
   /** Version the caller saw; a different current version is a CONFLICT. */
   expectedVersion?: number;
   reason?: string | null;
+  /** What the rider reported when a delivery failed; decides whether it is paid at once. */
+  failure?: FailureReport;
   /** Extra columns written with the status (e.g. prepTimeMinutes, riderId, etaAt). */
   data?: Prisma.OrderUncheckedUpdateManyInput;
   now?: Date;
@@ -104,6 +113,9 @@ export async function transitionOrder(tx: Tx, req: TransitionRequest): Promise<O
         cancellationCompensation(Number(order.subtotalCentavos), true, settings),
       );
     }
+  }
+  if (req.to === 'failed' && AFTER_PICKUP.includes(from) && order.riderId) {
+    data.failurePay = await initialFailurePay(tx, order, req.failure, now);
   }
   if (req.to === 'delivered' && order.paymentMethod === 'cod') data.paymentStatus = 'paid';
   if (req.to === 'delivered') data.pointsEarned = await pointsForOrder(tx, order);
@@ -156,7 +168,13 @@ export async function transitionOrder(tx: Tx, req: TransitionRequest): Promise<O
   await announceStatus(tx, updated, from, req.actor, req.reason ?? null);
   // Money last: the journal locks platform wallets that every other order needs too.
   if (req.to === 'delivered') await postDelivery(tx, updated, now);
-  if (req.to === 'cancelled' || req.to === 'failed') await postOrderClosed(tx, updated, req.to);
+  if (req.to === 'cancelled' || req.to === 'failed') {
+    if (updated.failurePay) {
+      await announceFailurePay(tx, updated, { rider: true, store: true }, now);
+    }
+    const pay = updated.failurePay === 'paid' ? failurePayAmounts(updated) : undefined;
+    await postOrderClosed(tx, updated, req.to, pay);
+  }
   return updated;
 }
 

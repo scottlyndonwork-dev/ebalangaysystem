@@ -7,6 +7,7 @@ import type { Storage } from '../lib/storage.js';
 import { refreshAnalyticsViews } from '../modules/analytics/refresh.js';
 import { menuBoundaryTick } from '../modules/catalog/menu-cache.js';
 import { dispatchTick } from '../modules/dispatch/engine.js';
+import { checkLedger } from '../modules/ledger/verify.js';
 import { evaluateVerifiedBadges } from '../modules/merchants/verified-badge.js';
 import { pushJobSchema } from '../modules/notifications/payload.js';
 import {
@@ -51,6 +52,7 @@ export const ScheduledJob = {
   WEATHER_WATCH: 'weather-watch',
   TRUST_SCORES: 'trust-scores',
   MERCHANT_SETTLEMENTS: 'merchant-settlements',
+  LEDGER_CHECK: 'ledger-check',
 } as const;
 export type ScheduledJob = (typeof ScheduledJob)[keyof typeof ScheduledJob];
 
@@ -74,6 +76,7 @@ export const SCHEDULED_CRON: Partial<Record<ScheduledJob, { pattern: string; ret
   [ScheduledJob.EXPIRE_POINTS]: { pattern: '15 0 * * *', retry: true },
   [ScheduledJob.VERIFIED_BADGES]: { pattern: '0 3 * * 1', retry: true },
   [ScheduledJob.TRUST_SCORES]: { pattern: '30 3 * * *', retry: true },
+  [ScheduledJob.LEDGER_CHECK]: { pattern: '0 4 * * *', retry: true },
   // Hourly check; each store is settled on its own interval.
   [ScheduledJob.MERCHANT_SETTLEMENTS]: { pattern: '20 * * * *', retry: false },
 };
@@ -189,6 +192,8 @@ export async function startWorkers(deps: WorkerDeps): Promise<WorkerRuntime> {
           return recomputeTrustScores({ db, log });
         case ScheduledJob.MERCHANT_SETTLEMENTS:
           return settleMerchants({ db, log });
+        case ScheduledJob.LEDGER_CHECK:
+          return checkLedger({ db, log });
         default:
           throw new UnrecoverableError(`unknown scheduled job ${job.name}`);
       }

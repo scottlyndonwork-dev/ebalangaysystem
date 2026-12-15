@@ -21,6 +21,7 @@ import { renderEvidencePhoto } from '../../lib/image.js';
 import { writeEvent } from '../../lib/outbox.js';
 import { objectKey, type Storage } from '../../lib/storage.js';
 import { cashDueCentavos } from '../orders/service.js';
+import { failurePayAmounts } from '../orders/failure-pay.js';
 import { transitionOrder } from '../orders/transitions.js';
 import { lockOrders } from './engine.js';
 import { jobInclude, loadJob, toRiderJob } from './job.js';
@@ -428,7 +429,10 @@ export async function deliverLeg(
   return job(db, deliveryId);
 }
 
-/** Failed delivery (after pickup only, per the state machine), with a reason and an optional photo. */
+/**
+ * Failed delivery (after pickup only, per the state machine), with a reason and an optional photo.
+ * Without a photo an admin decides whether the rider is paid.
+ */
 export async function failLeg(
   deps: JobActionDeps,
   userId: string,
@@ -464,14 +468,21 @@ export async function failLeg(
           data: { legId, type: 'failed_attempt_photo', fileKey: key, ...at, createdAt: now },
         });
       }
-      await transitionOrder(tx, {
+      const failed = await transitionOrder(tx, {
         orderId: leg.orderId,
         to: 'failed',
         actor: 'rider',
         actorUserId: userId,
         reason,
+        failure: { reason: f.reason, hasPhoto: key !== null },
         now,
       });
+      if (failed.failurePay === 'paid') {
+        await tx.riderShift.updateMany({
+          where: { riderId: rider.id, endedAt: null },
+          data: { earningsCentavos: { increment: failurePayAmounts(failed).rider } },
+        });
+      }
     }),
   );
   return job(db, deliveryId);

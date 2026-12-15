@@ -183,6 +183,10 @@ interface Plan {
   fate: 'deliver' | 'fail' | 'cancel' | 'cancel-early';
   /** Cash handed over, less what was due. */
   cashDiff: number;
+  /** For a failed delivery: does the rider take a photo, and what does ops decide if asked. */
+  failPhoto: boolean;
+  payRider: boolean;
+  payStore: boolean;
 }
 
 async function place(p: Plan): Promise<string> {
@@ -262,6 +266,24 @@ async function bookClosed(p: Plan, orderId: string): Promise<void> {
   count(p.fate);
 }
 
+/** The platform pays for a failed delivery: at once with a photo, else as ops decides. */
+async function payFailure(p: Plan, orderId: string, riderId: string): Promise<void> {
+  const o = await orderRow(orderId);
+  const atOnce = o.failurePay === 'paid';
+  if (!p.failPhoto) expect(atOnce).toBe(false);
+  if (!atOnce) {
+    const body = { payRider: p.payRider, payStore: p.payStore, note: 'Checked' };
+    await twice(() => asAdmin(`/failed-deliveries/${orderId}/decide`, body), 200, 409);
+  }
+  const rider = atOnce || p.payRider ? o.riderEarningCentavos - o.tipCentavos : 0n;
+  const net = o.merchantNetCentavos > 0n ? o.merchantNetCentavos : 0n;
+  const store = atOnce || p.payStore ? net : 0n;
+  owe('rider', riderId, rider);
+  owe('merchant', o.merchantId, store);
+  books.profit -= rider + store;
+  count(atOnce ? 'failure paid at once' : 'failure reviewed');
+}
+
 async function bookDelivered(p: Plan, orderId: string, riderId: string, collected: bigint) {
   const o = await orderRow(orderId);
   expect(o).toMatchObject({ status: 'delivered', riderId });
@@ -298,10 +320,14 @@ async function drive(r: SimRider, first: RiderJob, plans: Map<string, Plan>): Pr
       continue;
     }
     if (p.fate === 'fail') {
-      await send('post', legUrl(first, leg, 'fail'), r.token)
-        .field('reason', 'customer_unreachable')
-        .expect(200);
+      const req = send('post', legUrl(first, leg, 'fail'), r.token).field(
+        'reason',
+        'customer_unreachable',
+      );
+      if (p.failPhoto) void req.attach('photo', photo, 'door.jpg');
+      await req.expect(200);
       await bookClosed(p, leg.orderId);
+      await payFailure(p, leg.orderId, r.riderId);
       continue;
     }
     const o = await orderRow(leg.orderId);
@@ -417,8 +443,23 @@ async function refund(p: RefundPlan): Promise<void> {
   } else {
     owe('customer', must(o.customerId), amount);
   }
+  // Each order is refunded once at most here, so its shares are simple.
+  const items =
+    o.subtotalCentavos - (o.discountCentavos - o.deliveryDiscountCentavos) - o.pointsValueCentavos;
+  const part = amount < items ? amount : items;
+  const customerId = must(o.customerId);
+  const points = must(books.points.get(customerId));
+  const back = items > 0n ? Number((BigInt(o.pointsEarned) * part) / items) : 0;
+  books.points.set(customerId, points - Math.min(points, back));
+  if (back) count('points taken back');
+
   if (p.fundedBy === 'platform') books.profit -= amount;
-  if (p.fundedBy === 'merchant') owe('merchant', o.merchantId, -amount);
+  if (p.fundedBy === 'merchant') {
+    const commission = items > 0n ? (o.commissionCentavos * part) / items : 0n;
+    owe('merchant', o.merchantId, commission - amount);
+    books.profit -= commission;
+    if (commission) count('commission returned');
+  }
   if (p.fundedBy === 'rider') owe('rider', must(o.riderId), -amount);
   count(`refund ${p.destination}`);
 }
@@ -624,6 +665,10 @@ describe(`money simulation, seed ${SEED}`, () => {
           'cancel-early' as const,
         ]),
       cashDiff: chance(0.2) ? between(-1_500, 1_500) : 0,
+      // The first failure of a run is paid at once; a later one goes to ops.
+      failPhoto: chance(0.5) || round === 0,
+      payRider: chance(0.5),
+      payStore: chance(0.7),
     };
   };
 
@@ -711,6 +756,7 @@ describe(`money simulation, seed ${SEED}`, () => {
     for (const what of [
       'deliver',
       'fail',
+      'failure paid at once',
       'cancel',
       'cancel-early',
       'voucher',
@@ -722,6 +768,8 @@ describe(`money simulation, seed ${SEED}`, () => {
       'wrong cash',
       'refund wallet',
       'refund manual',
+      'points taken back',
+      'commission returned',
       'remit gcash',
       'remit wallet_offset',
       'payout merchant',

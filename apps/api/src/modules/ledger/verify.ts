@@ -1,4 +1,9 @@
+import { randomUUID } from 'node:crypto';
+import { Rooms, SocketEvent } from '@ebalangay/shared';
+import * as Sentry from '@sentry/node';
+import type { Logger } from 'pino';
 import type { Db, Tx } from '../../db.js';
+import { writeEvent } from '../../lib/outbox.js';
 
 export interface LedgerCheck {
   ok: boolean;
@@ -29,4 +34,27 @@ export async function verifyLedger(db: Db | Tx): Promise<LedgerCheck> {
       ledgerCentavos: Number(w.ledger),
     })),
   };
+}
+
+/** Nightly: tells ops when the invariant is broken. It never corrects anything by itself. */
+export async function checkLedger(deps: { db: Db; log?: Logger }): Promise<LedgerCheck> {
+  const check = await verifyLedger(deps.db);
+  if (check.ok) return check;
+  deps.log?.error({ check }, 'ledger does not add up');
+  // Ops may not be looking at the admin app at night; Sentry notifies them.
+  Sentry.captureMessage('Ledger does not add up', { level: 'fatal', extra: { check } });
+  await deps.db.$transaction((tx) =>
+    writeEvent(tx, {
+      event: SocketEvent.ADMIN_LEDGER_ALERT,
+      aggregateType: 'ledger_check',
+      aggregateId: randomUUID(),
+      version: 1,
+      data: {
+        unbalancedJournals: check.unbalancedJournals.length,
+        driftedWallets: check.driftedWallets.length,
+      },
+      rooms: [Rooms.admin()],
+    }),
+  );
+  return check;
 }

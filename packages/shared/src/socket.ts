@@ -42,6 +42,8 @@ export const SocketEvent = {
   ADMIN_RIDER_ALERT: 'admin.rider_alert',
   /** A rider filed an incident report (admin room). */
   ADMIN_INCIDENT: 'admin.incident',
+  /** The nightly ledger check found entries that don't add up (admin room). */
+  ADMIN_LEDGER_ALERT: 'admin.ledger_alert',
   /** A recurring order ran: placed or skipped (customer's user room). */
   SUBSCRIPTION_RUN: 'subscription.run',
   NOTIFICATION_CREATED: 'notification.created',
@@ -155,9 +157,15 @@ export const socketEventSchemas = {
       /**
        * no_rider: accepted without a rider too long; dispatch_failed: the widest search radius
        * timed out; otp_locked: too many wrong delivery codes; cod_mismatch: cash collected
-       * differs from what was due.
+       * differs from what was due; failed_delivery: decide whether the rider and store are paid.
        */
-      kind: z.enum(['no_rider', 'dispatch_failed', 'otp_locked', 'cod_mismatch']),
+      kind: z.enum([
+        'no_rider',
+        'dispatch_failed',
+        'otp_locked',
+        'cod_mismatch',
+        'failed_delivery',
+      ]),
       minutes: z.number().int().nonnegative(),
       deliveryId: idSchema.optional(),
     }),
@@ -182,6 +190,12 @@ export const socketEventSchemas = {
       type: incidentTypeSchema,
       severity: incidentSeveritySchema,
       location: latLngSchema.nullable(),
+    }),
+  ),
+  [SocketEvent.ADMIN_LEDGER_ALERT]: socketEnvelope(
+    z.object({
+      unbalancedJournals: z.number().int().nonnegative(),
+      driftedWallets: z.number().int().nonnegative(),
     }),
   ),
   [SocketEvent.SUBSCRIPTION_RUN]: socketEnvelope(

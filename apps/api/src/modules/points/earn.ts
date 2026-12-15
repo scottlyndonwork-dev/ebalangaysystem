@@ -22,12 +22,15 @@ export async function pointsMultiplierBps(
   return best?.multiplierBps ?? 10_000;
 }
 
+/** What the customer paid for the items themselves, after item discounts and points. */
+export const itemsPaidCentavos = (o: OrderRow): bigint =>
+  o.subtotalCentavos - (o.discountCentavos - o.deliveryDiscountCentavos) - o.pointsValueCentavos;
+
 /** Points a delivered order earns, from its final items and the event running when it was placed. */
 export async function pointsForOrder(tx: Tx, o: OrderRow): Promise<number> {
   if (!o.customerId || o.type === 'pos') return 0;
-  const itemDiscount = o.discountCentavos - o.deliveryDiscountCentavos;
   return pointsEarned(
-    Number(o.subtotalCentavos - itemDiscount - o.pointsValueCentavos),
+    Number(itemsPaidCentavos(o)),
     await loadPricingSettings(tx),
     await pointsMultiplierBps(tx, o.merchantId, o.placedAt ?? o.createdAt),
   );
@@ -59,6 +62,36 @@ export async function creditOrderPoints(tx: Tx, o: OrderRow, now: Date): Promise
       balanceAfter: account.balance,
       orderId: o.id,
       description: `Earned from order ${o.code}`,
+      createdAt: now,
+    },
+  });
+}
+
+/** Takes earned points back after a refund; what the customer already spent is let go. */
+export async function takeBackPoints(
+  tx: Tx,
+  o: OrderRow,
+  points: number,
+  now: Date,
+): Promise<void> {
+  if (points <= 0 || !o.customerId) return;
+  // Locked, so a checkout redeeming at the same time can't push the balance below zero.
+  const [account] = await tx.$queryRaw<{ id: string; balance: number }[]>`
+    SELECT id, balance FROM points_accounts WHERE user_id = ${o.customerId}::uuid FOR UPDATE`;
+  const taken = Math.min(points, account?.balance ?? 0);
+  if (!account || taken <= 0) return;
+  await tx.pointsAccount.update({
+    where: { id: account.id },
+    data: { balance: { decrement: taken }, lifetimeEarned: { decrement: taken } },
+  });
+  await tx.pointsTransaction.create({
+    data: {
+      accountId: account.id,
+      type: 'adjustment',
+      points: -taken,
+      balanceAfter: account.balance - taken,
+      orderId: o.id,
+      description: `Refund of order ${o.code}`,
       createdAt: now,
     },
   });

@@ -69,8 +69,8 @@ const created = async (orderId: string, body: object) =>
   (await refund(orderId, body).expect(201)).body as AdminRefund;
 
 /** A COD order delivered by a rider who collected `shortBy` less than the cash due. */
-async function delivered(shortBy = 0n) {
-  const j = await pickedUp();
+async function delivered(shortBy = 0n, price = 10_000) {
+  const j = await pickedUp(1000, undefined, { price });
   const o = await orderRow(j.orderId);
   const req = riderPost(j.r, legUrl(j.job, dropoffOf(j.job, j.orderId), 'deliver'))
     .field('collectedCentavos', String(o.totalCentavos - o.walletAppliedCentavos - shortBy))
@@ -190,14 +190,59 @@ describe('manual refunds', () => {
     const riderWallet = ownerAccount('rider', rider.riderId);
     const before = { merchant: await balance(merchant), rider: await balance(riderWallet) };
 
-    const byStore = await created(o.id, { amountCentavos: 9_500, fundedBy: 'merchant' });
+    const byStore = await created(o.id, { amountCentavos: 12_000, fundedBy: 'merchant' });
     await post(`/refunds/${byStore.id}/complete`, { reference: randomUUID() }).expect(200);
     const byRider = await created(o.id, { amountCentavos: 1_000, fundedBy: 'rider' });
     await post(`/refunds/${byRider.id}/complete`, { reference: randomUUID() }).expect(200);
 
-    expect(await balance(merchant)).toBe(before.merchant - 9_500n);
+    // More than the ₱100 of items, so all of the commission comes back, and no more.
+    const commission = o.commissionCentavos;
+    expect(await journal(`refund:${byStore.id}`)).toMatchObject({ revenue: -commission });
+    expect(await balance(merchant)).toBe(before.merchant - 12_000n + commission);
     expect(await balance(merchant)).toBeLessThan(0n);
     expect(await balance(riderWallet)).toBe(before.rider - 1_000n);
+  });
+
+  it('returns commission and points in step with the items refunded, then stops', async () => {
+    const { o, s, customerId } = await delivered(0n, 50_000);
+    expect(o.pointsEarned).toBe(5);
+    const merchant = ownerAccount('merchant', s.merchantId);
+    const points = async () =>
+      must(await db().pointsAccount.findUnique({ where: { userId: customerId } })).balance;
+    const pay = async (amountCentavos: number, fundedBy: string) => {
+      const r = await created(o.id, { amountCentavos, fundedBy });
+      await post(`/refunds/${r.id}/complete`, { reference: randomUUID() }).expect(200);
+      return r;
+    };
+    // The platform pays: the store keeps its sale and the platform its commission.
+    const ours = await pay(15_000, 'platform');
+    expect(await journal(`refund:${ours.id}`)).not.toHaveProperty('merchant');
+    expect(await points()).toBe(4); // 30% of 5 points
+
+    const before = await balance(merchant);
+    await pay(16_667, 'merchant');
+    await pay(16_666, 'merchant');
+    expect(await points()).toBe(1);
+    const left = Number(o.totalCentavos) - 48_333;
+    await pay(left, 'merchant');
+    const byStore = 33_333n + BigInt(left);
+    const share = byStore < 50_000n ? byStore : 50_000n;
+    expect(await balance(merchant)).toBe(
+      before - byStore + (o.commissionCentavos * share) / 50_000n,
+    );
+    expect(await points()).toBe(0);
+  });
+
+  it('lets go of points the customer already spent', async () => {
+    const { o, customerId } = await delivered(0n, 50_000);
+    await db().pointsAccount.update({ where: { userId: customerId }, data: { balance: 2 } });
+    const r = await created(o.id, { amountCentavos: 50_000 });
+    await post(`/refunds/${r.id}/complete`, { reference: randomUUID() }).expect(200);
+    const a = must(await db().pointsAccount.findUnique({ where: { userId: customerId } }));
+    expect(a).toMatchObject({ balance: 0, lifetimeEarned: 3 });
+    expect(
+      await db().pointsTransaction.findFirst({ where: { accountId: a.id, type: 'adjustment' } }),
+    ).toMatchObject({ points: -2, balanceAfter: 0, orderId: o.id });
   });
 
   it('refuses undelivered orders, other roles and a switched-off wallet', async () => {

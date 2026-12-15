@@ -279,6 +279,18 @@ export const en = {
       title: 'Remittance confirmed',
       body: 'Your COD remittance of {{amount}} was confirmed.',
     },
+    failedDeliveryPaid: {
+      title: 'Paid for a failed delivery',
+      body: 'You earned {{amount}} for order {{code}}, even though it could not be delivered.',
+    },
+    failedDeliveryDeclined: {
+      title: 'No pay for a failed delivery',
+      body: 'Order {{code}} was reviewed and is not paid: {{reason}}.',
+    },
+    storeFailedDeliveryPaid: {
+      title: 'Paid for an undelivered order',
+      body: '{{amount}} was added to your balance for order {{code}}, which could not be delivered.',
+    },
     codRemittanceRejected: {
       title: 'Remittance not confirmed',
       body: 'Your COD remittance of {{amount}} was not confirmed: {{reason}}.',

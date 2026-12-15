@@ -7,6 +7,7 @@ import {
   deliveryLegStatusSchema,
   deliveryStatusSchema,
   dispatchOutcomeSchema,
+  failurePayStatusSchema,
   incidentSeveritySchema,
   incidentTypeSchema,
   offerDeclineReasonSchema,
@@ -286,6 +287,38 @@ export const requireDeliveryOtpInputSchema = z.object({
   reason: z.string().trim().min(1).max(500),
 });
 export type RequireDeliveryOtpInput = z.infer<typeof requireDeliveryOtpInputSchema>;
+
+/** An order that failed after pickup, and what the platform pays for it. */
+export const failedDeliverySchema = z.object({
+  orderId: idSchema,
+  code: z.string(),
+  merchantId: idSchema,
+  riderId: idSchema.nullable(),
+  customerId: idSchema.nullable(),
+  reason: z.string().nullable(),
+  status: failurePayStatusSchema,
+  /** Paid, or on offer while in review. */
+  riderPayCentavos: nonNegativeCentavosSchema,
+  storePayCentavos: nonNegativeCentavosSchema,
+  failedAt: timestampSchema.nullable(),
+});
+export type FailedDelivery = z.infer<typeof failedDeliverySchema>;
+
+/** GET /v1/admin/failed-deliveries; cursor = order id (oldest first). */
+export const failedDeliveryQuerySchema = cursorPageQuerySchema.extend({
+  cursor: idSchema.optional(),
+  status: failurePayStatusSchema.default('review'),
+  riderId: idSchema.optional(),
+});
+export type FailedDeliveryQuery = z.infer<typeof failedDeliveryQuerySchema>;
+
+/** POST /v1/admin/failed-deliveries/:id/decide. The rider sees the note when not paid. */
+export const decideFailedDeliveryInputSchema = z.object({
+  payRider: z.boolean(),
+  payStore: z.boolean(),
+  note: z.string().trim().min(3).max(500),
+});
+export type DecideFailedDeliveryInput = z.infer<typeof decideFailedDeliveryInputSchema>;
 
 /** PATCH /v1/admin/riders/:id/trust-score — null clears the override. */
 export const riderTrustScoreOverrideInputSchema = z.object({

@@ -269,6 +269,16 @@ export const DeliveryFailReason = {
 export type DeliveryFailReason = ValueOf<typeof DeliveryFailReason>;
 export const deliveryFailReasonSchema = zEnum(DeliveryFailReason);
 
+/** Whether the rider and store were paid for a delivery that failed after pickup. */
+export const FailurePayStatus = {
+  PAID: 'paid',
+  /** An admin decides. */
+  REVIEW: 'review',
+  DECLINED: 'declined',
+} as const;
+export type FailurePayStatus = ValueOf<typeof FailurePayStatus>;
+export const failurePayStatusSchema = zEnum(FailurePayStatus);
+
 export const CodRemittanceMethod = {
   GCASH: 'gcash',
   MAYA: 'maya',

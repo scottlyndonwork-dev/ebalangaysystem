@@ -147,14 +147,35 @@ export async function postWalletExcess(
   });
 }
 
+/** The platform pays for a delivery that failed after pickup; the customer paid nothing. */
+export function failurePayEntries(
+  o: OrderRow,
+  pay: { rider: bigint; store: bigint },
+): JournalEntry[] {
+  const description = 'Delivery that could not be completed';
+  const promo = platformAccount(PlatformAccount.PROMO_EXPENSE);
+  return [
+    ...(o.riderId
+      ? [
+          entry(ownerAccount('rider', o.riderId), pay.rider, 'earning', description),
+          entry(promo, -pay.rider, 'adjustment', description),
+        ]
+      : []),
+    entry(ownerAccount('merchant', o.merchantId), pay.store, 'adjustment', description),
+    entry(promo, -pay.store, 'adjustment', description),
+  ];
+}
+
 /**
  * Cancelled or failed: the wallet part goes back to the customer and, under Cancellation
- * Protection, the platform pays the store for food it already started.
+ * Protection, the platform pays the store for food it already started. `failurePay` is what the
+ * rider and store get at once when a delivery fails.
  */
 export async function postOrderClosed(
   tx: Tx,
   o: OrderRow,
   status: 'cancelled' | 'failed',
+  failurePay?: { rider: bigint; store: bigint },
 ): Promise<void> {
   const protection = status === 'cancelled' ? o.cancellationCompensationCentavos : 0n;
   await postJournal(tx, {
@@ -162,6 +183,7 @@ export async function postOrderClosed(
     orderId: o.id,
     entries: [
       ...walletEntries(o, o.walletAppliedCentavos, 'Order was not delivered'),
+      ...(failurePay ? failurePayEntries(o, failurePay) : []),
       entry(
         ownerAccount('merchant', o.merchantId),
         protection,

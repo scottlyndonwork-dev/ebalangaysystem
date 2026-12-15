@@ -73,6 +73,9 @@ model Order {
   cancelledAt                      DateTime?                              @map("cancelled_at") @db.Timestamptz(3)
   cancelledBy                      OrderActor?                            @map("cancelled_by")
   cancelReason                     String?                                @map("cancel_reason")
+  failedAt                         DateTime?                              @map("failed_at") @db.Timestamptz(3)
+  /// Failed after pickup: paid | review | declined. Null otherwise.
+  failurePay                       String?                                @map("failure_pay")
   createdAt                        DateTime                               @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt                        DateTime                               @updatedAt @map("updated_at") @db.Timestamptz(3)
 
@@ -116,6 +119,7 @@ model Order {
   @@index([scheduledFor])
   @@index([releasedAt, scheduledFor])
   @@index([status, dispatchAt])
+  @@index([failurePay])
   @@index([dropoffLocation], type: Gist)
   @@map("orders")
 }

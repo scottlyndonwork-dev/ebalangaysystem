@@ -49,7 +49,8 @@ export const settlementSchema = z.object({
   periodEnd: dateKeySchema,
   orderCount: z.number().int().nonnegative(),
   grossCentavos: nonNegativeCentavosSchema,
-  commissionCentavos: nonNegativeCentavosSchema,
+  /** Negative when refunds returned more commission than new sales paid. */
+  commissionCentavos: centavosSchema,
   feesCentavos: nonNegativeCentavosSchema,
   /** COD cash the payee already collected and owes back. */
   cashCollectedCentavos: nonNegativeCentavosSchema,
