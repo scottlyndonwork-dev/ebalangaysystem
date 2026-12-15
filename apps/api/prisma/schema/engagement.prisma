@@ -133,17 +133,23 @@ model NotificationPreference {
 
 /// "Gives Back": round-up / add-on donations.
 model Donation {
-  id             String   @id @default(uuid(7)) @db.Uuid
-  userId         String?  @map("user_id") @db.Uuid
-  orderId        String?  @map("order_id") @db.Uuid
-  causeSlug      String   @map("cause_slug")
-  amountCentavos BigInt   @map("amount_centavos")
-  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  user           User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
-  order          Order?   @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  id             String    @id @default(uuid(7)) @db.Uuid
+  userId         String?   @map("user_id") @db.Uuid
+  orderId        String?   @map("order_id") @db.Uuid
+  causeSlug      String    @map("cause_slug")
+  /// Barangay fund credited (from the delivery address).
+  barangay       String?
+  city           String?
+  /// Set when the order is delivered; a cancelled order's round-up never counts.
+  collectedAt    DateTime? @map("collected_at") @db.Timestamptz(3)
+  amountCentavos BigInt    @map("amount_centavos")
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  user           User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
+  order          Order?    @relation(fields: [orderId], references: [id], onDelete: SetNull)
 
   @@index([userId])
   @@index([orderId])
+  @@index([city, barangay, collectedAt])
   @@index([causeSlug, createdAt])
   @@map("donations")
 }

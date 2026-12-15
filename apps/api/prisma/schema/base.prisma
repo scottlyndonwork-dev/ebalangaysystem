@@ -194,6 +194,12 @@ enum WalletTransactionType {
   earning
   payout
   adjustment
+  commission
+  fee
+  tip
+  bonus
+  cod
+  donation
 }
 
 enum PointsTransactionType {

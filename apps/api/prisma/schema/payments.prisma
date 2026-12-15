@@ -29,9 +29,15 @@ model Payment {
 
 model Refund {
   id             String    @id @default(uuid(7)) @db.Uuid
-  paymentId      String    @map("payment_id") @db.Uuid
+  /// Null for COD orders: there is no payment to reverse.
+  paymentId      String?   @map("payment_id") @db.Uuid
   orderId        String?   @map("order_id") @db.Uuid
   amountCentavos BigInt    @map("amount_centavos")
+  /// original (online payment) | wallet (store credit) | manual (ops sends GCash/cash, reference in provider_ref)
+  destination    String    @default("original")
+  /// platform | merchant | rider: who bears the cost
+  fundedBy       String    @default("platform") @map("funded_by")
+  note           String?
   reason         String
   /// pending | succeeded | failed
   status         String    @default("pending")
@@ -40,7 +46,7 @@ model Refund {
   requestedById  String?   @map("requested_by_id") @db.Uuid
   processedAt    DateTime? @map("processed_at") @db.Timestamptz(3)
   createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
-  payment        Payment   @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  payment        Payment?  @relation(fields: [paymentId], references: [id], onDelete: Restrict)
   order          Order?    @relation(fields: [orderId], references: [id], onDelete: SetNull)
 
   @@index([paymentId])
@@ -90,6 +96,7 @@ model WalletTransaction {
   order                Order?                @relation(fields: [orderId], references: [id], onDelete: SetNull)
   payment              Payment?              @relation(fields: [paymentId], references: [id], onDelete: SetNull)
   payout               Payout?               @relation(fields: [payoutId], references: [id], onDelete: SetNull)
+  settlementItem       SettlementItem?
 
   @@unique([walletId, idempotencyKey])
   @@index([walletId, createdAt])
@@ -105,10 +112,13 @@ model PointsAccount {
   userId         String              @unique @map("user_id") @db.Uuid
   balance        Int                 @default(0)
   lifetimeEarned Int                 @default(0) @map("lifetime_earned")
+  /// Last earn or redeem; points expire after an inactivity window from here.
+  lastActivityAt DateTime?           @map("last_activity_at") @db.Timestamptz(3)
   updatedAt      DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
   user           User                @relation(fields: [userId], references: [id], onDelete: Cascade)
   transactions   PointsTransaction[]
 
+  @@index([lastActivityAt])
   @@map("points_accounts")
 }
 
@@ -129,6 +139,25 @@ model PointsTransaction {
   @@index([orderId])
   @@index([expiresAt])
   @@map("points_transactions")
+}
+
+/// Time window in which orders earn extra points (20000 = double). Best matching event wins.
+model PointsEvent {
+  id            String    @id @default(uuid(7)) @db.Uuid
+  title         String
+  multiplierBps Int       @map("multiplier_bps")
+  /// Null = every store.
+  merchantId    String?   @map("merchant_id") @db.Uuid
+  startsAt      DateTime  @map("starts_at") @db.Timestamptz(3)
+  endsAt        DateTime  @map("ends_at") @db.Timestamptz(3)
+  isActive      Boolean   @default(true) @map("is_active")
+  createdById   String?   @map("created_by_id") @db.Uuid
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  merchant      Merchant? @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+
+  @@index([isActive, startsAt, endsAt])
+  @@index([merchantId])
+  @@map("points_events")
 }
 
 model Voucher {

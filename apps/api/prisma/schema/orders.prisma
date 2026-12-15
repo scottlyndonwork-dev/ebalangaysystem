@@ -56,6 +56,8 @@ model Order {
   paymentMethod                    PaymentMethod                          @map("payment_method")
   paymentStatus                    PaymentStatus                          @default(pending) @map("payment_status")
   voucherId                        String?                                @map("voucher_id") @db.Uuid
+  /// Credited on delivery.
+  pointsEarned                     Int                                    @default(0) @map("points_earned")
   pointsRedeemed                   Int                                    @default(0) @map("points_redeemed")
   etaAt                            DateTime?                              @map("eta_at") @db.Timestamptz(3)
   /// When dispatch should start looking for a rider (confirm/release: prep minus rider travel; ready: now).

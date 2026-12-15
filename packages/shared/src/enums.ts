@@ -313,6 +313,12 @@ export const WalletTransactionType = {
   EARNING: 'earning',
   PAYOUT: 'payout',
   ADJUSTMENT: 'adjustment',
+  COMMISSION: 'commission',
+  FEE: 'fee',
+  TIP: 'tip',
+  BONUS: 'bonus',
+  COD: 'cod',
+  DONATION: 'donation',
 } as const;
 export type WalletTransactionType = ValueOf<typeof WalletTransactionType>;
 export const walletTransactionTypeSchema = zEnum(WalletTransactionType);

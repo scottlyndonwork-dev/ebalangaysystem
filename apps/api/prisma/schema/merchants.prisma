@@ -69,6 +69,8 @@ model Merchant {
   reviews            Review[]
   stories            Story[]
   payouts            Payout[]
+  payoutAccounts     PayoutAccount[]
+  pointsEvents       PointsEvent[]
   settlements        Settlement[]
   subscriptions      Subscription[]
   invoices           Invoice[]

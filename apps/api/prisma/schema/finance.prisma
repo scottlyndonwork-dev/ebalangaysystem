@@ -13,6 +13,11 @@ model Settlement {
   cashCollectedCentavos BigInt           @default(0) @map("cash_collected_centavos")
   adjustmentsCentavos   BigInt           @default(0) @map("adjustments_centavos")
   netPayableCentavos    BigInt           @default(0) @map("net_payable_centavos")
+  /// Ledger entries up to this moment are included.
+  cutoffAt              DateTime?        @map("cutoff_at") @db.Timestamptz(3)
+  closedAt              DateTime?        @map("closed_at") @db.Timestamptz(3)
+  paidAt                DateTime?        @map("paid_at") @db.Timestamptz(3)
+  statementFileKey      String?          @map("statement_file_key")
   status                SettlementStatus @default(open)
   createdAt             DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
   merchant              Merchant?        @relation(fields: [merchantId], references: [id], onDelete: Restrict)
@@ -27,15 +32,18 @@ model Settlement {
 }
 
 model SettlementItem {
-  id             String     @id @default(uuid(7)) @db.Uuid
-  settlementId   String     @map("settlement_id") @db.Uuid
-  orderId        String?    @map("order_id") @db.Uuid
+  id                  String             @id @default(uuid(7)) @db.Uuid
+  settlementId        String             @map("settlement_id") @db.Uuid
+  orderId             String?            @map("order_id") @db.Uuid
   /// order | refund | adjustment | cod | commission | fee
-  type           String
-  amountCentavos BigInt     @map("amount_centavos")
-  description    String
-  settlement     Settlement @relation(fields: [settlementId], references: [id], onDelete: Cascade)
-  order          Order?     @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  type                String
+  amountCentavos      BigInt             @map("amount_centavos")
+  description         String
+  /// The merchant ledger entry this line settles; unique, so nothing is settled twice.
+  walletTransactionId String?            @unique @map("wallet_transaction_id") @db.Uuid
+  walletTransaction   WalletTransaction? @relation(fields: [walletTransactionId], references: [id], onDelete: Restrict)
+  settlement          Settlement         @relation(fields: [settlementId], references: [id], onDelete: Cascade)
+  order               Order?             @relation(fields: [orderId], references: [id], onDelete: SetNull)
 
   @@index([settlementId])
   @@index([orderId])
@@ -55,6 +63,17 @@ model Payout {
   destinationLabel   String              @map("destination_label")
   providerRef        String?             @unique @map("provider_ref")
   idempotencyKey     String              @unique @map("idempotency_key")
+  payoutAccountId    String?             @map("payout_account_id") @db.Uuid
+  feeCentavos        BigInt              @default(0) @map("fee_centavos")
+  /// manual (ops sends it and records the reference) | paymongo
+  provider           String              @default("manual")
+  /// Not sent before this (bank transfers: next business day).
+  scheduledFor       DateTime?           @map("scheduled_for") @db.Timestamptz(3)
+  /// Set when a fraud check holds the payout for an admin.
+  reviewReason       String?             @map("review_reason")
+  reviewedById       String?             @map("reviewed_by_id") @db.Uuid
+  reviewedAt         DateTime?           @map("reviewed_at") @db.Timestamptz(3)
+  payoutAccount      PayoutAccount?      @relation(fields: [payoutAccountId], references: [id], onDelete: Restrict)
   failureReason      String?             @map("failure_reason")
   requestedAt        DateTime            @default(now()) @map("requested_at") @db.Timestamptz(3)
   paidAt             DateTime?           @map("paid_at") @db.Timestamptz(3)
@@ -66,11 +85,50 @@ model Payout {
   @@index([merchantId, requestedAt])
   @@index([riderId, requestedAt])
   @@index([settlementId])
-  @@index([status])
+  @@index([status, scheduledFor])
+  @@index([payoutAccountId])
   @@map("payouts")
 }
 
 /// Merchant SaaS plans and customer memberships.
+/// Where a rider or merchant is paid. The account number is encrypted; only last4 is shown.
+model PayoutAccount {
+  id               String    @id @default(uuid(7)) @db.Uuid
+  payeeType        PayeeType @map("payee_type")
+  merchantId       String?   @map("merchant_id") @db.Uuid
+  riderId          String?   @map("rider_id") @db.Uuid
+  /// gcash | maya | bank
+  method           String
+  bankCode         String?   @map("bank_code")
+  accountName      String    @map("account_name")
+  accountNumberEnc String    @map("account_number_enc")
+  accountLast4     String    @map("account_last4")
+  /// Keyed hash of the number: spots one account shared by several payees.
+  accountHash      String    @map("account_hash")
+  isDefault        Boolean   @default(false) @map("is_default")
+  /// Cashouts wait for a cooling-off period after this.
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  deletedAt        DateTime? @map("deleted_at") @db.Timestamptz(3)
+  merchant         Merchant? @relation(fields: [merchantId], references: [id], onDelete: Restrict)
+  rider            Rider?    @relation(fields: [riderId], references: [id], onDelete: Restrict)
+  payouts          Payout[]
+
+  @@index([merchantId])
+  @@index([riderId])
+  @@index([accountHash])
+  @@map("payout_accounts")
+}
+
+/// Commission per store type. Order of precedence: merchants.commission_bps, this, platform default.
+model CommissionRule {
+  businessType  BusinessType @id @map("business_type")
+  commissionBps Int          @map("commission_bps")
+  updatedById   String?      @map("updated_by_id") @db.Uuid
+  updatedAt     DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("commission_rules")
+}
+
 model Subscription {
   id                 String    @id @default(uuid(7)) @db.Uuid
   merchantId         String?   @map("merchant_id") @db.Uuid

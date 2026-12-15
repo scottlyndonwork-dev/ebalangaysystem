@@ -43,6 +43,7 @@ model Rider {
   badges            RiderBadge[]
   reviews           Review[]
   payouts           Payout[]
+  payoutAccounts    PayoutAccount[]
   settlements       Settlement[]
   dispatchAttempts  DispatchAttempt[]
 

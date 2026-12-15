@@ -51,7 +51,8 @@ async function mkStore(o: StoreOpts = {}) {
   const m = await db().merchant.create({
     data: {
       slug: `browse-${suffix}`,
-      name: o.name ?? `Store ${suffix}`,
+      // Digits only: a hex suffix such as "adb1" fuzzy-matches the "adbo" search below.
+      name: o.name ?? `Store ${parseInt(suffix, 16)}`,
       businessType: o.businessType ?? 'restaurant',
       status: o.status ?? 'active',
       phone: '+639171234567',
