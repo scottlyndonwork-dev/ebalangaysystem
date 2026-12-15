@@ -4,6 +4,7 @@ import {
   incidentTypeSchema,
   orderStatusSchema,
   prepUpdateSchema,
+  ticketStatusSchema,
 } from './enums.js';
 import { orderActorSchema } from './order-state-machine.js';
 import { basisPointsSchema, idSchema, latLngSchema, timestampSchema } from './schemas/common.js';
@@ -46,6 +47,8 @@ export const SocketEvent = {
   ADMIN_LEDGER_ALERT: 'admin.ledger_alert',
   /** A recurring order ran: placed or skipped (customer's user room). */
   SUBSCRIPTION_RUN: 'subscription.run',
+  /** A support ticket got a message or changed (requester's user room; admin room). */
+  TICKET_UPDATED: 'ticket.updated',
   NOTIFICATION_CREATED: 'notification.created',
 } as const;
 export type SocketEvent = (typeof SocketEvent)[keyof typeof SocketEvent];
@@ -127,6 +130,7 @@ export const socketEventSchemas = {
       changes: z.array(z.object({ scheduleId: idSchema, kind: z.enum(['start', 'end']) })),
     }),
   ),
+  [SocketEvent.TICKET_UPDATED]: socketEnvelope(z.object({ status: ticketStatusSchema })),
   [SocketEvent.MERCHANT_BADGE_UPDATED]: socketEnvelope(
     z.object({ merchantId: idSchema, verifiedBadge: z.boolean(), failed: z.array(z.string()) }),
   ),

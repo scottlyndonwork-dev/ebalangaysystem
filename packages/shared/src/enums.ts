@@ -356,7 +356,7 @@ export const VoucherFunding = { PLATFORM: 'platform', MERCHANT: 'merchant' } as 
 export type VoucherFunding = ValueOf<typeof VoucherFunding>;
 export const voucherFundingSchema = zEnum(VoucherFunding);
 
-export const ReviewTarget = { MERCHANT: 'merchant', RIDER: 'rider', PRODUCT: 'product' } as const;
+export const ReviewTarget = { MERCHANT: 'merchant', RIDER: 'rider' } as const;
 export type ReviewTarget = ValueOf<typeof ReviewTarget>;
 export const reviewTargetSchema = zEnum(ReviewTarget);
 

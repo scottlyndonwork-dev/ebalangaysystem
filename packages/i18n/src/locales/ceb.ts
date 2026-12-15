@@ -159,6 +159,7 @@ export const ceb: Resources = {
     VOUCHER_INVALID: 'Dili magamit kini nga voucher.',
     INSUFFICIENT_BALANCE: 'Kulang ang balance sa wallet.',
     PAYMENT_FAILED: 'Wala molampos ang bayad. Sulayi pag-usab.',
+    COD_UNAVAILABLE: 'Dili pwede ang cash on delivery para niining order.', // TODO(native-review)
     RATE_LIMITED: 'Daghan kaayo nga pagsulay. Paghulat kadiyot ug sulayi pag-usab.',
     UPGRADE_REQUIRED: 'Palihug i-update ang app aron makapadayon.',
     SERVICE_UNAVAILABLE: 'Temporaryong dili available. Sulayi pag-usab unya.',
@@ -295,6 +296,31 @@ export const ceb: Resources = {
     storeFailedDeliveryPaid: {
       title: 'Bayad sa order nga wala mahatod',
       body: 'Nadugang ang {{amount}} sa imong balanse para sa order {{code}} nga wala mahatod.', // TODO(native-review)
+    },
+    // TODO(native-review): 2F-A review, ticket and COD strings
+    newReview: {
+      title: 'Bag-ong review',
+      body: 'Nakakuha og {{rating}} ka star ang order {{code}}. I-tap aron mabasa ug matubag.',
+    },
+    reviewReply: {
+      title: 'Mitubag ang {{store}} sa imong review',
+      body: '{{text}}',
+    },
+    ticketReply: {
+      title: 'Tubag gikan sa support',
+      body: 'Ticket {{code}}: {{text}}',
+    },
+    ticketResolved: {
+      title: 'Nasulbad na ang ticket',
+      body: 'Gimarkahan nga nasulbad ang ticket {{code}}. Tubaga kini kung kinahanglan pa nimo og tabang.',
+    },
+    codBlocked: {
+      title: 'Gi-pause ang cash on delivery',
+      body: 'Pipila sa imong mga order ang wala mahatod, busa gi-pause ang cash on delivery. Kontaka ang support aron mabalik kini.',
+    },
+    codUnblocked: {
+      title: 'Pwede na usab ang cash on delivery',
+      body: 'Pwede na usab ka magbayad og cash on delivery. Pangandam inig-abot sa rider.',
     },
     codRemittanceRejected: {
       title: 'Wala nakumpirma ang remittance',

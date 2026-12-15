@@ -9,57 +9,179 @@ import {
 } from '../enums.js';
 import { cursorPageQuerySchema, idSchema, timestampSchema, urlSchema } from './common.js';
 
-// Reviews
+// Reviews (one per order and target)
+const ratingSchema = z.number().int().min(1).max(5);
+/** Keys returned by the photo upload endpoints. */
+const photoKeysSchema = z.array(z.string().max(512)).max(5);
+const uniqueKeys = (keys: string[]) => new Set(keys).size === keys.length;
+
+export const uploadedPhotoSchema = z.object({ fileKey: z.string(), url: z.string() });
+export type UploadedPhoto = z.infer<typeof uploadedPhotoSchema>;
+
+/** What anyone may see. The author is first name + initial; the order isn't named. */
 export const reviewSchema = z.object({
   id: idSchema,
-  orderId: idSchema,
-  authorId: idSchema,
   authorName: z.string(),
   target: reviewTargetSchema,
   targetId: idSchema,
-  rating: z.number().int().min(1).max(5),
-  comment: z.string().max(1000).nullable(),
-  photoUrls: z.array(urlSchema).max(5),
-  merchantReply: z.string().max(1000).nullable(),
+  rating: ratingSchema,
+  comment: z.string().nullable(),
+  photoUrls: z.array(urlSchema),
+  merchantReply: z.string().nullable(),
+  merchantRepliedAt: timestampSchema.nullable(),
   createdAt: timestampSchema,
 });
 export type Review = z.infer<typeof reviewSchema>;
 
+/** For the author, the store and admins. */
+export const orderReviewSchema = reviewSchema.extend({
+  orderId: idSchema,
+  orderCode: z.string(),
+  /** Taken down by an admin; doesn't count toward the rating. */
+  isHidden: z.boolean(),
+});
+export type OrderReview = z.infer<typeof orderReviewSchema>;
+
+/** What a rider sees: no name and no order, so a customer can't be confronted. */
+export const riderReviewSchema = reviewSchema.pick({
+  id: true,
+  rating: true,
+  comment: true,
+  createdAt: true,
+});
+export type RiderReview = z.infer<typeof riderReviewSchema>;
+
 export const createReviewInputSchema = z.object({
   orderId: idSchema,
   target: reviewTargetSchema,
-  targetId: idSchema,
-  rating: z.number().int().min(1).max(5),
+  rating: ratingSchema,
   comment: z.string().trim().max(1000).optional(),
-  photoFileKeys: z.array(z.string().max(512)).max(5).default([]),
+  photoFileKeys: photoKeysSchema.refine(uniqueKeys, 'Duplicate photo').default([]),
 });
 export type CreateReviewInput = z.input<typeof createReviewInputSchema>;
 
 export const replyReviewInputSchema = z.object({ reply: z.string().trim().min(1).max(1000) });
+export type ReplyReviewInput = z.infer<typeof replyReviewInputSchema>;
+
+export const listReviewsQuerySchema = cursorPageQuerySchema.extend({
+  cursor: idSchema.optional(),
+  rating: z.coerce.number().int().min(1).max(5).optional(),
+  withPhotos: z.stringbool().optional(),
+});
+export const myReviewsQuerySchema = cursorPageQuerySchema.extend({
+  cursor: idSchema.optional(),
+  orderId: idSchema.optional(),
+});
+export const merchantReviewsQuerySchema = listReviewsQuerySchema.extend({
+  /** true: only reviews still waiting for the store's reply. */
+  unanswered: z.stringbool().optional(),
+});
+
+export const ratingSummarySchema = z.object({
+  average: z.number().min(0).max(5),
+  count: z.number().int().nonnegative(),
+  /** Reviews per star, 1 to 5. */
+  stars: z.object({
+    1: z.number().int(),
+    2: z.number().int(),
+    3: z.number().int(),
+    4: z.number().int(),
+    5: z.number().int(),
+  }),
+});
+export type RatingSummary = z.infer<typeof ratingSummarySchema>;
+
+export const reviewFlagReasonSchema = z.enum([
+  'spam',
+  'abusive',
+  'fake',
+  'private_info',
+  'off_topic',
+  'other',
+]);
+export type ReviewFlagReason = z.infer<typeof reviewFlagReasonSchema>;
+export const reviewFlagStatusSchema = z.enum(['open', 'dismissed', 'upheld']);
+export type ReviewFlagStatus = z.infer<typeof reviewFlagStatusSchema>;
+
+export const flagReviewInputSchema = z.object({
+  reason: reviewFlagReasonSchema,
+  note: z.string().trim().max(500).optional(),
+});
+export type FlagReviewInput = z.infer<typeof flagReviewInputSchema>;
+
+export const reviewFlagSchema = z.object({
+  id: idSchema,
+  reporterId: idSchema,
+  reason: reviewFlagReasonSchema,
+  note: z.string().nullable(),
+  status: reviewFlagStatusSchema,
+  createdAt: timestampSchema,
+  review: orderReviewSchema.extend({ authorId: idSchema }),
+});
+export type ReviewFlag = z.infer<typeof reviewFlagSchema>;
+export const reviewFlagsQuerySchema = cursorPageQuerySchema.extend({
+  cursor: idSchema.optional(),
+  status: reviewFlagStatusSchema.default('open'),
+});
+
+/** Hides or shows a review and settles every open report on it. */
+export const moderateReviewInputSchema = z.object({
+  hidden: z.boolean(),
+  note: z.string().trim().min(3).max(500),
+});
+export type ModerateReviewInput = z.infer<typeof moderateReviewInputSchema>;
 
 // Support tickets
+export const ticketCategorySchema = z.enum([
+  'order',
+  'payment',
+  'refund',
+  'rider',
+  'merchant',
+  'account',
+  'other',
+]);
+export type TicketCategory = z.infer<typeof ticketCategorySchema>;
+
 export const ticketSchema = z.object({
   id: idSchema,
   code: z.string(),
-  requesterId: idSchema,
   orderId: idSchema.nullable(),
-  category: z.enum(['order', 'payment', 'refund', 'rider', 'merchant', 'account', 'other']),
+  orderCode: z.string().nullable(),
+  category: ticketCategorySchema,
   subject: z.string().max(160),
   status: ticketStatusSchema,
   priority: ticketPrioritySchema,
-  assigneeId: idSchema.nullable(),
+  /** When support should have answered first, and when it first did. */
+  firstResponseDueAt: timestampSchema.nullable(),
+  firstRespondedAt: timestampSchema.nullable(),
+  /** Moves back by the time spent waiting on the requester. */
+  resolutionDueAt: timestampSchema.nullable(),
+  resolvedAt: timestampSchema.nullable(),
   createdAt: timestampSchema,
   updatedAt: timestampSchema,
 });
 export type Ticket = z.infer<typeof ticketSchema>;
 
+export const adminTicketSchema = ticketSchema.extend({
+  requesterId: idSchema,
+  requesterRole: userRoleSchema,
+  requesterName: z.string(),
+  assigneeId: idSchema.nullable(),
+  /** Missed the first response or the resolution target, or is past one right now. */
+  slaBreached: z.boolean(),
+});
+export type AdminTicket = z.infer<typeof adminTicketSchema>;
+
 export const ticketMessageSchema = z.object({
   id: idSchema,
   ticketId: idSchema,
-  authorId: idSchema,
+  /** Null for support staff when the requester is reading. */
+  authorId: idSchema.nullable(),
   authorRole: userRoleSchema,
   body: z.string().max(4000),
-  attachmentUrls: z.array(urlSchema).max(5),
+  /** Signed links that work for a few minutes; refetch for fresh ones. */
+  attachmentUrls: z.array(z.string()),
   /** Internal notes are visible to admins only. */
   internal: z.boolean(),
   createdAt: timestampSchema,
@@ -68,19 +190,26 @@ export type TicketMessage = z.infer<typeof ticketMessageSchema>;
 
 export const createTicketInputSchema = z.object({
   orderId: idSchema.optional(),
-  category: ticketSchema.shape.category,
+  category: ticketCategorySchema,
   subject: z.string().trim().min(3).max(160),
   body: z.string().trim().min(1).max(4000),
-  attachmentFileKeys: z.array(z.string().max(512)).max(5).default([]),
+  attachmentFileKeys: photoKeysSchema.default([]),
 });
 export type CreateTicketInput = z.input<typeof createTicketInputSchema>;
 
 export const replyTicketInputSchema = z.object({
   body: z.string().trim().min(1).max(4000),
-  attachmentFileKeys: z.array(z.string().max(512)).max(5).default([]),
-  internal: z.boolean().default(false),
+  attachmentFileKeys: photoKeysSchema.default([]),
 });
 export type ReplyTicketInput = z.input<typeof replyTicketInputSchema>;
+
+export const adminReplyTicketInputSchema = replyTicketInputSchema.extend({
+  /** A note for other admins; the requester never sees it. */
+  internal: z.boolean().default(false),
+  /** The answer needs something from the requester: stops the SLA clock until they reply. */
+  awaitCustomer: z.boolean().default(false),
+});
+export type AdminReplyTicketInput = z.input<typeof adminReplyTicketInputSchema>;
 
 export const updateTicketInputSchema = z
   .object({
@@ -88,8 +217,27 @@ export const updateTicketInputSchema = z
     priority: ticketPrioritySchema,
     assigneeId: idSchema.nullable(),
   })
-  .partial();
+  .partial()
+  .refine((v) => Object.keys(v).length > 0, 'Nothing to change');
 export type UpdateTicketInput = z.infer<typeof updateTicketInputSchema>;
+
+export const listTicketsQuerySchema = cursorPageQuerySchema.extend({
+  cursor: idSchema.optional(),
+  status: ticketStatusSchema.optional(),
+});
+export const adminTicketsQuerySchema = listTicketsQuerySchema.extend({
+  priority: ticketPrioritySchema.optional(),
+  category: ticketCategorySchema.optional(),
+  orderId: idSchema.optional(),
+  requesterId: idSchema.optional(),
+  assigneeId: idSchema.optional(),
+  unassigned: z.stringbool().optional(),
+  /** Unfinished tickets past their first response or resolution target. */
+  overdue: z.stringbool().optional(),
+});
+export const ticketMessagesQuerySchema = cursorPageQuerySchema.extend({
+  cursor: idSchema.optional(),
+});
 
 // Stories (merchant promos, 24h)
 export const storySchema = z.object({

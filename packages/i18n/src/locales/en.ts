@@ -158,6 +158,7 @@ export const en = {
     VOUCHER_INVALID: 'This voucher cannot be used.',
     INSUFFICIENT_BALANCE: 'Not enough wallet balance.',
     PAYMENT_FAILED: 'Payment did not go through. Please try again.',
+    COD_UNAVAILABLE: 'Cash on delivery is not available for this order.',
     RATE_LIMITED: 'Too many attempts. Please wait a moment and try again.',
     UPGRADE_REQUIRED: 'Please update the app to continue.',
     SERVICE_UNAVAILABLE: 'Service is temporarily unavailable. Please try again soon.',
@@ -290,6 +291,30 @@ export const en = {
     storeFailedDeliveryPaid: {
       title: 'Paid for an undelivered order',
       body: '{{amount}} was added to your balance for order {{code}}, which could not be delivered.',
+    },
+    newReview: {
+      title: 'New review',
+      body: 'Order {{code}} got {{rating}} star(s). Tap to read and reply.',
+    },
+    reviewReply: {
+      title: '{{store}} replied to your review',
+      body: '{{text}}',
+    },
+    ticketReply: {
+      title: 'Reply from support',
+      body: 'Ticket {{code}}: {{text}}',
+    },
+    ticketResolved: {
+      title: 'Ticket resolved',
+      body: 'Ticket {{code}} was marked resolved. Reply to it if you still need help.',
+    },
+    codBlocked: {
+      title: 'Cash on delivery paused',
+      body: 'Several of your orders could not be delivered, so cash on delivery is paused. Contact support to turn it back on.',
+    },
+    codUnblocked: {
+      title: 'Cash on delivery is back',
+      body: 'You can pay cash on delivery again. Please be ready when your rider arrives.',
     },
     codRemittanceRejected: {
       title: 'Remittance not confirmed',

@@ -33,6 +33,12 @@ import {
   riderLocationRoutes,
 } from './modules/tracking/routes.js';
 import { orderRoutes } from './modules/orders/routes.js';
+import {
+  merchantReviewRoutes,
+  reviewRoutes,
+  riderReviewRoutes,
+  storeReviewRoutes,
+} from './modules/reviews/routes.js';
 import { merchantSettlementRoutes } from './modules/settlements/merchant-routes.js';
 import { walletRoutes } from './modules/wallet/routes.js';
 import { registerAppVersionCheck } from './plugins/app-version.js';
@@ -134,12 +140,15 @@ export async function buildApp({
   await app.register(catalogRoutes, { prefix: '/v1/merchants' });
   await app.register(storeRoutes, { prefix: '/v1/stores' });
   await app.register(browseStoreRoutes, { prefix: '/v1/stores' });
+  await app.register(storeReviewRoutes, { prefix: '/v1/stores' });
+  await app.register(reviewRoutes, { prefix: '/v1/reviews' });
   await app.register(searchRoutes, { prefix: '/v1/search' });
   await app.register(cartRoutes, { prefix: '/v1/carts' });
   await app.register(groupCartRoutes, { prefix: '/v1/group-carts' });
   await app.register(orderRoutes, { prefix: '/v1/orders' });
   await app.register(orderChatRoutes, { prefix: '/v1/orders' });
   await app.register(merchantOrderRoutes, { prefix: '/v1/merchants' });
+  await app.register(merchantReviewRoutes, { prefix: '/v1/merchants' });
   await app.register(merchantSettlementRoutes, { prefix: '/v1/merchants' });
   await app.register(riderOrderRoutes, { prefix: '/v1/rider/orders' });
   await app.register(riderOfferRoutes, { prefix: '/v1/rider/offers' });
@@ -147,6 +156,7 @@ export async function buildApp({
   await app.register(riderJobRoutes, { prefix: '/v1/rider/deliveries' });
   await app.register(riderCodRoutes, { prefix: '/v1/rider/cod' });
   await app.register(riderPayoutRoutes, { prefix: '/v1/rider' });
+  await app.register(riderReviewRoutes, { prefix: '/v1/rider/reviews' });
   await app.register(riderSafetyRoutes, { prefix: '/v1/rider' });
   await app.register(riderLocationRoutes, { prefix: '/v1/rider/location' });
   await app.register(orderTrackingLinkRoutes, { prefix: '/v1/orders' });

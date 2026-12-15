@@ -9,12 +9,13 @@ import {
   productSchema,
   reorderImagesInputSchema,
 } from '@ebalangay/shared';
-import type { FastifyInstance, FastifyRequest } from 'fastify';
+import type { FastifyInstance } from 'fastify';
 import sharp from 'sharp';
 import { z } from 'zod';
 import { withMerchantContext } from '../../db.js';
 import { AppError } from '../../lib/errors.js';
 import { assertImage, MAX_INPUT_PIXELS } from '../../lib/image.js';
+import { readFile } from '../../lib/upload.js';
 import type { ZodTypeProvider } from '../../lib/zod-provider.js';
 import { authOf, requireMerchantPermission } from '../../plugins/auth.js';
 import { applyImport, parseImport } from './import.js';
@@ -26,13 +27,6 @@ const productParams = params.extend({ productId: z.uuid() });
 const imageParams = productParams.extend({ imageId: z.uuid() });
 
 const RENDITIONS = ['thumb', 'display', 'full'] as const;
-
-/** Reads the single uploaded file; 413 (via the error plugin) when it is over `maxBytes`. */
-async function readFile(req: FastifyRequest, maxBytes: number): Promise<Buffer> {
-  const file = await req.file({ limits: { fileSize: maxBytes, files: 1 } });
-  if (!file) throw new AppError('VALIDATION_FAILED', 'Attach a file', { field: 'file' });
-  return file.toBuffer();
-}
 
 /**
  * Re-encodes the upload (never stored as sent): EXIF orientation applied, metadata stripped.

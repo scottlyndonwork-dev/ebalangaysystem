@@ -1,6 +1,7 @@
 /** Commerce fixtures shared by cart/order tests: a zone of its own, stores, products, customers. */
 import { randomUUID } from 'node:crypto';
 import { ALL_MERCHANT_PERMISSIONS, type AppPlatform, type UserRole } from '@ebalangay/shared';
+import type { Prisma } from '../src/generated/prisma/client.js';
 import { type buildTestApp, randomPhone } from './helpers.js';
 
 type Ctx = Awaited<ReturnType<typeof buildTestApp>>;
@@ -261,5 +262,32 @@ export function fixtures(getCtx: () => Ctx) {
     return { riderId: r.id, userId: u.id, token: tokenFor(u.id, ['rider'], 'rider') };
   }
 
-  return { center, zone, user, store, product, customer, farAddress, rider, tokenFor };
+  /** A finished order written straight to the database (history for scores and reviews). */
+  async function pastOrder(
+    merchantId: string,
+    customerId: string,
+    data: Partial<Prisma.OrderUncheckedCreateInput> = {},
+  ) {
+    const at = new Date(Date.now() - 3_600_000);
+    const status = data.status ?? 'delivered';
+    return db().order.create({
+      data: {
+        code: `FX-${randomUUID().slice(0, 12)}`,
+        merchantId,
+        customerId,
+        status,
+        paymentMethod: 'cod',
+        addressSnapshot: {},
+        subtotalCentavos: 10_000n,
+        deliveryFeeCentavos: 4_900n,
+        totalCentavos: 14_900n,
+        placedAt: at,
+        confirmedAt: at,
+        ...(status === 'delivered' ? { deliveredAt: at } : {}),
+        ...data,
+      },
+    });
+  }
+
+  return { pastOrder, center, zone, user, store, product, customer, farAddress, rider, tokenFor };
 }

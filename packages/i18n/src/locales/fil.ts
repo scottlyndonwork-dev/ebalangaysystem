@@ -159,6 +159,7 @@ export const fil: Resources = {
     VOUCHER_INVALID: 'Hindi magagamit ang voucher na ito.',
     INSUFFICIENT_BALANCE: 'Kulang ang balance sa wallet.',
     PAYMENT_FAILED: 'Hindi natuloy ang bayad. Subukan ulit.',
+    COD_UNAVAILABLE: 'Hindi puwede ang cash on delivery para sa order na ito.', // TODO(native-review)
     RATE_LIMITED: 'Masyadong maraming subok. Maghintay sandali at subukan ulit.',
     UPGRADE_REQUIRED: 'Paki-update ang app para magpatuloy.',
     SERVICE_UNAVAILABLE: 'Pansamantalang hindi available. Subukan ulit mamaya.',
@@ -295,6 +296,31 @@ export const fil: Resources = {
     storeFailedDeliveryPaid: {
       title: 'Bayad sa order na hindi naihatid',
       body: 'Naidagdag ang {{amount}} sa balanse mo para sa order {{code}} na hindi naihatid.', // TODO(native-review)
+    },
+    // TODO(native-review): 2F-A review, ticket and COD strings
+    newReview: {
+      title: 'Bagong review',
+      body: 'Nakakuha ng {{rating}} star ang order {{code}}. I-tap para basahin at sagutin.',
+    },
+    reviewReply: {
+      title: 'Sumagot ang {{store}} sa review mo',
+      body: '{{text}}',
+    },
+    ticketReply: {
+      title: 'Sagot mula sa support',
+      body: 'Ticket {{code}}: {{text}}',
+    },
+    ticketResolved: {
+      title: 'Naresolba ang ticket',
+      body: 'Minarkahang naresolba ang ticket {{code}}. Sumagot dito kung kailangan mo pa ng tulong.',
+    },
+    codBlocked: {
+      title: 'Naka-pause ang cash on delivery',
+      body: 'Ilang order mo ang hindi naihatid, kaya naka-pause ang cash on delivery. Kontakin ang support para maibalik ito.',
+    },
+    codUnblocked: {
+      title: 'Puwede na ulit ang cash on delivery',
+      body: 'Puwede ka na ulit magbayad ng cash on delivery. Maghanda kapag dumating ang rider.',
     },
     codRemittanceRejected: {
       title: 'Hindi nakumpirma ang remittance',
