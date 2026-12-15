@@ -7,8 +7,10 @@ import {
   dateKeySchema,
   idSchema,
   nonNegativeCentavosSchema,
+  phPhoneSchema,
   timestampSchema,
 } from './common.js';
+import { walletSchema, walletTransactionSchema } from './payment.js';
 
 export const payeeTypeSchema = z.enum(['merchant', 'rider']);
 export type PayeeType = z.infer<typeof payeeTypeSchema>;
@@ -36,6 +38,7 @@ export const settlementSchema = z.object({
 export type Settlement = z.infer<typeof settlementSchema>;
 
 export const payoutMethodSchema = z.enum(['gcash', 'maya', 'bank']);
+export type PayoutMethod = z.infer<typeof payoutMethodSchema>;
 
 export const payoutSchema = z.object({
   id: idSchema,
@@ -49,6 +52,10 @@ export const payoutSchema = z.object({
   destinationLabel: z.string(),
   providerReference: z.string().nullable(),
   failureReason: z.string().nullable(),
+  /** Sent no earlier than this (bank transfers: next business day); null = as soon as possible. */
+  scheduledFor: timestampSchema.nullable(),
+  /** Held for a manual check before it is sent. */
+  underReview: z.boolean(),
   requestedAt: timestampSchema,
   paidAt: timestampSchema.nullable(),
 });
@@ -128,3 +135,124 @@ export const pointsEventQuerySchema = cursorPageQuerySchema.extend({
   cursor: idSchema.optional(),
   merchantId: idSchema.optional(),
 });
+
+// ---------- Payout accounts ----------
+
+/** Where a rider or merchant is paid. The full number never leaves the server, except to ops. */
+export const payoutAccountSchema = z.object({
+  id: idSchema,
+  method: payoutMethodSchema,
+  bankCode: z.string().nullable(),
+  accountName: z.string(),
+  accountLast4: z.string(),
+  isDefault: z.boolean(),
+  /** Cashouts to this account are refused before this. */
+  usableFrom: timestampSchema,
+  createdAt: timestampSchema,
+});
+export type PayoutAccount = z.infer<typeof payoutAccountSchema>;
+
+/** At most a handful per payee, so not paginated. */
+export const payoutAccountsSchema = z.object({ items: z.array(payoutAccountSchema) });
+
+const accountNameSchema = z.string().trim().min(2).max(100);
+
+export const createPayoutAccountInputSchema = z.discriminatedUnion('method', [
+  z.object({
+    method: z.enum(['gcash', 'maya']),
+    accountName: accountNameSchema,
+    accountNumber: phPhoneSchema,
+  }),
+  z.object({
+    method: z.literal('bank'),
+    /** Short bank code, e.g. BDO, BPI, LANDBANK. */
+    bankCode: z
+      .string()
+      .trim()
+      .toUpperCase()
+      .regex(/^[A-Z0-9]{2,20}$/),
+    accountName: accountNameSchema,
+    /** Spaces and dashes are dropped. */
+    accountNumber: z
+      .string()
+      .max(40)
+      .transform((v) => v.replace(/[\s-]/g, ''))
+      .pipe(z.string().regex(/^\d{8,20}$/, 'Use 8 to 20 digits')),
+  }),
+]);
+export type CreatePayoutAccountInput = z.input<typeof createPayoutAccountInputSchema>;
+
+// ---------- Rider wallet and cashout ----------
+
+/** Why a cashout is refused; sent as `details.reason` of the error. */
+export const cashoutBlockSchema = z.enum([
+  'below_minimum',
+  'daily_amount',
+  'daily_count',
+  'account_cooling',
+  'cod_overdue',
+]);
+export type CashoutBlock = z.infer<typeof cashoutBlockSchema>;
+
+/** GET /v1/rider/wallet. The balance is negative when the rider owes a refund they fund. */
+export const riderWalletSchema = walletSchema.omit({ enabled: true }).extend({
+  balanceCentavos: centavosSchema,
+  /** Most that can be cashed out right now, after today's limits; 0 while COD is overdue. */
+  cashoutAvailableCentavos: nonNegativeCentavosSchema,
+  minCashoutCentavos: nonNegativeCentavosSchema,
+  dailyMaxCentavos: nonNegativeCentavosSchema,
+  cashoutsLeftToday: z.number().int().nonnegative(),
+  /** COD cash held past its deadline; cashouts stay blocked until it is remitted. */
+  overdueCodCentavos: nonNegativeCentavosSchema,
+});
+export type RiderWallet = z.infer<typeof riderWalletSchema>;
+
+export const riderWalletTransactionSchema = walletTransactionSchema.extend({
+  balanceAfterCentavos: centavosSchema,
+});
+export type RiderWalletTransaction = z.infer<typeof riderWalletTransactionSchema>;
+
+/** GET /v1/rider/payouts; cursor = payout id (newest first). */
+export const riderPayoutQuerySchema = cursorPageQuerySchema.extend({ cursor: idSchema.optional() });
+
+// ---------- Admin: payouts ----------
+
+/** shared_account: another payee uses this number. name_mismatch: not in the rider's name. */
+export const payoutReviewReasonSchema = z.enum(['shared_account', 'name_mismatch']);
+export type PayoutReviewReason = z.infer<typeof payoutReviewReasonSchema>;
+
+export const adminPayoutSchema = payoutSchema.extend({
+  provider: z.string(),
+  reviewReasons: z.array(payoutReviewReasonSchema),
+  reviewedById: idSchema.nullable(),
+  reviewedAt: timestampSchema.nullable(),
+});
+export type AdminPayout = z.infer<typeof adminPayoutSchema>;
+
+/** GET /v1/admin/payouts; cursor = payout id (oldest first). */
+export const adminPayoutQuerySchema = cursorPageQuerySchema.extend({
+  cursor: idSchema.optional(),
+  status: payoutStatusSchema.optional(),
+  payeeType: payeeTypeSchema.optional(),
+  payeeId: idSchema.optional(),
+  /** ready = can be sent now; review = held for a check. Both imply pending. */
+  queue: z.enum(['ready', 'review']).optional(),
+});
+
+/** GET /v1/admin/payouts/:id/destination: only while sending it; every read is audit-logged. */
+export const payoutDestinationSchema = z.object({
+  method: payoutMethodSchema,
+  bankCode: z.string().nullable(),
+  accountName: z.string(),
+  accountNumber: z.string(),
+  amountCentavos: nonNegativeCentavosSchema,
+});
+export type PayoutDestination = z.infer<typeof payoutDestinationSchema>;
+
+/** The money was sent: GCash or bank reference. */
+export const completePayoutInputSchema = z.object({ reference: z.string().trim().min(4).max(100) });
+export type CompletePayoutInput = z.infer<typeof completePayoutInputSchema>;
+
+/** The payout won't be sent; the money goes back to the payee, who sees the reason. */
+export const failPayoutInputSchema = z.object({ reason: z.string().trim().min(3).max(300) });
+export type FailPayoutInput = z.infer<typeof failPayoutInputSchema>;

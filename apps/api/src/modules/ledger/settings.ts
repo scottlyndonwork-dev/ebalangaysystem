@@ -1,3 +1,4 @@
+import { dateKeySchema } from '@ebalangay/shared';
 import { z } from 'zod';
 import type { Db, Tx } from '../../db.js';
 import { loadSettings } from '../../lib/settings.js';
@@ -11,6 +12,10 @@ export const financeSettingsSchema = z.object({
   riderCashoutMaxPerDay: z.number().int().nonnegative(),
   /** No cashout to a payout account younger than this. */
   payoutAccountCoolingHours: z.number().int().nonnegative(),
+  /** COD cash held longer than this blocks cashouts. */
+  codOverdueHours: z.number().int().positive(),
+  /** Manila dates banks are closed, besides weekends; bank payouts skip them. */
+  bankHolidays: z.array(dateKeySchema),
   /** Points expire after this long without earning or redeeming. */
   pointsInactivityMonths: z.number().int().positive(),
   /** Customer wallet (refund credit, wallet + COD). Off while checkout is COD only. */
@@ -23,6 +28,8 @@ export const DEFAULT_FINANCE_SETTINGS: FinanceSettings = {
   riderCashoutDailyMaxCentavos: 500_000,
   riderCashoutMaxPerDay: 2,
   payoutAccountCoolingHours: 24,
+  codOverdueHours: 24,
+  bankHolidays: [],
   pointsInactivityMonths: 12,
   customerWalletEnabled: false,
 };

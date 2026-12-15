@@ -232,6 +232,18 @@ export const en = {
       title: 'Refund added to your wallet',
       body: '{{amount}} for order {{code}} is now in your eBalangay wallet.',
     },
+    payoutPaid: {
+      title: 'Cashout sent',
+      body: '{{amount}} was sent to {{destination}}. Reference: {{reference}}.',
+    },
+    payoutFailed: {
+      title: 'Cashout not sent',
+      body: 'Your cashout of {{amount}} was not sent: {{reason}}. The money is back in your wallet.',
+    },
+    payoutAccountAdded: {
+      title: 'New payout account',
+      body: '{{destination}} was added to your account. If this was not you, contact support now.',
+    },
     codRemittanceConfirmed: {
       title: 'Remittance confirmed',
       body: 'Your COD remittance of {{amount}} was confirmed.',

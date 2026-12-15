@@ -236,6 +236,18 @@ export const fil: Resources = {
       title: 'Nasa wallet mo na ang refund',
       body: 'Ang {{amount}} para sa order {{code}} ay nasa eBalangay wallet mo na.', // TODO(native-review)
     },
+    payoutPaid: {
+      title: 'Naipadala na ang cashout',
+      body: 'Naipadala ang {{amount}} sa {{destination}}. Reference: {{reference}}.', // TODO(native-review)
+    },
+    payoutFailed: {
+      title: 'Hindi naipadala ang cashout',
+      body: 'Hindi naipadala ang cashout mo na {{amount}}: {{reason}}. Naibalik na ang pera sa wallet mo.', // TODO(native-review)
+    },
+    payoutAccountAdded: {
+      title: 'Bagong payout account',
+      body: 'Naidagdag ang {{destination}} sa account mo. Kung hindi ikaw ito, kontakin agad ang support.', // TODO(native-review)
+    },
     codRemittanceConfirmed: {
       title: 'Kumpirmado ang remittance',
       body: 'Nakumpirma ang COD remittance mo na {{amount}}.',

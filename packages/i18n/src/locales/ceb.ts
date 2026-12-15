@@ -236,6 +236,18 @@ export const ceb: Resources = {
       title: 'Naa na sa imong wallet ang refund',
       body: 'Ang {{amount}} para sa order {{code}} naa na sa imong eBalangay wallet.', // TODO(native-review)
     },
+    payoutPaid: {
+      title: 'Napadala na ang cashout',
+      body: 'Napadala ang {{amount}} sa {{destination}}. Reference: {{reference}}.', // TODO(native-review)
+    },
+    payoutFailed: {
+      title: 'Wala mapadala ang cashout',
+      body: 'Wala mapadala ang imong cashout nga {{amount}}: {{reason}}. Nabalik na ang kwarta sa imong wallet.', // TODO(native-review)
+    },
+    payoutAccountAdded: {
+      title: 'Bag-ong payout account',
+      body: 'Nadugang ang {{destination}} sa imong account. Kung dili ikaw kini, kontaka dayon ang support.', // TODO(native-review)
+    },
     codRemittanceConfirmed: {
       title: 'Nakumpirma ang remittance',
       body: 'Nakumpirma ang imong COD remittance nga {{amount}}.',
