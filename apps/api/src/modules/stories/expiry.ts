@@ -10,9 +10,14 @@ export function publicKeyOf(storage: Storage, url: string): string | null {
   return url.startsWith(base) && url.length > base.length ? url.slice(base.length) : null;
 }
 
+/** A day: how long a story stays up, and the longest a store can be made to wait between pushes. */
+export const STORY_TTL_MS = 86_400_000;
+
 /**
  * Deletes expired stories, then their media. Rows go first: a failed object delete only leaves
  * an orphan in R2, never a story pointing at missing media.
+ * A story its store took down early stays (hidden) for a day after its push: that push still
+ * counts towards the store's limit.
  */
 export async function expireStories(
   deps: { db: Db; storage: Storage; log?: Logger },
@@ -22,7 +27,10 @@ export async function expireStories(
   let deleted = 0;
   for (;;) {
     const batch = await db.story.findMany({
-      where: { expiresAt: { lte: now } },
+      where: {
+        expiresAt: { lte: now },
+        OR: [{ pushedAt: null }, { pushedAt: { lte: new Date(now.getTime() - STORY_TTL_MS) } }],
+      },
       select: { id: true, mediaUrl: true },
       orderBy: [{ expiresAt: 'asc' }, { id: 'asc' }],
       take: STORY_EXPIRY_BATCH_SIZE,

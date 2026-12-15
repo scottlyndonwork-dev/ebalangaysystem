@@ -17,6 +17,12 @@ import { groupCartRoutes } from './modules/carts/group.js';
 import { cartRoutes } from './modules/carts/routes.js';
 import { merchantRoutes } from './modules/merchants/routes.js';
 import { meStoreRoutes, storeRoutes } from './modules/stores/routes.js';
+import {
+  feedRoutes,
+  merchantStoryRoutes,
+  storeStoryRoutes,
+  storyRoutes,
+} from './modules/stories/routes.js';
 import { meRoutes } from './modules/users/routes.js';
 import { notificationRoutes } from './modules/notifications/routes.js';
 import { orderChatRoutes } from './modules/orders/chat.js';
@@ -151,6 +157,10 @@ export async function buildApp({
   await app.register(storeReviewRoutes, { prefix: '/v1/stores' });
   await app.register(supportRoutes, { prefix: '/v1/support' });
   await app.register(reviewRoutes, { prefix: '/v1/reviews' });
+  await app.register(storyRoutes, { prefix: '/v1/stories' });
+  await app.register(storeStoryRoutes, { prefix: '/v1/stores' });
+  await app.register(feedRoutes, { prefix: '/v1/me' });
+  await app.register(merchantStoryRoutes, { prefix: '/v1/merchants' });
   await app.register(searchRoutes, { prefix: '/v1/search' });
   await app.register(cartRoutes, { prefix: '/v1/carts' });
   await app.register(groupCartRoutes, { prefix: '/v1/group-carts' });

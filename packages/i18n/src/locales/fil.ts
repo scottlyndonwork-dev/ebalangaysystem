@@ -322,6 +322,10 @@ export const fil: Resources = {
       title: 'Puwede na ulit ang cash on delivery',
       body: 'Puwede ka na ulit magbayad ng cash on delivery. Maghanda kapag dumating ang rider.',
     },
+    storyPosted: {
+      title: '{{store}}',
+      body: 'May bagong story! Panoorin bago mawala sa loob ng 24 oras.',
+    },
     referralPoints: {
       title: 'Salamat sa pag-imbita',
       body: 'Nakakuha ka ng {{points}} points mula sa referral. Gamitin ito sa susunod mong order.',

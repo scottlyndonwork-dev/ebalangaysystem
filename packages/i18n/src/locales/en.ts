@@ -316,6 +316,10 @@ export const en = {
       title: 'Cash on delivery is back',
       body: 'You can pay cash on delivery again. Please be ready when your rider arrives.',
     },
+    storyPosted: {
+      title: '{{store}}',
+      body: 'New story! See it before it disappears in 24 hours.',
+    },
     referralPoints: {
       title: 'Thanks for spreading the word',
       body: 'You got {{points}} points from a referral. Use them on your next order.',

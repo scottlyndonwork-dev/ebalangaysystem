@@ -261,6 +261,33 @@ export const createStoryInputSchema = z.object({
 });
 export type CreateStoryInput = z.infer<typeof createStoryInputSchema>;
 
+export const MAX_STORY_VIDEO_BYTES = 30 * 1024 * 1024;
+/** Videos go straight to storage through a signed URL; photos use the photo endpoint. */
+export const requestStoryVideoInputSchema = z.object({
+  /** MP4 only: it plays on every phone. */
+  contentType: z.literal('video/mp4'),
+  sizeBytes: z.number().int().min(1).max(MAX_STORY_VIDEO_BYTES),
+});
+export type RequestStoryVideoInput = z.infer<typeof requestStoryVideoInputSchema>;
+
+/** What customers see: the view count is for the store only. */
+export const publicStorySchema = storySchema.omit({ viewCount: true });
+export type PublicStory = z.infer<typeof publicStorySchema>;
+
+/** GET /v1/me/feed: a live story of a store the customer follows. */
+export const feedStorySchema = publicStorySchema.extend({
+  store: z.object({
+    id: idSchema,
+    slug: z.string(),
+    name: z.string(),
+    logoUrl: urlSchema.nullable(),
+  }),
+  seen: z.boolean(),
+});
+export type FeedStory = z.infer<typeof feedStorySchema>;
+
+export const storyPageQuerySchema = cursorPageQuerySchema.extend({ cursor: idSchema.optional() });
+
 // Notifications
 export const notificationSchema = z.object({
   id: idSchema,
