@@ -20,6 +20,7 @@ import {
 import { releaseScheduledOrders } from '../modules/orders/release.js';
 import { sweepStaleOrders } from '../modules/orders/sweeper.js';
 import { expirePoints } from '../modules/points/expiry.js';
+import { payReferrals } from '../modules/referrals/rewards.js';
 import { monitorSafety } from '../modules/riders/safety.js';
 import { settleMerchants } from '../modules/settlements/service.js';
 import { expireStories } from '../modules/stories/expiry.js';
@@ -46,6 +47,7 @@ export const ScheduledJob = {
   RUN_SUBSCRIPTIONS: 'run-subscriptions',
   EXPIRE_STORIES: 'expire-stories',
   FLASH_SALES: 'flash-sales',
+  REFERRAL_REWARDS: 'referral-rewards',
   MENU_BOUNDARIES: 'menu-boundaries',
   EXPIRE_POINTS: 'expire-points',
   REFRESH_ANALYTICS: 'refresh-analytics',
@@ -66,6 +68,7 @@ export const SCHEDULED_EVERY_MS: Partial<Record<ScheduledJob, number>> = {
   [ScheduledJob.EXPIRE_STORIES]: 5 * 60_000,
   [ScheduledJob.SAFETY_MONITOR]: 60_000,
   [ScheduledJob.FLASH_SALES]: 60_000,
+  [ScheduledJob.REFERRAL_REWARDS]: 5 * 60_000,
   [ScheduledJob.WEATHER_WATCH]: 15 * 60_000,
 };
 
@@ -181,6 +184,8 @@ export async function startWorkers(deps: WorkerDeps): Promise<WorkerRuntime> {
           return expireStories({ db, storage: deps.storage, log });
         case ScheduledJob.FLASH_SALES:
           return flashSaleTick(db);
+        case ScheduledJob.REFERRAL_REWARDS:
+          return payReferrals({ db, log });
         case ScheduledJob.MENU_BOUNDARIES:
           return menuBoundaryTick({ db, redis: deps.redis, log });
         case ScheduledJob.EXPIRE_POINTS:

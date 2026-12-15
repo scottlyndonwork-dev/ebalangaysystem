@@ -42,6 +42,11 @@ import {
 } from './modules/reviews/routes.js';
 import { merchantSettlementRoutes } from './modules/settlements/merchant-routes.js';
 import { supportRoutes } from './modules/support/routes.js';
+import {
+  customerReferralRoutes,
+  merchantReferralRoutes,
+  riderReferralRoutes,
+} from './modules/referrals/routes.js';
 import { merchantVoucherRoutes, voucherRoutes } from './modules/vouchers/routes.js';
 import { walletRoutes } from './modules/wallet/routes.js';
 import { registerAppVersionCheck } from './plugins/app-version.js';
@@ -154,6 +159,9 @@ export async function buildApp({
   await app.register(merchantOrderRoutes, { prefix: '/v1/merchants' });
   await app.register(merchantReviewRoutes, { prefix: '/v1/merchants' });
   await app.register(merchantSettlementRoutes, { prefix: '/v1/merchants' });
+  await app.register(customerReferralRoutes, { prefix: '/v1/me' });
+  await app.register(riderReferralRoutes, { prefix: '/v1/rider' });
+  await app.register(merchantReferralRoutes, { prefix: '/v1/merchants' });
   await app.register(flashSaleRoutes, { prefix: '/v1/flash-sales' });
   await app.register(merchantFlashSaleRoutes, { prefix: '/v1/merchants' });
   await app.register(voucherRoutes, { prefix: '/v1/vouchers' });

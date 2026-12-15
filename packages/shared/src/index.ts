@@ -21,6 +21,7 @@ export * from './schemas/merchant.js';
 export * from './schemas/order.js';
 export * from './schemas/payment.js';
 export * from './schemas/promo.js';
+export * from './schemas/referral.js';
 export * from './schemas/rider.js';
 export * from './schemas/tracking.js';
 export * from './schemas/trust.js';

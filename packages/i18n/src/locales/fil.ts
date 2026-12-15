@@ -322,6 +322,14 @@ export const fil: Resources = {
       title: 'Puwede na ulit ang cash on delivery',
       body: 'Puwede ka na ulit magbayad ng cash on delivery. Maghanda kapag dumating ang rider.',
     },
+    referralPoints: {
+      title: 'Salamat sa pag-imbita',
+      body: 'Nakakuha ka ng {{points}} points mula sa referral. Gamitin ito sa susunod mong order.',
+    },
+    referralCash: {
+      title: 'Referral bonus',
+      body: 'Nadagdag ang {{amount}} sa balance mo para sa referral. Salamat!',
+    },
     codRemittanceRejected: {
       title: 'Hindi nakumpirma ang remittance',
       body: 'Hindi nakumpirma ang COD remittance mo na {{amount}}: {{reason}}.',

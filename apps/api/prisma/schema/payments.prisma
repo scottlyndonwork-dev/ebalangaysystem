@@ -226,7 +226,7 @@ model Referral {
   code               String
   /// pending | review (held for an admin) | rewarded | rejected
   status             String    @default("pending")
-  /// same_device | same_phone | device_reused
+  /// same_device | same_phone | same_payout_account | device_reused | referrer_inactive
   flagReasons        String[]  @default([]) @map("flag_reasons")
   /// Set when the target was reached.
   qualifiedAt        DateTime? @map("qualified_at") @db.Timestamptz(3)

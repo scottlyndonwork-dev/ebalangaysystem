@@ -316,6 +316,14 @@ export const en = {
       title: 'Cash on delivery is back',
       body: 'You can pay cash on delivery again. Please be ready when your rider arrives.',
     },
+    referralPoints: {
+      title: 'Thanks for spreading the word',
+      body: 'You got {{points}} points from a referral. Use them on your next order.',
+    },
+    referralCash: {
+      title: 'Referral bonus',
+      body: '{{amount}} was added to your balance for a referral. Salamat!',
+    },
     codRemittanceRejected: {
       title: 'Remittance not confirmed',
       body: 'Your COD remittance of {{amount}} was not confirmed: {{reason}}.',

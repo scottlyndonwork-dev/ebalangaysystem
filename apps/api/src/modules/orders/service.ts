@@ -126,7 +126,7 @@ export function toMerchantOrder(o: OrderRow, customerName: string | null): Merch
 }
 
 // No 0/O/1/I so codes survive being read out over the phone.
-const CODE_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+export const CODE_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 
 export function orderCode(): string {
   let s = 'EB-';
