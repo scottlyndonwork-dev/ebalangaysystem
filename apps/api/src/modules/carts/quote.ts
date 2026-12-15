@@ -7,6 +7,7 @@ import type { Db, Tx } from '../../db.js';
 import { AppError } from '../../lib/errors.js';
 import { zoneAt } from '../browse/service.js';
 import { availabilityOf, type MerchantWithProfile, profileInclude } from '../merchants/service.js';
+import { resolveCommissionBps } from '../pricing/commission.js';
 import { loadPrepMedians, loadZonePricing, type ZonePricing } from '../pricing/context.js';
 import { type PriceQuote, priceOrder, type VoucherInput } from '../pricing/engine.js';
 import { estimateEta } from '../pricing/eta.js';
@@ -212,12 +213,14 @@ export async function quoteCart(db: Db | Tx, o: QuoteOptions): Promise<CartQuote
     : 0;
   const isWholesaleEligible = await isWholesaleBuyer(db, o.userId);
 
+  const commissionBps = await resolveCommissionBps(db, o.merchant, settings);
+
   const quote = priceOrder({
     now: o.now,
     lines: lines.filter((l) => !l.problem).map((l) => l.pricing),
     merchant: {
       id: o.merchant.id,
-      commissionBps: o.merchant.commissionBps,
+      commissionBps,
       minOrderCentavos: Number(o.merchant.minOrderCentavos),
       freeDelivery: o.merchant.freeDelivery,
     },

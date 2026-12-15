@@ -8,6 +8,7 @@ import type { Tx } from '../../db.js';
 import { AppError } from '../../lib/errors.js';
 import { changeStock, syncKeyProductAutoPause } from '../catalog/service.js';
 import { resolveLines, LINE_PROBLEM_MESSAGES } from '../carts/lines.js';
+import { resolveCommissionBps } from '../pricing/commission.js';
 import { priceLine } from '../pricing/engine.js';
 import { loadPricingSettings } from '../pricing/settings.js';
 import { activeItems, loadOrder, type OrderRow, orderRooms, writeOutbox } from './service.js';
@@ -194,9 +195,9 @@ export async function respondReplacement(
   if (delta !== 0) {
     const merchant = await tx.merchant.findUniqueOrThrow({
       where: { id: o.merchantId },
-      select: { commissionBps: true },
+      select: { businessType: true, commissionBps: true },
     });
-    const bps = merchant.commissionBps ?? (await loadPricingSettings(tx)).defaultCommissionBps;
+    const bps = await resolveCommissionBps(tx, merchant, await loadPricingSettings(tx));
     const commissionDelta = applyBasisPoints(delta, bps);
     const total = Number(o.totalCentavos) + delta;
     await tx.order.update({

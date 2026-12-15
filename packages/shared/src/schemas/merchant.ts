@@ -120,7 +120,7 @@ export type Merchant = z.infer<typeof merchantSchema>;
 export const merchantProfileSchema = merchantSchema.extend({
   email: z.email().nullable(),
   province: z.string().max(100),
-  /** Null = platform default commission. */
+  /** Null = the rate for this store type, else the platform default. */
   commissionBps: basisPointsSchema.nullable(),
   deliveryRadiusM: z.number().int().positive(),
   autoAccept: z.boolean(),

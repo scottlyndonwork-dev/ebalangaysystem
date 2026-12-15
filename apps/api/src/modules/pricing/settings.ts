@@ -10,7 +10,7 @@ const centavos = z.number().int().nonnegative();
  * the field name, value = JSON number); missing or invalid rows fall back to the default.
  */
 export const pricingSettingsSchema = z.object({
-  /** Platform commission when merchants.commission_bps is null. */
+  /** Platform commission when neither the store nor its type (commission_rules) has a rate. */
   defaultCommissionBps: bps,
   /** Commission on in-store POS sales. */
   posCommissionBps: bps,

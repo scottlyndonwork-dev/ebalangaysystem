@@ -72,6 +72,7 @@ export interface PricingInput {
   merchant: {
     id: string;
     /** Null = platform default. */
+    /** Already resolved from store / store type (commission.ts); null = platform default. */
     commissionBps: number | null;
     minOrderCentavos: Centavos;
     /** Merchant-funded free delivery. */

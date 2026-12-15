@@ -1,6 +1,7 @@
 import { z } from 'zod';
-import { payoutStatusSchema, settlementStatusSchema } from '../enums.js';
+import { businessTypeSchema, payoutStatusSchema, settlementStatusSchema } from '../enums.js';
 import {
+  basisPointsSchema,
   centavosSchema,
   cursorPageQuerySchema,
   dateKeySchema,
@@ -65,3 +66,30 @@ export const listSettlementsQuerySchema = cursorPageQuerySchema.extend({
   payeeId: idSchema.optional(),
   status: settlementStatusSchema.optional(),
 });
+
+const commissionBpsSchema = basisPointsSchema.max(10_000);
+
+/** Commission for one store type. A store's own rate wins over it; the platform default is last. */
+export const commissionRuleSchema = z.object({
+  businessType: businessTypeSchema,
+  commissionBps: commissionBpsSchema,
+  updatedAt: timestampSchema,
+});
+export type CommissionRule = z.infer<typeof commissionRuleSchema>;
+
+/** GET /v1/admin/commission. At most one rule per store type, so not paginated. */
+export const commissionOverviewSchema = z.object({
+  defaultCommissionBps: commissionBpsSchema,
+  posCommissionBps: commissionBpsSchema,
+  rules: z.array(commissionRuleSchema),
+});
+export type CommissionOverview = z.infer<typeof commissionOverviewSchema>;
+
+export const setCommissionRuleInputSchema = z.object({ commissionBps: commissionBpsSchema });
+export type SetCommissionRuleInput = z.infer<typeof setCommissionRuleInputSchema>;
+
+/** Null clears the store's own rate. */
+export const setMerchantCommissionInputSchema = z.object({
+  commissionBps: commissionBpsSchema.nullable(),
+});
+export type SetMerchantCommissionInput = z.infer<typeof setMerchantCommissionInputSchema>;
