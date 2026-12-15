@@ -14,6 +14,7 @@ import {
   multiplyCentavos,
   subtractCentavos,
 } from '@ebalangay/shared';
+import { flashPrice } from '../flash-sales/pricing.js';
 import type { PricingSettings } from './settings.js';
 
 export interface WholesaleTier {
@@ -31,6 +32,8 @@ export interface PricingLineInput {
   quantity: number;
   /** Tiers for this product/variant; used only for wholesale-eligible buyers. */
   wholesaleTiers?: readonly WholesaleTier[];
+  /** Running flash sale on the item; add-ons keep their price. */
+  flash?: { eventId: string; discountBps: number } | null;
 }
 
 export interface DeliveryFeeTier {
@@ -133,7 +136,10 @@ export interface PricedLine {
   /** Effective unit price incl. modifiers (and wholesale tier when used). */
   unitPriceCentavos: Centavos;
   lineTotalCentavos: Centavos;
+  /** The quantity reaches a wholesale tier (even if the flash price is lower still). */
   isWholesale: boolean;
+  /** Set only when the flash price was used. */
+  flash: { eventId: string; originalUnitPriceCentavos: Centavos } | null;
 }
 
 export interface PriceQuote {
@@ -193,12 +199,23 @@ export function priceLine(line: PricingLineInput, wholesaleEligible: boolean): P
     ? wholesaleUnitPrice(line.wholesaleTiers, line.quantity)
     : null;
   const base = wholesale ?? line.unitPriceCentavos;
-  const unit = Math.max(0, addCentavos(base, ...line.modifierDeltasCentavos));
+  const withAddOns = (price: Centavos) =>
+    Math.max(0, addCentavos(price, ...line.modifierDeltasCentavos));
+  // Sale and wholesale prices don't add up: the buyer gets the lower one.
+  const sale = line.flash
+    ? flashPrice(line.unitPriceCentavos, line.flash.discountBps)
+    : Number.POSITIVE_INFINITY;
+  const onSale = sale < base;
+  const unit = withAddOns(onSale ? sale : base);
   return {
     key: line.key,
     unitPriceCentavos: unit,
     lineTotalCentavos: multiplyCentavos(unit, line.quantity),
     isWholesale: wholesale !== null,
+    flash:
+      line.flash && onSale
+        ? { eventId: line.flash.eventId, originalUnitPriceCentavos: withAddOns(base) }
+        : null,
   };
 }
 

@@ -12,6 +12,7 @@ import {
   idSchema,
   latLngSchema,
   nonNegativeCentavosSchema,
+  timestampSchema,
   urlSchema,
 } from './common.js';
 import { holidayClosureSchema, merchantSummarySchema, storeHoursSlotSchema } from './merchant.js';
@@ -20,7 +21,7 @@ import { holidayClosureSchema, merchantSummarySchema, storeHoursSlotSchema } fro
 export const BUDGET_PRICE_CENTAVOS = 10_000;
 
 /** Customer location; browse is always relative to it (nearby stores in the customer's zone). */
-const nearSchema = z.object({
+export const nearSchema = z.object({
   lat: z.coerce.number().min(-90).max(90),
   lng: z.coerce.number().min(-180).max(180),
 });
@@ -114,6 +115,15 @@ export type PublicCategory = z.infer<typeof publicCategorySchema>;
 // ------------------------------------------------------------------ products
 
 /** Menu / search result card. */
+/** The running flash sale an item is in; null when it sells at its normal price. */
+export const itemFlashSaleSchema = z.object({
+  id: idSchema,
+  name: z.string(),
+  discountBps: z.number().int(),
+  endsAt: timestampSchema,
+});
+export type ItemFlashSale = z.infer<typeof itemFlashSaleSchema>;
+
 export const productCardSchema = z.object({
   id: idSchema,
   merchantId: idSchema,
@@ -124,6 +134,9 @@ export const productCardSchema = z.object({
   imageUrl: urlSchema.nullable(),
   /** Lowest price a customer can pick (cheapest available variant, else base price). */
   fromPriceCentavos: nonNegativeCentavosSchema,
+  /** fromPrice during the flash sale. */
+  salePriceCentavos: nonNegativeCentavosSchema.nullable(),
+  flashSale: itemFlashSaleSchema.nullable(),
   compareAtPriceCentavos: nonNegativeCentavosSchema.nullable(),
   dietaryTags: z.array(dietaryTagSchema),
   isSoldOut: z.boolean(),
@@ -137,6 +150,7 @@ export const publicVariantSchema = z.object({
   id: idSchema,
   name: z.string(),
   priceCentavos: nonNegativeCentavosSchema,
+  salePriceCentavos: nonNegativeCentavosSchema.nullable(),
   isAvailable: z.boolean(),
   isSoldOut: z.boolean(),
   isLowStock: z.boolean(),
@@ -152,6 +166,9 @@ export const publicProductSchema = z.object({
   description: z.string().nullable(),
   images: z.array(productImageSchema),
   basePriceCentavos: nonNegativeCentavosSchema,
+  /** Base price during the flash sale; add-ons keep their price. */
+  salePriceCentavos: nonNegativeCentavosSchema.nullable(),
+  flashSale: itemFlashSaleSchema.nullable(),
   compareAtPriceCentavos: nonNegativeCentavosSchema.nullable(),
   dietaryTags: z.array(dietaryTagSchema),
   isSoldOut: z.boolean(),

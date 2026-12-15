@@ -24,6 +24,7 @@ import { Prisma } from '../../generated/prisma/client.js';
 import { AppError } from '../../lib/errors.js';
 import type { ZodTypeProvider } from '../../lib/zod-provider.js';
 import { productInclude } from '../catalog/service.js';
+import { loadFlashDiscounts } from '../flash-sales/pricing.js';
 import { holidayOf } from '../merchants/service.js';
 import {
   estimateStoreDelivery,
@@ -296,6 +297,7 @@ export async function browseStoreRoutes(app: FastifyInstance): Promise<void> {
       const now = new Date();
       await assertActiveStore(app.db, merchantId);
       const schedulesOf = await cachedSchedules(app.db, app.redis, [merchantId], req.log);
+      const flashOf = await loadFlashDiscounts(app.db, [merchantId], now);
       const where: Prisma.ProductWhereInput = {
         AND: [
           liveProductWhere(merchantId),
@@ -324,7 +326,7 @@ export async function browseStoreRoutes(app: FastifyInstance): Promise<void> {
         map: async (rows) =>
           rows.map((p) => {
             if (!isVisibleOnMenu(p, schedulesOf(merchantId), now)) return null;
-            const card = toCard(p);
+            const card = toCard(p, flashOf(p.id));
             return q.inStock && card.isSoldOut ? null : card;
           }),
       });
@@ -355,7 +357,8 @@ export async function browseStoreRoutes(app: FastifyInstance): Promise<void> {
       if (!p || !isVisibleOnMenu(p, schedulesOf(merchantId), new Date())) {
         throw new AppError('NOT_FOUND', 'Product not found');
       }
-      return toPublicProduct(p);
+      const flashOf = await loadFlashDiscounts(app.db, [merchantId], new Date());
+      return toPublicProduct(p, flashOf(p.id));
     },
   );
 }

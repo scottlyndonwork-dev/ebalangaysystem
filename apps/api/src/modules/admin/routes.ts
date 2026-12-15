@@ -15,6 +15,7 @@ import { adminReviewRoutes } from './reviews.js';
 import { adminSettlementRoutes } from './settlements.js';
 import { adminTicketRoutes } from './tickets.js';
 import { adminTrustRoutes } from './trust.js';
+import { adminFlashSaleRoutes } from './flash-sales.js';
 import { adminVoucherRoutes } from './vouchers.js';
 import { adminWeatherRoutes } from './weather.js';
 
@@ -89,4 +90,5 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
   await app.register(adminPayoutRoutes);
   await app.register(adminSettlementRoutes);
   await app.register(adminVoucherRoutes);
+  await app.register(adminFlashSaleRoutes);
 }

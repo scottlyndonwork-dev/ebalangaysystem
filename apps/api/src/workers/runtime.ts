@@ -7,6 +7,7 @@ import type { Storage } from '../lib/storage.js';
 import { refreshAnalyticsViews } from '../modules/analytics/refresh.js';
 import { menuBoundaryTick } from '../modules/catalog/menu-cache.js';
 import { dispatchTick } from '../modules/dispatch/engine.js';
+import { flashSaleTick } from '../modules/flash-sales/service.js';
 import { checkLedger } from '../modules/ledger/verify.js';
 import { evaluateVerifiedBadges } from '../modules/merchants/verified-badge.js';
 import { pushJobSchema } from '../modules/notifications/payload.js';
@@ -44,6 +45,7 @@ export const ScheduledJob = {
   SWEEP_STALE_ORDERS: 'sweep-stale-orders',
   RUN_SUBSCRIPTIONS: 'run-subscriptions',
   EXPIRE_STORIES: 'expire-stories',
+  FLASH_SALES: 'flash-sales',
   MENU_BOUNDARIES: 'menu-boundaries',
   EXPIRE_POINTS: 'expire-points',
   REFRESH_ANALYTICS: 'refresh-analytics',
@@ -63,6 +65,7 @@ export const SCHEDULED_EVERY_MS: Partial<Record<ScheduledJob, number>> = {
   [ScheduledJob.RUN_SUBSCRIPTIONS]: 5 * 60_000,
   [ScheduledJob.EXPIRE_STORIES]: 5 * 60_000,
   [ScheduledJob.SAFETY_MONITOR]: 60_000,
+  [ScheduledJob.FLASH_SALES]: 60_000,
   [ScheduledJob.WEATHER_WATCH]: 15 * 60_000,
 };
 
@@ -176,6 +179,8 @@ export async function startWorkers(deps: WorkerDeps): Promise<WorkerRuntime> {
           return runSubscriptions({ db, log });
         case ScheduledJob.EXPIRE_STORIES:
           return expireStories({ db, storage: deps.storage, log });
+        case ScheduledJob.FLASH_SALES:
+          return flashSaleTick(db);
         case ScheduledJob.MENU_BOUNDARIES:
           return menuBoundaryTick({ db, redis: deps.redis, log });
         case ScheduledJob.EXPIRE_POINTS:

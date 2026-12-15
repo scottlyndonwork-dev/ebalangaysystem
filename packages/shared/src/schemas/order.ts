@@ -29,6 +29,8 @@ export const orderItemSchema = z.object({
   variantName: z.string().nullable(),
   quantity: z.number().int().min(1),
   unitPriceCentavos: nonNegativeCentavosSchema,
+  /** Unit price without the flash sale; null when none applied. */
+  originalUnitPriceCentavos: nonNegativeCentavosSchema.nullable(),
   modifiers: z.array(z.object({ name: z.string(), priceDeltaCentavos: centavosSchema })),
   lineTotalCentavos: nonNegativeCentavosSchema,
   notes: z.string().nullable(),

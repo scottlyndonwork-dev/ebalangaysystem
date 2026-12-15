@@ -52,6 +52,7 @@ export function toCart(cart: CartRow, q: CartQuote): Cart {
         imageUrl: l.imageUrl,
         modifierNames: l.modifiers.map((m) => m.name),
         unitPriceCentavos: p.unitPriceCentavos,
+        originalUnitPriceCentavos: p.flash?.originalUnitPriceCentavos ?? null,
         lineTotalCentavos: p.lineTotalCentavos,
         isAvailable: l.problem === null,
         memberId: l.selection.memberId ?? null,

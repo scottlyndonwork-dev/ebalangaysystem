@@ -66,6 +66,8 @@ export function toOrder(o: OrderRow): Order {
       variantName: i.variantName,
       quantity: i.quantity,
       unitPriceCentavos: Number(i.unitPriceCentavos),
+      originalUnitPriceCentavos:
+        i.originalUnitPriceCentavos === null ? null : Number(i.originalUnitPriceCentavos),
       modifiers: i.modifiers as { name: string; priceDeltaCentavos: number }[],
       lineTotalCentavos: Number(i.lineTotalCentavos),
       notes: i.notes,

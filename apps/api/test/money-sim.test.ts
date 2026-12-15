@@ -572,6 +572,19 @@ async function makeStore(i: number): Promise<SimStore> {
   }
   const main = await fx.product(s.merchantId, { price: 4_999 + i * 3_333 });
   const extra = await fx.product(s.merchantId, { price: 7_777 });
+  if (i === 0) {
+    await db().flashSaleEvent.create({
+      data: {
+        merchantId: s.merchantId,
+        name: 'Sim sale',
+        startsAt: new Date(Date.now() - HOUR),
+        endsAt: new Date(Date.now() + HOUR),
+        merchants: {
+          create: { merchantId: s.merchantId, productIds: [extra.id], discountBps: 1_533 },
+        },
+      },
+    });
+  }
   const res = await send('post', `${s.base}/payout-accounts`, s.owner)
     .send({ method: 'gcash', accountName: s.merchant.name, accountNumber: randomPhone() })
     .expect(201);

@@ -10,6 +10,7 @@ import { adminRoutes } from './modules/admin/routes.js';
 import { authRoutes } from './modules/auth/routes.js';
 import { searchRoutes } from './modules/browse/search.js';
 import { browseStoreRoutes } from './modules/browse/stores.js';
+import { flashSaleRoutes, merchantFlashSaleRoutes } from './modules/flash-sales/routes.js';
 import { healthRoutes } from './modules/health/routes.js';
 import { catalogRoutes } from './modules/catalog/routes.js';
 import { groupCartRoutes } from './modules/carts/group.js';
@@ -153,6 +154,8 @@ export async function buildApp({
   await app.register(merchantOrderRoutes, { prefix: '/v1/merchants' });
   await app.register(merchantReviewRoutes, { prefix: '/v1/merchants' });
   await app.register(merchantSettlementRoutes, { prefix: '/v1/merchants' });
+  await app.register(flashSaleRoutes, { prefix: '/v1/flash-sales' });
+  await app.register(merchantFlashSaleRoutes, { prefix: '/v1/merchants' });
   await app.register(voucherRoutes, { prefix: '/v1/vouchers' });
   await app.register(merchantVoucherRoutes, { prefix: '/v1/merchants' });
   await app.register(riderOrderRoutes, { prefix: '/v1/rider/orders' });

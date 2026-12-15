@@ -310,6 +310,8 @@ export async function placeFromLines(tx: Tx, a: PlaceFromLinesArgs): Promise<Ord
             variantName: l.variantName,
             quantity: l.selection.quantity,
             unitPriceCentavos: BigInt(pl.unitPriceCentavos),
+            originalUnitPriceCentavos: pl.flash ? BigInt(pl.flash.originalUnitPriceCentavos) : null,
+            flashSaleEventId: pl.flash?.eventId ?? null,
             modifiers: l.modifiers.map((m) => ({
               name: m.name,
               priceDeltaCentavos: m.priceDeltaCentavos,

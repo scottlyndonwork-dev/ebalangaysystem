@@ -11,6 +11,7 @@ import type { Db, Tx } from '../../db.js';
 import { Prisma } from '../../generated/prisma/client.js';
 import { AppError } from '../../lib/errors.js';
 import { type ProductRow, toProduct } from '../catalog/service.js';
+import { type FlashDiscount, flashPrice } from '../flash-sales/pricing.js';
 import { availabilityOf, profileInclude, type MerchantWithProfile } from '../merchants/service.js';
 import type { StoreDeliveryEstimate } from '../pricing/context.js';
 
@@ -230,8 +231,9 @@ export async function loadSchedules(db: Db | Tx, merchantIds: string[]) {
   return (merchantId: string) => by.get(merchantId) ?? [];
 }
 
-export function toPublicProduct(row: ProductRow): PublicProduct {
+export function toPublicProduct(row: ProductRow, flash: FlashDiscount | null): PublicProduct {
   const p = toProduct(row);
+  const sale = (price: number) => (flash ? flashPrice(price, flash.discountBps) : null);
   const isLowStock = p.stock ? p.stock.isLow && !p.stock.isSoldOut : false;
   return {
     id: p.id,
@@ -241,6 +243,13 @@ export function toPublicProduct(row: ProductRow): PublicProduct {
     description: p.description,
     images: p.images,
     basePriceCentavos: p.basePriceCentavos,
+    salePriceCentavos: sale(p.basePriceCentavos),
+    flashSale: flash && {
+      id: flash.eventId,
+      name: flash.name,
+      discountBps: flash.discountBps,
+      endsAt: flash.endsAt.toISOString(),
+    },
     compareAtPriceCentavos: p.compareAtPriceCentavos,
     dietaryTags: p.dietaryTags,
     isSoldOut: p.isSoldOut,
@@ -250,6 +259,7 @@ export function toPublicProduct(row: ProductRow): PublicProduct {
       id: v.id,
       name: v.name,
       priceCentavos: v.priceCentavos,
+      salePriceCentavos: sale(v.priceCentavos),
       isAvailable: v.isAvailable,
       isSoldOut: v.stock?.isSoldOut ?? false,
       isLowStock: v.stock ? v.stock.isLow && !v.stock.isSoldOut : false,
@@ -259,11 +269,12 @@ export function toPublicProduct(row: ProductRow): PublicProduct {
   };
 }
 
-export function toCard(row: ProductRow): ProductCard {
-  const p = toPublicProduct(row);
+export function toCard(row: ProductRow, flash: FlashDiscount | null): ProductCard {
+  const p = toPublicProduct(row, flash);
   const prices = p.variants
     .filter((v) => v.isAvailable && !v.isSoldOut)
     .map((v) => v.priceCentavos);
+  const fromPriceCentavos = prices.length ? Math.min(...prices) : p.basePriceCentavos;
   return {
     id: p.id,
     merchantId: p.merchantId,
@@ -271,7 +282,9 @@ export function toCard(row: ProductRow): ProductCard {
     name: p.name,
     description: p.description,
     imageUrl: p.images[0]?.thumbUrl ?? null,
-    fromPriceCentavos: prices.length ? Math.min(...prices) : p.basePriceCentavos,
+    fromPriceCentavos,
+    salePriceCentavos: flash ? flashPrice(fromPriceCentavos, flash.discountBps) : null,
+    flashSale: p.flashSale,
     compareAtPriceCentavos: p.compareAtPriceCentavos,
     dietaryTags: p.dietaryTags,
     isSoldOut: p.isSoldOut,

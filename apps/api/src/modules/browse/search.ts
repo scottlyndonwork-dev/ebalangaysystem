@@ -7,10 +7,13 @@ import {
   suggestionsSchema,
   suggestQuerySchema,
 } from '@ebalangay/shared';
-import type { FastifyInstance } from 'fastify';
+import type { FastifyBaseLogger, FastifyInstance } from 'fastify';
+import type { Db, Tx } from '../../db.js';
 import { Prisma } from '../../generated/prisma/client.js';
 import type { ZodTypeProvider } from '../../lib/zod-provider.js';
+import type { RedisClient } from '../../redis.js';
 import { productInclude } from '../catalog/service.js';
+import { loadFlashDiscounts } from '../flash-sales/pricing.js';
 import {
   type Keyset,
   decodeKeyset,
@@ -32,11 +35,48 @@ import { cachedSchedules } from '../catalog/menu-cache.js';
 
 const tags = ['browse'];
 
-interface ProductHitRow {
+export interface ProductHitRow {
   id: string;
   merchant_id: string;
   distance_m: number;
   sort_key: number;
+}
+
+/** Cards with their store; null = not on the menu right now (or closed, with openNow). */
+export async function toProductHits(
+  db: Db | Tx,
+  redis: RedisClient,
+  rows: ProductHitRow[],
+  o: { now: Date; openNow?: boolean; log?: FastifyBaseLogger },
+): Promise<(ProductHit | null)[]> {
+  const merchantIds = [...new Set(rows.map((row) => row.merchant_id))];
+  // Sequential: callers may pass a transaction, which is one connection.
+  const products = await db.product.findMany({
+    where: { id: { in: rows.map((row) => row.id) } },
+    include: productInclude,
+  });
+  const stores = await loadStores(db, merchantIds, o.now);
+  const schedulesOf = await cachedSchedules(db, redis, merchantIds, o.log);
+  const flashOf = await loadFlashDiscounts(db, merchantIds, o.now);
+  const byId = new Map(products.map((p) => [p.id, p]));
+  return rows.map((row) => {
+    const p = byId.get(row.id);
+    const m = stores.get(row.merchant_id);
+    if (!p || !m || !isVisibleOnMenu(p, schedulesOf(m.id), o.now)) return null;
+    const s = toSummary(m, row.distance_m, o.now);
+    if (o.openNow && !s.isOpen) return null;
+    return {
+      product: toCard(p, flashOf(p.id)),
+      store: {
+        id: s.id,
+        slug: s.slug,
+        name: s.name,
+        logoUrl: s.logoUrl,
+        isOpen: s.isOpen,
+        distanceMeters: s.distanceMeters ?? 0,
+      },
+    };
+  });
 }
 
 /** /v1/search/* — public product search (FTS + typo-tolerant trigram) and autocomplete. */
@@ -83,35 +123,8 @@ export async function searchRoutes(app: FastifyInstance): Promise<void> {
             ${after ? Prisma.sql`WHERE (s.sort_key, s.id) > (${after.k}::float8, ${after.id}::uuid)` : Prisma.empty}
             ORDER BY s.sort_key, s.id LIMIT ${take}::int`,
           keyOf: (row) => ({ k: row.sort_key, id: row.id }),
-          map: async (rows) => {
-            const merchantIds = [...new Set(rows.map((row) => row.merchant_id))];
-            // Sequential: one connection inside the transaction.
-            const products = await tx.product.findMany({
-              where: { id: { in: rows.map((row) => row.id) } },
-              include: productInclude,
-            });
-            const stores = await loadStores(tx, merchantIds, now);
-            const schedulesOf = await cachedSchedules(tx, app.redis, merchantIds, req.log);
-            const byId = new Map(products.map((p) => [p.id, p]));
-            return rows.map((row) => {
-              const p = byId.get(row.id);
-              const m = stores.get(row.merchant_id);
-              if (!p || !m || !isVisibleOnMenu(p, schedulesOf(m.id), now)) return null;
-              const s = toSummary(m, row.distance_m, now);
-              if (q.openNow && !s.isOpen) return null;
-              return {
-                product: toCard(p),
-                store: {
-                  id: s.id,
-                  slug: s.slug,
-                  name: s.name,
-                  logoUrl: s.logoUrl,
-                  isOpen: s.isOpen,
-                  distanceMeters: s.distanceMeters ?? 0,
-                },
-              };
-            });
-          },
+          map: (rows) =>
+            toProductHits(tx, app.redis, rows, { now, openNow: q.openNow, log: req.log }),
         }),
       );
       return {

@@ -20,6 +20,8 @@ export const cartItemSchema = cartItemSelectionSchema.extend({
   imageUrl: z.string().nullable(),
   modifierNames: z.array(z.string()),
   unitPriceCentavos: nonNegativeCentavosSchema,
+  /** Unit price without the flash sale; null when none applies. */
+  originalUnitPriceCentavos: nonNegativeCentavosSchema.nullable(),
   lineTotalCentavos: nonNegativeCentavosSchema,
   /** False when the item became unavailable since it was added. */
   isAvailable: z.boolean(),
