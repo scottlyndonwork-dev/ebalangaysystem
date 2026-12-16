@@ -1,5 +1,11 @@
 import {
   type BadgeProgress,
+  type InviteStaffInput,
+  type MerchantStaff,
+  merchantStaffSchema,
+  type StaffActivity,
+  staffActivitySchema,
+  type UpdateStaffInput,
   badgeProgressSchema,
   type CancellationProtection,
   cancellationProtectionSchema,
@@ -92,6 +98,8 @@ export type ProductFilters = {
 const merchantPath = (id: string) => `/v1/merchants/${encodeURIComponent(id)}`;
 const merchantDocumentsSchema = z.object({ items: z.array(merchantDocumentSchema) });
 const storeTagsSchema = z.object({ items: z.array(storeTagSchema) });
+const staffListSchema = z.object({ items: z.array(merchantStaffSchema) });
+const staffActivityPageSchema = cursorPageSchema(staffActivitySchema);
 const productPageSchema = cursorPageSchema(productSchema);
 const myMerchantsSchema = z.object({ items: z.array(myMerchantSchema) });
 
@@ -442,6 +450,23 @@ export function createApiClient(options: ApiClientOptions) {
         get(`${merchantPath(id)}/badge`, { schema: badgeProgressSchema, signal }),
       protection: (id: string, signal?: AbortSignal): Promise<CancellationProtection> =>
         get(`${merchantPath(id)}/protection`, { schema: cancellationProtectionSchema, signal }),
+      staff: (id: string, signal?: AbortSignal): Promise<{ items: MerchantStaff[] }> =>
+        get(`${merchantPath(id)}/staff`, { schema: staffListSchema, signal }),
+      /** Adds the person right away and texts them. */
+      inviteStaff: (id: string, input: InviteStaffInput): Promise<MerchantStaff> =>
+        post(`${merchantPath(id)}/staff`, input, { schema: merchantStaffSchema }),
+      updateStaff: (id: string, staffId: string, input: UpdateStaffInput): Promise<MerchantStaff> =>
+        request('PATCH', `${merchantPath(id)}/staff/${encodeURIComponent(staffId)}`, {
+          body: input,
+          schema: merchantStaffSchema,
+        }),
+      /** Who changed what in the store, newest first. */
+      activity: (
+        id: string,
+        query: { cursor?: string; limit?: number; staffId?: string } = {},
+        signal?: AbortSignal,
+      ): Promise<CursorPage<StaffActivity>> =>
+        get(`${merchantPath(id)}/activity`, { query, schema: staffActivityPageSchema, signal }),
     },
     stores: {
       /** Every tag a store can choose. */

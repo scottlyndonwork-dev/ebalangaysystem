@@ -1,7 +1,5 @@
 import { isStoreLocationSet } from '@ebalangay/shared';
-import { cn } from '@ebalangay/ui-web';
 import type { Metadata } from 'next';
-import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { NoAccess } from '@/components/no-access';
 import { KeyItems } from '@/components/settings/key-items';
@@ -15,6 +13,7 @@ import {
 } from '@/components/settings/settings-forms';
 import { StoreImages } from '@/components/settings/store-images';
 import { StoreTags } from '@/components/settings/store-tags';
+import { TabLinks } from '@/components/tab-links';
 import { canEditApplication } from '@/lib/apply';
 import { getLocale, getT } from '@/lib/locale';
 import { load } from '@/lib/server-api';
@@ -36,24 +35,14 @@ export default async function SettingsPage({ params }: PageProps<'/s/[storeId]/s
   return (
     <div className="flex max-w-4xl flex-col gap-4">
       <h1 className="text-xl font-semibold">{t('merchant:nav.settings')}</h1>
-      <nav aria-label={t('merchant:settings.menu')}>
-        <ul className="flex gap-1 overflow-x-auto rounded-md bg-muted p-1">
-          {SETTINGS_TABS.map((s) => (
-            <li key={s} className="flex-1">
-              <Link
-                href={settingsPath(storeId, s)}
-                aria-current={s === tab ? 'page' : undefined}
-                className={cn(
-                  'flex h-9 items-center justify-center whitespace-nowrap rounded-sm px-3 text-sm font-medium',
-                  s === tab ? 'bg-background shadow-sm' : 'text-muted-foreground',
-                )}
-              >
-                {t(`merchant:settings.tabs.${s}`)}
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </nav>
+      <TabLinks
+        label={t('merchant:settings.menu')}
+        tabs={SETTINGS_TABS.map((s) => ({
+          href: settingsPath(storeId, s),
+          label: t(`merchant:settings.tabs.${s}`),
+          current: s === tab,
+        }))}
+      />
       <TabBody tab={tab} store={store} />
     </div>
   );

@@ -214,8 +214,13 @@ export async function staffRoutes(app: FastifyInstance): Promise<void> {
         if (target.rolePreset === 'owner' && (await activeOwnerCount(tx, merchantId)) === 0) {
           throw new AppError('CONFLICT', 'A store needs at least one active owner');
         }
+        const toggled = body.isActive !== undefined && body.isActive !== target.isActive;
         await writeAudit(tx, req, {
-          action: 'merchant.staff.update',
+          action: !toggled
+            ? 'merchant.staff.update'
+            : row.isActive
+              ? 'merchant.staff.reactivate'
+              : 'merchant.staff.deactivate',
           targetType: 'merchant_staff',
           targetId: staffId,
           merchantId,

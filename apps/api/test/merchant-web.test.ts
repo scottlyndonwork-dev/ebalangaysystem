@@ -322,6 +322,21 @@ describe('staff access', () => {
     const page = await api().get(`${url}/activity?limit=1`).set(bearer(token)).expect(200);
     expect(page.body.nextCursor).toBeTruthy();
 
+    const toggle = async (isActive: boolean) => {
+      await api()
+        .patch(`${url}/staff/${invited.body.id}`)
+        .set(bearer(token))
+        .send({ isActive })
+        .expect(200);
+      const res = await api().get(`${url}/activity?limit=1`).set(bearer(token)).expect(200);
+      return res.body.items[0];
+    };
+    expect(await toggle(false)).toMatchObject({
+      action: 'merchant.staff.deactivate',
+      targetName: 'Jun',
+    });
+    expect(await toggle(true)).toMatchObject({ action: 'merchant.staff.reactivate' });
+
     // Another store's owner sees nothing of it.
     const stranger = await newStore();
     await api().get(`${url}/activity`).set(bearer(stranger.token)).expect(403);
