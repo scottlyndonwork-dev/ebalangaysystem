@@ -4,7 +4,8 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import type { Db } from './db.js';
 import type { Env } from './env.js';
 import { createSmsSender, type SmsSender } from './lib/sms.js';
-import { createStorage, type Storage } from './lib/storage.js';
+import { createStorage, DEV_UPLOADS_PATH, MemoryStorage, type Storage } from './lib/storage.js';
+import { devUploadRoutes } from './modules/dev-uploads.js';
 import { serializerCompiler, validatorCompiler } from './lib/zod-provider.js';
 import { adminRoutes } from './modules/admin/routes.js';
 import { authRoutes } from './modules/auth/routes.js';
@@ -190,6 +191,9 @@ export async function buildApp({
   await app.register(orderTrackingLinkRoutes, { prefix: '/v1/orders' });
   await app.register(publicTrackingRoutes, { prefix: '/v1/track' });
   await app.register(adminRoutes, { prefix: '/v1/admin' });
+  if (app.storage instanceof MemoryStorage && app.storage.uploadBase && !env.isProduction) {
+    await app.register(devUploadRoutes, { prefix: DEV_UPLOADS_PATH, storage: app.storage });
+  }
   if (queues) await app.register(bullBoardPlugin, { prefix: BULL_BOARD_PATH, queues });
 
   return app;

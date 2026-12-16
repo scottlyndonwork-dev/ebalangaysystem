@@ -48,6 +48,9 @@ export interface Storage {
   publicUrl(key: string): string;
 }
 
+/** Where browsers PUT files when storage is in memory; see modules/dev-uploads.ts. */
+export const DEV_UPLOADS_PATH = '/dev-uploads';
+
 const UPLOAD_TTL = 600;
 const DOWNLOAD_TTL = 300;
 
@@ -59,7 +62,10 @@ export function objectKey(prefix: string, extension: string): string {
 export function createStorage(env: Env): Storage {
   return env.STORAGE_DRIVER === 'r2'
     ? new R2Storage(env)
-    : new MemoryStorage(env.R2_PUBLIC_BASE_URL);
+    : new MemoryStorage(
+        env.R2_PUBLIC_BASE_URL,
+        env.NODE_ENV === 'development' ? `http://localhost:${env.PORT}${DEV_UPLOADS_PATH}` : null,
+      );
 }
 
 class R2Storage implements Storage {
@@ -148,11 +154,17 @@ class R2Storage implements Storage {
   }
 }
 
-/** Dev/tests: objects live in memory; "uploads" go through `put` instead of the signed URL. */
+/**
+ * Dev/tests: objects live in memory. Tests call `put`; with `uploadBase`, a browser can PUT to the
+ * returned URL instead.
+ */
 export class MemoryStorage implements Storage {
   readonly objects = new Map<string, { body: Buffer; contentType: string }>();
 
-  constructor(private readonly publicBase = 'https://cdn.test') {}
+  constructor(
+    private readonly publicBase = 'https://cdn.test',
+    readonly uploadBase: string | null = null,
+  ) {}
 
   async presignUpload({
     bucket,
@@ -163,7 +175,7 @@ export class MemoryStorage implements Storage {
   }: Parameters<Storage['presignUpload']>[0]): Promise<PresignedUpload> {
     return {
       key,
-      url: `memory://${bucket}/${key}`,
+      url: `${this.uploadBase ?? 'memory:/'}/${bucket}/${key}`,
       method: 'PUT',
       headers: { 'Content-Type': contentType, 'Content-Length': String(contentLength) },
       expiresAt: new Date(Date.now() + expiresInSeconds * 1000),

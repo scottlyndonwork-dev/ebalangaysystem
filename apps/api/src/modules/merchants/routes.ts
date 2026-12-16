@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import {
   ALL_MERCHANT_PERMISSIONS,
   INDEFINITE_PAUSE_UNTIL,
+  UNSET_STORE_LOCATION,
   createMerchantInputSchema,
   dateKeySchema,
   manilaDateKey,
@@ -80,7 +81,7 @@ export async function merchantRoutes(app: FastifyInstance): Promise<void> {
       });
       if (!user) throw new AppError('UNAUTHENTICATED', 'Sign in required');
 
-      const { location, ...input } = req.body;
+      const { location = UNSET_STORE_LOCATION, ...input } = req.body;
       const merchantId = await app.db.$transaction(async (tx) => {
         const m = await tx.merchant.create({
           data: {

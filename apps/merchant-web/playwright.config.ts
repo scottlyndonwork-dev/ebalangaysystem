@@ -20,7 +20,11 @@ export default defineConfig({
     {
       command: 'pnpm --filter @ebalangay/api run e2e:server',
       url: `http://127.0.0.1:${API_PORT}/v1/health`,
-      env: { E2E_API_PORT: String(API_PORT), E2E_WEB_PROXY_SECRET: WEB_PROXY_SECRET },
+      env: {
+        E2E_API_PORT: String(API_PORT),
+        E2E_WEB_PROXY_SECRET: WEB_PROXY_SECRET,
+        E2E_WEB_ORIGIN: `http://localhost:${WEB_PORT}`,
+      },
       timeout: 60_000,
     },
     {

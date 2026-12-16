@@ -190,6 +190,25 @@ describe('onboarding extras', () => {
     await patch('pharmacy').expect(409);
   });
 
+  it('can start without a map pin but not submit without one', async () => {
+    const { id, token } = await newStore({ businessType: 'retail', location: undefined });
+    await ctx.app.db.merchantDocument.createMany({
+      data: ['valid_id', 'mayors_permit', 'dti', 'bir'].map((type) => ({
+        merchantId: id,
+        type,
+        fileKey: `${id}/${type}`,
+      })),
+    });
+    const submit = () => api().post(`/v1/merchants/${id}/application/submit`).set(bearer(token));
+    expect((await submit().expect(400)).body.error.details).toEqual({ locationMissing: true });
+    await api()
+      .patch(`/v1/merchants/${id}`)
+      .set(bearer(token))
+      .send({ location: application.location })
+      .expect(200);
+    expect((await submit().expect(200)).body.status).toBe('pending_review');
+  });
+
   it('keeps one live plan, chosen by the owner', async () => {
     const { id, token } = await newStore();
     const plan = () => api().get(`/v1/merchants/${id}/plan`).set(bearer(token)).expect(200);

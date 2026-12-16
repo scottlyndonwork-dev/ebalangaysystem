@@ -1,5 +1,5 @@
 import type { Locale } from '@ebalangay/i18n';
-import { DISPLAY_TIME_ZONE } from '@ebalangay/shared';
+import { DISPLAY_TIME_ZONE, manilaWallTimeToUtc } from '@ebalangay/shared';
 
 /** Short date and time in Manila, e.g. "Dec 16, 2:30 PM". */
 export function formatDateTime(iso: string, locale: Locale): string {
@@ -10,4 +10,18 @@ export function formatDateTime(iso: string, locale: Locale): string {
     minute: '2-digit',
     timeZone: DISPLAY_TIME_ZONE,
   }).format(new Date(iso));
+}
+
+/** Browsers have no Cebuano dates; Filipino month names are the same words. */
+const DATE_LOCALE: Record<Locale, string> = { en: 'en-PH', fil: 'fil-PH', ceb: 'fil-PH' };
+
+/** Date in Manila, e.g. "Dec 16, 2026". Takes a timestamp or a "YYYY-MM-DD" date. */
+export function formatDate(value: string, locale: Locale): string {
+  const date = value.length === 10 ? manilaWallTimeToUtc(value) : new Date(value);
+  return new Intl.DateTimeFormat(DATE_LOCALE[locale], {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+    timeZone: DISPLAY_TIME_ZONE,
+  }).format(date);
 }

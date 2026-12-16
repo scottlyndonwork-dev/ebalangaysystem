@@ -3,7 +3,7 @@ import type { Locale } from '@ebalangay/i18n';
 import { useTranslation } from '@ebalangay/i18n/react';
 import type { User } from '@ebalangay/shared';
 import { Button, Popover, PopoverContent, PopoverTrigger } from '@ebalangay/ui-web';
-import { CircleUserRound, ShieldCheck } from 'lucide-react';
+import { CircleUserRound, ShieldCheck, Store } from 'lucide-react';
 import Link from 'next/link';
 import { LanguageSwitcher } from '../language-switcher';
 import { SignOutButton } from '../sign-out-button';
@@ -29,6 +29,12 @@ export function UserMenu({ user, locale }: { user: User; locale: Locale }) {
             <Link href="/account">
               <ShieldCheck aria-hidden />
               {t('account.title')}
+            </Link>
+          </Button>
+          <Button asChild variant="ghost" size="sm" className="w-full justify-start">
+            <Link href="/open-store">
+              <Store aria-hidden />
+              {t('home.openAnother')}
             </Link>
           </Button>
           <SignOutButton className="w-full justify-start" />

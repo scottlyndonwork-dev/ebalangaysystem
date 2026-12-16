@@ -11,6 +11,7 @@ import {
   cursorPageQuerySchema,
   dateKeySchema,
   idSchema,
+  type LatLng,
   latLngSchema,
   nonNegativeCentavosSchema,
   phPhoneSchema,
@@ -195,6 +196,17 @@ export const merchantAccessSchema = z.object({
 });
 export type MerchantAccess = z.infer<typeof merchantAccessSchema>;
 
+/**
+ * Stored until the owner drops their map pin (a point in central Butuan). An application can't be
+ * submitted while the store is still here.
+ */
+export const UNSET_STORE_LOCATION: LatLng = { lat: 8.9492, lng: 125.5436 };
+export const isStoreLocationSet = (l: LatLng): boolean =>
+  l.lat !== UNSET_STORE_LOCATION.lat || l.lng !== UNSET_STORE_LOCATION.lng;
+
+export const MIN_DELIVERY_RADIUS_M = 500;
+export const MAX_DELIVERY_RADIUS_M = 30_000;
+
 /** Starts a merchant application (status draft); the caller becomes the owner. */
 export const createMerchantInputSchema = z.object({
   name: z.string().trim().min(1).max(120),
@@ -206,7 +218,8 @@ export const createMerchantInputSchema = z.object({
   barangay: z.string().trim().min(1).max(100),
   city: z.string().trim().min(1).max(100),
   province: z.string().trim().min(1).max(100).default('Agusan del Norte'),
-  location: latLngSchema,
+  /** May be set later, but before submitting. */
+  location: latLngSchema.optional(),
 });
 export type CreateMerchantInput = z.infer<typeof createMerchantInputSchema>;
 
@@ -217,7 +230,7 @@ export const updateMerchantInputSchema = createMerchantInputSchema
     email: z.email().max(254).nullable(),
     prepTimeMinutes: z.number().int().min(0).max(240),
     minOrderCentavos: nonNegativeCentavosSchema,
-    deliveryRadiusM: z.number().int().min(500).max(30_000),
+    deliveryRadiusM: z.number().int().min(MIN_DELIVERY_RADIUS_M).max(MAX_DELIVERY_RADIUS_M),
     autoAccept: z.boolean(),
     /** Minimum lead time for scheduled orders (e.g. 24 for catering). */
     advanceOrderHours: z.number().int().min(0).max(72),

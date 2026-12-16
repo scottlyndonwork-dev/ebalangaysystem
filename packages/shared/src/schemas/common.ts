@@ -77,26 +77,3 @@ export const UploadPurpose = {
   IMPORT_FILE: 'import_file',
 } as const;
 export const uploadPurposeSchema = zEnum(UploadPurpose);
-
-export const presignUploadInputSchema = z.object({
-  purpose: uploadPurposeSchema,
-  fileName: z.string().min(1).max(255),
-  contentType: z.string().regex(/^[\w.+-]+\/[\w.+-]+$/),
-  sizeBytes: z
-    .number()
-    .int()
-    .positive()
-    .max(50 * 1024 * 1024),
-});
-export type PresignUploadInput = z.infer<typeof presignUploadInputSchema>;
-
-export const presignUploadResponseSchema = z.object({
-  uploadUrl: urlSchema,
-  method: z.literal('PUT'),
-  headers: z.record(z.string(), z.string()),
-  /** Key to send back to the API when attaching the file to an entity. */
-  fileKey: z.string(),
-  publicUrl: urlSchema.nullable(),
-  expiresAt: timestampSchema,
-});
-export type PresignUploadResponse = z.infer<typeof presignUploadResponseSchema>;

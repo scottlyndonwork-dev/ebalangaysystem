@@ -4,6 +4,7 @@
  */
 import { createServer } from 'node:http';
 import './setup.js';
+import { DEV_UPLOADS_PATH } from '../src/lib/storage.js';
 import { buildTestApp, testEnv } from './helpers.js';
 
 const PORT = Number(process.env.E2E_API_PORT ?? 4100);
@@ -13,7 +14,11 @@ const dbName = new URL(testEnv().DATABASE_URL).pathname.slice(1);
 if (!dbName.endsWith('_test')) throw new Error(`Refusing to run on database "${dbName}"`);
 
 const { app, sms } = await buildTestApp({
-  env: { WEB_PROXY_SECRET: process.env.E2E_WEB_PROXY_SECRET },
+  env: {
+    WEB_PROXY_SECRET: process.env.E2E_WEB_PROXY_SECRET,
+    CORS_ORIGINS: process.env.E2E_WEB_ORIGIN,
+  },
+  uploadBase: `http://127.0.0.1:${PORT}${DEV_UPLOADS_PATH}`,
 });
 await app.listen({ host: '127.0.0.1', port: PORT });
 
@@ -22,6 +27,20 @@ const actions: Record<string, (q: URLSearchParams) => Promise<string | null | un
   '/sms': async (q) => sms.lastCodeFor(q.get('phone') ?? ''),
   '/activate': async (q) => {
     await app.db.merchant.update({ where: { id: q.get('id') ?? '' }, data: { status: 'active' } });
+    return 'ok';
+  },
+  '/reject': async (q) => {
+    const note = q.get('reason') ?? '';
+    await app.db.merchant.update({
+      where: { id: q.get('id') ?? '' },
+      data: {
+        status: 'rejected',
+        applicationReviewNote: note,
+        documents: {
+          updateMany: { where: { type: 'bir' }, data: { status: 'rejected', notes: note } },
+        },
+      },
+    });
     return 'ok';
   },
   '/notify': async (q) => {

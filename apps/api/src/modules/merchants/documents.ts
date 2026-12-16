@@ -1,6 +1,7 @@
 import {
   MAX_DOCUMENT_BYTES,
   addMerchantDocumentInputSchema,
+  isStoreLocationSet,
   manilaWallTimeToUtc,
   merchantDocumentSchema,
   merchantProfileSchema,
@@ -191,7 +192,7 @@ export async function documentRoutes(app: FastifyInstance): Promise<void> {
       return withMerchantContext(app.db, merchantId, async (tx) => {
         const m = await tx.merchant.findUnique({
           where: { id: merchantId },
-          select: { status: true, businessType: true },
+          select: { status: true, businessType: true, lat: true, lng: true },
         });
         if (!m) throw new AppError('NOT_FOUND', 'Store not found');
         if (!EDITABLE.includes(m.status)) {
@@ -208,6 +209,11 @@ export async function documentRoutes(app: FastifyInstance): Promise<void> {
         if (missing.length) {
           throw new AppError('VALIDATION_FAILED', 'Some required documents are missing', {
             missing,
+          });
+        }
+        if (!isStoreLocationSet(m)) {
+          throw new AppError('VALIDATION_FAILED', 'Pin the store on the map first', {
+            locationMissing: true,
           });
         }
         // Conditional update: two concurrent submits can't both pass.

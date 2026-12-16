@@ -4,7 +4,7 @@ import {
   centavosToPesos,
   DISPLAY_TIME_ZONE,
   type OrderStatus,
-  type PresignUploadResponse,
+  type PresignedUpload,
   pesosToCentavos,
 } from '@ebalangay/shared';
 import { ORDER_STATUS_TONE } from '@ebalangay/shared/design';
@@ -186,9 +186,10 @@ export interface FileUploadLabels {
 }
 
 export interface FileUploadProps {
-  /** Ask the API for a presigned R2 URL (POST /v1/uploads/presign). */
-  presign: (file: File) => Promise<PresignUploadResponse>;
-  onUploaded: (result: { fileKey: string; publicUrl: string | null; file: File }) => void;
+  /** Ask the API for a presigned R2 URL. */
+  presign: (file: File) => Promise<PresignedUpload>;
+  /** May be async (e.g. attach the file); if it rejects, the upload shows as failed. */
+  onUploaded: (result: { fileKey: string; file: File }) => void | Promise<void>;
   accept?: string;
   maxSizeBytes?: number;
   labels: FileUploadLabels;
@@ -199,13 +200,16 @@ export interface FileUploadProps {
 /** PUT with progress; fetch has no upload progress events, so this uses XHR. */
 export function uploadToPresignedUrl(
   file: File,
-  presigned: PresignUploadResponse,
+  presigned: PresignedUpload,
   onProgress: (pct: number) => void,
 ): Promise<void> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
-    xhr.open(presigned.method, presigned.uploadUrl);
-    for (const [k, v] of Object.entries(presigned.headers)) xhr.setRequestHeader(k, v);
+    xhr.open(presigned.method, presigned.url);
+    for (const [k, v] of Object.entries(presigned.headers)) {
+      // Browsers set this one themselves and refuse to let pages do it.
+      if (k.toLowerCase() !== 'content-length') xhr.setRequestHeader(k, v);
+    }
     xhr.upload.onprogress = (e) =>
       e.lengthComputable && onProgress(Math.round((e.loaded / e.total) * 100));
     xhr.onload = () =>
@@ -252,7 +256,7 @@ export function FileUpload({
     try {
       const presigned = await presign(file);
       await uploadToPresignedUrl(file, presigned, setProgress);
-      onUploaded({ fileKey: presigned.fileKey, publicUrl: presigned.publicUrl, file });
+      await onUploaded({ fileKey: presigned.fileKey, file });
     } catch {
       setError(labels.failed);
     } finally {

@@ -1,4 +1,23 @@
 import {
+  type AddMerchantDocumentInput,
+  type ChooseMerchantPlanInput,
+  type createMerchantInputSchema,
+  type CreatePayoutAccountInput,
+  type MerchantDocument,
+  merchantDocumentSchema,
+  type MerchantPlanState,
+  merchantPlanStateSchema,
+  type PayoutAccount,
+  payoutAccountSchema,
+  payoutAccountsSchema,
+  type PresignedUpload,
+  presignedUploadSchema,
+  type RequestDocumentUploadInput,
+  type SetWeeklyHoursInput,
+  type StoreHours,
+  storeHoursSchema,
+  type UpdateMerchantInput,
+  type UpsertHolidayInput,
   type AccountSecurity,
   accountSecuritySchema,
   type AppPlatform,
@@ -51,6 +70,7 @@ import { ApiClientError, errorFromResponse, NETWORK_ERROR } from './errors.js';
 
 const notificationPageSchema = cursorPageSchema(notificationSchema);
 const merchantPath = (id: string) => `/v1/merchants/${encodeURIComponent(id)}`;
+const merchantDocumentsSchema = z.object({ items: z.array(merchantDocumentSchema) });
 const myMerchantsSchema = z.object({ items: z.array(myMerchantSchema) });
 
 type MaybePromise<T> = T | Promise<T>;
@@ -339,6 +359,58 @@ export function createApiClient(options: ApiClientOptions) {
         post(`${merchantPath(id)}/pause`, input, { schema: merchantProfileSchema }),
       resume: (id: string): Promise<MerchantProfile> =>
         post(`${merchantPath(id)}/resume`, undefined, { schema: merchantProfileSchema }),
+      /** Starts an application; the caller becomes the owner. */
+      create: (input: z.input<typeof createMerchantInputSchema>): Promise<MerchantProfile> =>
+        post('/v1/merchants', input, { schema: merchantProfileSchema }),
+      update: (id: string, input: UpdateMerchantInput): Promise<MerchantProfile> =>
+        request('PATCH', merchantPath(id), { body: input, schema: merchantProfileSchema }),
+      hours: (id: string, signal?: AbortSignal): Promise<StoreHours> =>
+        get(`${merchantPath(id)}/hours`, { schema: storeHoursSchema, signal }),
+      setHours: (id: string, input: SetWeeklyHoursInput): Promise<StoreHours> =>
+        request('PUT', `${merchantPath(id)}/hours`, { body: input, schema: storeHoursSchema }),
+      setHoliday: (id: string, date: string, input: UpsertHolidayInput): Promise<StoreHours> =>
+        request('PUT', `${merchantPath(id)}/holidays/${encodeURIComponent(date)}`, {
+          body: input,
+          schema: storeHoursSchema,
+        }),
+      removeHoliday: (id: string, date: string): Promise<StoreHours> =>
+        request('DELETE', `${merchantPath(id)}/holidays/${encodeURIComponent(date)}`, {
+          schema: storeHoursSchema,
+        }),
+      documents: (id: string, signal?: AbortSignal): Promise<{ items: MerchantDocument[] }> =>
+        get(`${merchantPath(id)}/documents`, { schema: merchantDocumentsSchema, signal }),
+      /** Then PUT the file to the returned URL and call addDocument with its fileKey. */
+      documentUploadUrl: (
+        id: string,
+        input: RequestDocumentUploadInput,
+      ): Promise<PresignedUpload> =>
+        post(`${merchantPath(id)}/documents/upload-url`, input, { schema: presignedUploadSchema }),
+      addDocument: (id: string, input: AddMerchantDocumentInput): Promise<MerchantDocument> =>
+        post(`${merchantPath(id)}/documents`, input, { schema: merchantDocumentSchema }),
+      removeDocument: (id: string, documentId: string): Promise<void> =>
+        request('DELETE', `${merchantPath(id)}/documents/${encodeURIComponent(documentId)}`).then(
+          () => undefined,
+        ),
+      submitApplication: (id: string): Promise<MerchantProfile> =>
+        post(`${merchantPath(id)}/application/submit`, undefined, {
+          schema: merchantProfileSchema,
+        }),
+      plan: (id: string, signal?: AbortSignal): Promise<MerchantPlanState> =>
+        get(`${merchantPath(id)}/plan`, { schema: merchantPlanStateSchema, signal }),
+      choosePlan: (id: string, input: ChooseMerchantPlanInput): Promise<MerchantPlanState> =>
+        request('PUT', `${merchantPath(id)}/plan`, {
+          body: input,
+          schema: merchantPlanStateSchema,
+        }),
+      payoutAccounts: (id: string, signal?: AbortSignal): Promise<{ items: PayoutAccount[] }> =>
+        get(`${merchantPath(id)}/payout-accounts`, { schema: payoutAccountsSchema, signal }),
+      addPayoutAccount: (id: string, input: CreatePayoutAccountInput): Promise<PayoutAccount> =>
+        post(`${merchantPath(id)}/payout-accounts`, input, { schema: payoutAccountSchema }),
+      removePayoutAccount: (id: string, accountId: string): Promise<void> =>
+        request(
+          'DELETE',
+          `${merchantPath(id)}/payout-accounts/${encodeURIComponent(accountId)}`,
+        ).then(() => undefined),
     },
     devices: {
       /** Call on every app start and whenever the Expo push token changes. */

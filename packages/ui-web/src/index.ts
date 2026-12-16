@@ -4,6 +4,7 @@ export * from './components/controls.js';
 export * from './components/DataTable.js';
 export * from './components/Form.js';
 export * from './components/Inputs.js';
+export * from './components/MapPinPicker.js';
 export * from './components/MapZoneEditor.js';
 export * from './components/primitives.js';
 export * from './lib/utils.js';

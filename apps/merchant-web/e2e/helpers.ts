@@ -27,7 +27,7 @@ export const randomPhone = () => `+639${String(randomInt(0, 1_000_000_000)).padS
 
 /** The test API's side door; see apps/api/test/e2e-server.ts. */
 export async function control(
-  action: 'sms' | 'activate' | 'notify',
+  action: 'sms' | 'activate' | 'reject' | 'notify',
   query: Record<string, string>,
 ): Promise<string> {
   const res = await fetch(`${CONTROL_URL}/${action}?${new URLSearchParams(query)}`);

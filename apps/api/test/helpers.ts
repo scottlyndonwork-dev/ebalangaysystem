@@ -36,7 +36,14 @@ export function testEnv(overrides: EnvInput = {}): Env {
 }
 
 export async function buildTestApp(
-  opts: { db?: Db; redis?: RedisClient; env?: EnvInput; realtime?: boolean; queues?: Queues } = {},
+  opts: {
+    db?: Db;
+    redis?: RedisClient;
+    env?: EnvInput;
+    realtime?: boolean;
+    queues?: Queues;
+    uploadBase?: string;
+  } = {},
 ): Promise<{
   app: FastifyInstance;
   /** Socket.IO server, only with `realtime: true`. */
@@ -55,7 +62,7 @@ export async function buildTestApp(
     if (used.length) await redis.del(used);
   }
   const sms = new MemorySms();
-  const storage = new MemoryStorage();
+  const storage = new MemoryStorage(undefined, opts.uploadBase);
   const app = await buildApp({ env, db, redis, sms, storage, queues: opts.queues });
   const io = opts.realtime ? attachRealtime(app) : null;
   await app.ready();

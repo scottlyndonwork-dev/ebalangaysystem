@@ -1,4 +1,6 @@
+import { Button } from '@ebalangay/ui-web';
 import { cookies } from 'next/headers';
+import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { AccountHeader } from '@/components/account-header';
 import { Notice } from '@/components/notice';
@@ -18,7 +20,11 @@ export default async function HomePage() {
     <div className="mx-auto flex min-h-dvh max-w-2xl flex-col gap-6 p-4">
       <AccountHeader />
       <main>
-        <Notice title={t('merchant:home.noStores')} />
+        <Notice title={t('merchant:home.noStores')} body={t('merchant:home.staffHint')}>
+          <Button asChild className="mt-4">
+            <Link href="/open-store">{t('merchant:home.openStore')}</Link>
+          </Button>
+        </Notice>
       </main>
     </div>
   );
