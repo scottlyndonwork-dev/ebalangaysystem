@@ -99,7 +99,53 @@ afterAll(async () => {
   await a?.close();
 });
 
+describe('store room', () => {
+  it('anyone signed in may follow an active store, but not one that is not open to customers', async () => {
+    const s = await open(customer.token);
+    expect((await join(s, Rooms.store(store.merchantId))).ok).toBe(true);
+    expect((await join(s, Rooms.store(randomUUID()))).ok).toBe(false);
+    const hidden = await fx.store();
+    await a.app.db.merchant.update({
+      where: { id: hidden.merchantId },
+      data: { status: 'suspended' },
+    });
+    expect((await join(s, Rooms.store(hidden.merchantId))).ok).toBe(false);
+  });
+});
+
 describe('handshake', () => {
+  it('a socket token opens a connection with the same rights, and nothing else', async () => {
+    const api = () => request(a.app.server);
+    await api().post('/v1/auth/socket-token').expect(401);
+    const res = await api().post('/v1/auth/socket-token').set(bearer(store.owner)).expect(200);
+    const { token } = res.body as { token: string };
+    const s = await open(token);
+    expect((await join(s, Rooms.merchant(store.merchantId))).ok).toBe(true);
+    await api().get('/v1/me').set(bearer(store.owner)).expect(200);
+    await api().get('/v1/me').set(bearer(token)).expect(401);
+    await api().post('/v1/auth/socket-token').set(bearer(token)).expect(401);
+  });
+
+  it('a connection made with a socket token ends when the session token does', async () => {
+    const short = a.app.jwt.sign(
+      {
+        typ: 'access',
+        sub: customer.userId,
+        roles: ['customer'],
+        app: 'customer',
+        sid: randomUUID(),
+      },
+      { expiresIn: '3s' },
+    );
+    const res = await request(a.app.server)
+      .post('/v1/auth/socket-token')
+      .set(bearer(short))
+      .expect(200);
+    const s = await open((res.body as { token: string }).token);
+    const reason = await new Promise<string>((resolve) => s.once('disconnect', resolve));
+    expect(reason).toBe('io server disconnect');
+  });
+
   it('rejects a missing, bad or non-access token', async () => {
     for (const token of [
       undefined,

@@ -2,6 +2,7 @@
  * Checkout: re-prices the cart on the server, then creates the order and reserves stock,
  * voucher use and points in one transaction. Idempotent per (customer, Idempotency-Key).
  */
+import { productsChanged } from '../catalog/events.js';
 import { createHash } from 'node:crypto';
 import type { createOrderInputSchema, OrderType, PricingIssue } from '@ebalangay/shared';
 import type { z } from 'zod';
@@ -361,7 +362,14 @@ export async function placeFromLines(tx: Tx, a: PlaceFromLinesArgs): Promise<Ord
       actorUserId,
     });
   }
-  if (want.size) await syncKeyProductAutoPause(tx, merchant.id);
+  if (want.size) {
+    await productsChanged(
+      tx,
+      merchant.id,
+      [...want.values()].map((w) => w.productId),
+    );
+    await syncKeyProductAutoPause(tx, merchant.id);
+  }
 
   if (p.voucher) {
     const used = await tx.$executeRaw`

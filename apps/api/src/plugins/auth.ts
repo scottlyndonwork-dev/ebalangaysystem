@@ -36,6 +36,17 @@ export interface MfaClaims {
   enroll: boolean;
 }
 
+/** Opens one live-updates connection; refused everywhere else. Page scripts may hold it. */
+export interface SocketClaims {
+  typ: 'socket';
+  sub: string;
+  roles: UserRole[];
+  app: AppPlatform;
+  sid: string;
+  /** Expiry of the session token it was made from (epoch seconds): the connection ends then. */
+  sessionExp: number;
+}
+
 export interface AuthContext {
   userId: string;
   roles: UserRole[];
@@ -54,7 +65,7 @@ export interface MerchantAccess {
 
 declare module '@fastify/jwt' {
   interface FastifyJWT {
-    payload: AccessClaims | MfaClaims;
+    payload: AccessClaims | MfaClaims | SocketClaims;
     user: AccessClaims;
   }
 }
@@ -76,6 +87,26 @@ function bearer(req: FastifyRequest): string | null {
   if (!h) return null;
   const [scheme, token] = h.split(' ');
   return scheme?.toLowerCase() === 'bearer' && token ? token : null;
+}
+
+export const SOCKET_TOKEN_TTL_SECONDS = 60;
+
+/** For web pages, whose session cookies belong to the web app's own address. */
+export function issueSocketToken(req: FastifyRequest): string {
+  const auth = authOf(req);
+  const { jwt } = req.server;
+  const { exp } = jwt.verify<AccessClaims & { exp: number }>(
+    bearer(req) ?? req.cookies[ACCESS_COOKIE] ?? '',
+  );
+  const claims: SocketClaims = {
+    typ: 'socket',
+    sub: auth.userId,
+    roles: auth.roles,
+    app: auth.app,
+    sid: auth.sessionId,
+    sessionExp: exp,
+  };
+  return jwt.sign(claims, { expiresIn: `${SOCKET_TOKEN_TTL_SECONDS}s` });
 }
 
 /** User id of a valid session, else null. For rate limits only: it grants no access. */

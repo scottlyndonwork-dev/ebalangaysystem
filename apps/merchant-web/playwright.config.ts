@@ -30,7 +30,11 @@ export default defineConfig({
     {
       command: `pnpm exec next start --port ${WEB_PORT}`,
       url: `http://localhost:${WEB_PORT}/login`,
-      env: { API_URL: `http://127.0.0.1:${API_PORT}`, WEB_PROXY_SECRET },
+      env: {
+        API_URL: `http://127.0.0.1:${API_PORT}`,
+        SOCKET_URL: `http://127.0.0.1:${API_PORT}`,
+        WEB_PROXY_SECRET,
+      },
       timeout: 60_000,
     },
   ],

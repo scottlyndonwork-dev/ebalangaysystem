@@ -81,6 +81,13 @@ export type CookieSession = z.infer<typeof cookieSessionSchema>;
 export const refreshResponseSchema = z.union([authTokensSchema, cookieSessionSchema]);
 export type RefreshResponse = z.infer<typeof refreshResponseSchema>;
 
+/** For the socket handshake only (`auth.token`); valid for a minute. */
+export const socketTokenSchema = z.object({
+  token: z.string(),
+  expiresInSeconds: z.number().int().positive(),
+});
+export type SocketToken = z.infer<typeof socketTokenSchema>;
+
 export const logoutInputSchema = z.object({ refreshToken: z.string().min(1).optional() });
 export type LogoutInput = z.infer<typeof logoutInputSchema>;
 

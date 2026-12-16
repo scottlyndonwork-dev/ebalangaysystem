@@ -19,6 +19,7 @@ import { readFile } from '../../lib/upload.js';
 import type { ZodTypeProvider } from '../../lib/zod-provider.js';
 import { authOf, requireMerchantPermission } from '../../plugins/auth.js';
 import { applyImport, exportCatalog, parseImport } from './import.js';
+import { productsChanged } from './events.js';
 import { loadProduct, toProduct } from './service.js';
 
 const tags = ['catalog'];
@@ -120,6 +121,7 @@ export async function catalogMediaRoutes(app: FastifyInstance): Promise<void> {
             where: { id: productId },
             data: { version: { increment: 1 } },
           });
+          await productsChanged(tx, merchantId, [productId]);
           return toProduct(await loadProduct(tx, merchantId, productId));
         });
         return reply.status(201).send(product);
@@ -144,6 +146,7 @@ export async function catalogMediaRoutes(app: FastifyInstance): Promise<void> {
         if (!img) throw new AppError('NOT_FOUND', 'Image not found');
         await tx.productImage.delete({ where: { id: imageId } });
         await tx.product.update({ where: { id: productId }, data: { version: { increment: 1 } } });
+        await productsChanged(tx, merchantId, [productId]);
         return {
           product: toProduct(await loadProduct(tx, merchantId, productId)),
           fileKey: img.fileKey,
@@ -182,6 +185,7 @@ export async function catalogMediaRoutes(app: FastifyInstance): Promise<void> {
           await tx.productImage.update({ where: { id }, data: { sortOrder } });
         }
         await tx.product.update({ where: { id: productId }, data: { version: { increment: 1 } } });
+        await productsChanged(tx, merchantId, [productId]);
         return toProduct(await loadProduct(tx, merchantId, productId));
       });
     },

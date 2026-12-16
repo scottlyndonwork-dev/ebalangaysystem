@@ -13,6 +13,11 @@ export function apiUrl(): string {
   return 'http://localhost:4000';
 }
 
+/** Address browsers open live updates on; null = no live updates, pages keep polling. */
+export function socketUrl(): string | null {
+  return process.env.SOCKET_URL || (isProduction ? null : apiUrl());
+}
+
 /** Vercel overwrites both headers, so visitors can't choose their own address. */
 function visitorIp(incoming: Headers): string | null {
   const ip =

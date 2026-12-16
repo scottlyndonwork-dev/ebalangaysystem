@@ -53,6 +53,32 @@ test('an owner sees the whole menu, pauses and reopens, reads notifications, swi
   await expect(page).toHaveURL(`/s/${second.id}/dashboard`);
 });
 
+test('a change in one tab shows in another at once', async ({ page, context }) => {
+  const phone = randomPhone();
+  await page.goto('/login');
+  await signIn(page, phone);
+  const store = await createStore(page, phone, 'Live na Tindahan');
+  await control('activate', { id: store.id });
+
+  const other = await context.newPage();
+  // The room is joined once the server answers the join; before that an event could be missed.
+  const joined = new Promise<void>((resolve) =>
+    other.on('websocket', (ws) =>
+      ws.on('framereceived', ({ payload }) => {
+        if (String(payload).includes('"ok":true')) resolve();
+      }),
+    ),
+  );
+  await other.goto(`/s/${store.id}/dashboard`);
+  await joined;
+  await expect(other.getByRole('button', { name: /^(Open|Closed)$/ })).toBeVisible();
+
+  const res = await callApi(page, 'POST', `/v1/merchants/${store.id}/pause`, { minutes: 30 });
+  expect(res.status).toBe(200);
+  // Far below the one-minute refresh that runs without live updates.
+  await expect(other.getByRole('button', { name: 'Paused' })).toBeVisible({ timeout: 5_000 });
+});
+
 test('a cashier cannot open Finance or Staff, and outsiders cannot open the store', async ({
   page,
   browser,

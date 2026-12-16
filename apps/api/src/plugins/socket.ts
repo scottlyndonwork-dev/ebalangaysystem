@@ -15,7 +15,7 @@ import {
   approvedRiderId as requireApprovedRider,
   ingestRiderLocation,
 } from '../modules/tracking/location.js';
-import type { AccessClaims, AuthContext, MfaClaims } from './auth.js';
+import type { AccessClaims, AuthContext, MfaClaims, SocketClaims } from './auth.js';
 import { ACCESS_COOKIE } from './auth.js';
 
 export type SocketAuth = Omit<AuthContext, 'via'> & {
@@ -26,20 +26,20 @@ export type SocketAuth = Omit<AuthContext, 'via'> & {
 /** Upper bound on rooms one socket may hold (its own user room included). */
 export const MAX_ROOMS_PER_SOCKET = 50;
 
-/** Verifies the handshake token (auth.token for mobile, the access cookie for web). */
+/** Verifies the handshake token: an access token (mobile, cookie) or a socket token (web pages). */
 export function authenticateSocketToken(
   app: FastifyInstance,
   token: string | undefined,
 ): SocketAuth {
   if (!token) throw new Error('UNAUTHENTICATED');
-  let claims: AccessClaims | MfaClaims;
+  let claims: AccessClaims | MfaClaims | SocketClaims;
   try {
-    claims = app.jwt.verify<AccessClaims | MfaClaims>(token);
+    claims = app.jwt.verify<AccessClaims | MfaClaims | SocketClaims>(token);
   } catch {
     throw new Error('UNAUTHENTICATED');
   }
-  if (claims.typ !== 'access') throw new Error('UNAUTHENTICATED');
-  const exp = (claims as { exp?: number }).exp;
+  if (claims.typ === 'mfa') throw new Error('UNAUTHENTICATED');
+  const exp = claims.typ === 'socket' ? claims.sessionExp : (claims as { exp?: number }).exp;
   if (typeof exp !== 'number') throw new Error('UNAUTHENTICATED');
   return { userId: claims.sub, roles: claims.roles, app: claims.app, sessionId: claims.sid, exp };
 }
@@ -92,6 +92,11 @@ export async function canJoinRoom(
       return isAdmin(app, auth, ip);
     case 'merchant':
       return !!id && isMerchantApp(auth) && isActiveStaff(app, id, auth.userId);
+    case 'store': {
+      if (!id) return false;
+      const m = await app.db.merchant.findUnique({ where: { id }, select: { status: true } });
+      return m?.status === 'active';
+    }
     case 'rider': {
       if (!id || auth.app !== 'rider') return false;
       const rider = await app.db.rider.findUnique({ where: { id }, select: { userId: true } });

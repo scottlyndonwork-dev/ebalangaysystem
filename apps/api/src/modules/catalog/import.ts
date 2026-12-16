@@ -8,6 +8,7 @@ import {
 } from '@ebalangay/shared';
 import { parse } from 'csv-parse/sync';
 import type { Tx } from '../../db.js';
+import { catalogChanged, lockStock } from './events.js';
 import { ensureLevels } from './products.js';
 import { changeStock, syncKeyProductAutoPause } from './service.js';
 
@@ -343,6 +344,10 @@ export async function applyImport(
   });
   let productOrder = (lastProduct._max.sortOrder ?? -1) + 1;
 
+  await lockStock(
+    tx,
+    plan.rows.flatMap((r) => (r.existingId ? [r.existingId] : [])),
+  );
   for (const row of plan.rows) {
     const data = {
       ...(row.name !== undefined ? { name: row.name } : {}),
@@ -393,6 +398,7 @@ export async function applyImport(
       });
     }
   }
+  await catalogChanged(tx, merchantId);
   await syncKeyProductAutoPause(tx, merchantId);
 }
 

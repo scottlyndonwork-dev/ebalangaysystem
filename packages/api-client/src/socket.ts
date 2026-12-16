@@ -26,9 +26,11 @@ export function createSocket(options: CreateSocketOptions): AppSocket {
     randomizationFactor: 0.5,
     // Called on every (re)connect, so a refreshed token is always used.
     auth: (cb) => {
-      void Promise.resolve(options.getToken()).then((token) =>
-        cb({ token, appVersion: options.appVersion }),
-      );
+      // No token still answers: the server then refuses, instead of the handshake hanging.
+      void Promise.resolve()
+        .then(options.getToken)
+        .catch(() => null)
+        .then((token) => cb({ token, appVersion: options.appVersion }));
     },
   });
 
@@ -45,6 +47,11 @@ export function createSocket(options: CreateSocketOptions): AppSocket {
       .finally(() => {
         refreshing = false;
       });
+  });
+  // The server ends a connection when its session token expires, and the client library does not
+  // reconnect after that by itself.
+  socket.on('disconnect', (reason) => {
+    if (reason === 'io server disconnect') socket.connect();
   });
   return socket;
 }
@@ -73,7 +80,9 @@ export function keysForEvent<E extends SocketEvent>(
     case SocketEvent.STORE_UPDATED:
       return [queryKeys.merchants.detail(id), queryKeys.merchants.all()];
     case SocketEvent.PRODUCT_UPDATED:
-      return [queryKeys.products.detail(id), queryKeys.products.all()];
+    case SocketEvent.CATALOG_CHANGED:
+    case SocketEvent.MERCHANT_MENU_CHANGED:
+      return [queryKeys.products.all()];
     case SocketEvent.SURGE_UPDATED:
       return [queryKeys.cart.all(), queryKeys.merchants.all()];
     case SocketEvent.ADMIN_METRICS:

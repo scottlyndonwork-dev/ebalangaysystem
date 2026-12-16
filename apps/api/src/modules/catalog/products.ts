@@ -26,6 +26,7 @@ import {
   syncKeyProductAutoPause,
   toProduct,
 } from './service.js';
+import { catalogChanged, lockStock, productsChanged } from './events.js';
 
 const tags = ['catalog'];
 const params = z.object({ merchantId: z.uuid() });
@@ -394,6 +395,7 @@ export async function productRoutes(app: FastifyInstance): Promise<void> {
             actorUserId,
           });
         }
+        await productsChanged(tx, merchantId, [p.id]);
         await syncKeyProductAutoPause(tx, merchantId);
         return toProduct(await loadProduct(tx, merchantId, p.id));
       });
@@ -436,6 +438,7 @@ export async function productRoutes(app: FastifyInstance): Promise<void> {
         );
         assertTierIndexes(wholesaleTiers, variants?.length ?? current.variants.length);
 
+        await lockStock(tx, [productId]);
         const { count } = await tx.product.updateMany({
           where: { id: productId, merchantId, version, deletedAt: null },
           data: {
@@ -465,6 +468,7 @@ export async function productRoutes(app: FastifyInstance): Promise<void> {
         if (modifierGroups) await syncModifierGroups(tx, productId, modifierGroups);
         if (wholesaleTiers) await replaceTiers(tx, productId, wholesaleTiers, variantIds);
         await ensureLevels(tx, merchantId, productId);
+        await productsChanged(tx, merchantId, [productId]);
         await syncKeyProductAutoPause(tx, merchantId);
         return toProduct(await loadProduct(tx, merchantId, productId));
       });
@@ -487,6 +491,7 @@ export async function productRoutes(app: FastifyInstance): Promise<void> {
         });
         if (count === 0) throw new AppError('NOT_FOUND', 'Product not found');
         await tx.cartItem.deleteMany({ where: { productId } });
+        await productsChanged(tx, merchantId, [productId]);
         await syncKeyProductAutoPause(tx, merchantId);
       });
       return reply.status(204).send(null);
@@ -508,6 +513,7 @@ export async function productRoutes(app: FastifyInstance): Promise<void> {
       const { merchantId } = req.params;
       return withMerchantContext(app.db, merchantId, async (tx) => {
         const updated = await bulkUpdate(tx, merchantId, req.body);
+        if (updated) await productsChanged(tx, merchantId, req.body.ids);
         await syncKeyProductAutoPause(tx, merchantId);
         return { updated };
       });
@@ -522,9 +528,10 @@ export async function productRoutes(app: FastifyInstance): Promise<void> {
     },
     async (req, reply) => {
       const { merchantId } = req.params;
-      await withMerchantContext(app.db, merchantId, (tx) =>
-        reorder(tx, 'product', merchantId, req.body.ids),
-      );
+      await withMerchantContext(app.db, merchantId, async (tx) => {
+        await reorder(tx, 'product', merchantId, req.body.ids);
+        await catalogChanged(tx, merchantId);
+      });
       return reply.status(204).send(null);
     },
   );

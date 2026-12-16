@@ -442,8 +442,12 @@ describe('order lifecycle', () => {
   it('merchant reject frees stock and tells the customer why', async () => {
     const c = await fx.customer();
     const before = await stockOf(item.id);
+    const updates = () =>
+      db().outboxEvent.count({ where: { aggregateId: item.id, event: 'product.updated' } });
+    const announced = await updates();
     const o = await place(c, s, item.id, 3);
     expect(await stockOf(item.id)).toBe(before - 3);
+    expect(await updates()).toBe(announced + 1);
     const m = (
       await merchantPost(s, o.id, 'reject', { reason: 'Out of gas', version: o.version }).expect(
         200,
@@ -451,6 +455,7 @@ describe('order lifecycle', () => {
     ).body as MerchantOrder;
     expect(m).toMatchObject({ status: 'cancelled', cancelReason: 'Out of gas' });
     expect(await stockOf(item.id)).toBe(before);
+    expect(await updates()).toBe(announced + 2);
     const ev = await db().outboxEvent.findFirstOrThrow({
       where: { aggregateId: o.id, event: 'order.updated', version: m.version },
     });

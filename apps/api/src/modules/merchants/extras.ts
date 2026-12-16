@@ -10,6 +10,7 @@ import {
   staffActivityQuerySchema,
   staffActivitySchema,
 } from '@ebalangay/shared';
+import { storeChanged } from '../catalog/events.js';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { type Tx, withMerchantContext } from '../../db.js';
@@ -61,9 +62,9 @@ export async function extrasRoutes(app: FastifyInstance): Promise<void> {
           merchantId,
           metadata: { slugs },
         });
-        const m = await tx.merchant.update({
+        await storeChanged(tx, merchantId);
+        const m = await tx.merchant.findUniqueOrThrow({
           where: { id: merchantId },
-          data: { version: { increment: 1 } },
           include: profileInclude(),
         });
         return toProfile(m);

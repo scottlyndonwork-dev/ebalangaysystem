@@ -14,6 +14,7 @@ import { type Tx, withMerchantContext } from '../../db.js';
 import { AppError } from '../../lib/errors.js';
 import type { ZodTypeProvider } from '../../lib/zod-provider.js';
 import { requireMerchantPermission } from '../../plugins/auth.js';
+import { catalogChanged } from './events.js';
 import { reorder } from './products.js';
 import { cursorArgs, pageOf } from './service.js';
 import { invalidateMenuCache } from './menu-cache.js';
@@ -167,6 +168,7 @@ export async function categoryRoutes(app: FastifyInstance): Promise<void> {
           data: { ...req.body, sortOrder, merchantId },
           include: categoryInclude,
         });
+        await catalogChanged(tx, merchantId);
         return toCategory(c);
       });
       return reply.status(201).send(category);
@@ -193,6 +195,7 @@ export async function categoryRoutes(app: FastifyInstance): Promise<void> {
           data: req.body,
         });
         if (count === 0) throw new AppError('NOT_FOUND', 'Category not found');
+        await catalogChanged(tx, merchantId);
         const c = await tx.category.findUniqueOrThrow({
           where: { id: categoryId },
           include: categoryInclude,
@@ -218,6 +221,7 @@ export async function categoryRoutes(app: FastifyInstance): Promise<void> {
       await withMerchantContext(app.db, merchantId, async (tx) => {
         const { count } = await tx.category.deleteMany({ where: { id: categoryId, merchantId } });
         if (count === 0) throw new AppError('NOT_FOUND', 'Category not found');
+        await catalogChanged(tx, merchantId);
         // A schedule with nothing left in it would mean "the whole menu": turn it off instead.
         await tx.$executeRaw`
           UPDATE menu_schedules SET category_ids = array_remove(category_ids, ${categoryId}::uuid),
@@ -238,9 +242,10 @@ export async function categoryRoutes(app: FastifyInstance): Promise<void> {
     },
     async (req, reply) => {
       const { merchantId } = req.params;
-      await withMerchantContext(app.db, merchantId, (tx) =>
-        reorder(tx, 'category', merchantId, req.body.ids),
-      );
+      await withMerchantContext(app.db, merchantId, async (tx) => {
+        await reorder(tx, 'category', merchantId, req.body.ids);
+        await catalogChanged(tx, merchantId);
+      });
       return reply.status(204).send(null);
     },
   );
@@ -289,6 +294,7 @@ export async function categoryRoutes(app: FastifyInstance): Promise<void> {
       const body = req.body;
       const s = await withMerchantContext(app.db, merchantId, async (tx) => {
         await assertOwnIds(tx, merchantId, body.productIds, body.categoryIds);
+        await catalogChanged(tx, merchantId);
         return tx.menuSchedule.create({
           data: {
             ...body,
@@ -328,6 +334,7 @@ export async function categoryRoutes(app: FastifyInstance): Promise<void> {
           },
         });
         if (count === 0) throw new AppError('NOT_FOUND', 'Menu schedule not found');
+        await catalogChanged(tx, merchantId);
         return toSchedule(await tx.menuSchedule.findUniqueOrThrow({ where: { id: scheduleId } }));
       });
       await invalidateMenuCache(app.redis, merchantId, req.log);
@@ -348,6 +355,7 @@ export async function categoryRoutes(app: FastifyInstance): Promise<void> {
           where: { id: scheduleId, merchantId },
         });
         if (count === 0) throw new AppError('NOT_FOUND', 'Menu schedule not found');
+        await catalogChanged(tx, merchantId);
       });
       await invalidateMenuCache(app.redis, merchantId, req.log);
       return reply.status(204).send(null);

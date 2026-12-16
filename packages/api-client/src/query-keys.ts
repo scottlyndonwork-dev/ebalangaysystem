@@ -63,6 +63,10 @@ export function keysForRoom(kind: RoomKind, id: string | null): QueryKey[] {
       return id
         ? [queryKeys.orders.all(), queryKeys.merchants.detail(id), queryKeys.products.all()]
         : [];
+    case 'store':
+      return id
+        ? [queryKeys.merchants.detail(id), queryKeys.products.all(), queryKeys.cart.all()]
+        : [];
     case 'user':
       return [
         queryKeys.me(),

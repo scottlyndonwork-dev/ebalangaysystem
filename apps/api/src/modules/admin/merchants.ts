@@ -10,6 +10,7 @@ import {
   reviewDocumentInputSchema,
   signedDownloadSchema,
 } from '@ebalangay/shared';
+import { storeChanged } from '../catalog/events.js';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { writeAudit } from '../../lib/audit.js';
@@ -183,7 +184,6 @@ export async function adminMerchantRoutes(app: FastifyInstance): Promise<void> {
             status: 'active',
             applicationReviewNote: null,
             applicationReviewedAt: new Date(),
-            version: { increment: 1 },
           },
         });
         if (moved.count !== 1) throw new AppError('CONFLICT', 'Application is not awaiting review');
@@ -193,6 +193,7 @@ export async function adminMerchantRoutes(app: FastifyInstance): Promise<void> {
           targetId: merchantId,
           merchantId,
         });
+        await storeChanged(tx, merchantId);
         return tx.merchant.findUniqueOrThrow({
           where: { id: merchantId },
           include: profileInclude(),
@@ -221,7 +222,6 @@ export async function adminMerchantRoutes(app: FastifyInstance): Promise<void> {
             status: 'rejected',
             applicationReviewNote: req.body.reason,
             applicationReviewedAt: new Date(),
-            version: { increment: 1 },
           },
         });
         if (moved.count !== 1) throw new AppError('CONFLICT', 'Application is not awaiting review');
@@ -231,6 +231,7 @@ export async function adminMerchantRoutes(app: FastifyInstance): Promise<void> {
           targetId: merchantId,
           merchantId,
         });
+        await storeChanged(tx, merchantId);
         return tx.merchant.findUniqueOrThrow({
           where: { id: merchantId },
           include: profileInclude(),

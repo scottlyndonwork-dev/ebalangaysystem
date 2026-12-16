@@ -16,6 +16,7 @@ export {
   registerDeviceInputSchema,
   requestOtpInputSchema,
   requestOtpResponseSchema,
+  socketTokenSchema,
   totpDisableInputSchema,
   totpEnableInputSchema,
   totpLoginInputSchema,

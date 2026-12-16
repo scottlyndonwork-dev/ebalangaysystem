@@ -42,6 +42,8 @@ import {
   authTokensSchema,
   type CookieSession,
   cookieSessionSchema,
+  type SocketToken,
+  socketTokenSchema,
   type Device,
   deviceSchema,
   type LoginResponse,
@@ -328,6 +330,9 @@ export function createApiClient(options: ApiClientOptions) {
       /** Web (credentials: 'include'): rotates the httpOnly cookies; tokens never reach JS. */
       refreshCookie: (): Promise<CookieSession> =>
         post('/v1/auth/refresh', {}, { schema: cookieSessionSchema, auth: false }),
+      /** Web pages: opens one live-updates connection, within a minute. */
+      socketToken: (): Promise<SocketToken> =>
+        post('/v1/auth/socket-token', undefined, { schema: socketTokenSchema }),
       logout: (input: LogoutInput = {}): Promise<void> =>
         post('/v1/auth/logout', input).then(() => undefined),
       /** merchant-web / admin-web. May ask for a TOTP step; see LoginResponse.status. */

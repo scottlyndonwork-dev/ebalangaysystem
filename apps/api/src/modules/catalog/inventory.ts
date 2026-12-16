@@ -23,6 +23,7 @@ import {
   syncKeyProductAutoPause,
   toProduct,
 } from './service.js';
+import { productsChanged } from './events.js';
 
 const tags = ['inventory'];
 const params = z.object({ merchantId: z.uuid() });
@@ -74,6 +75,7 @@ export async function inventoryRoutes(app: FastifyInstance): Promise<void> {
           actorUserId,
           lowStockThreshold,
         });
+        await productsChanged(tx, merchantId, [productId]);
         await syncKeyProductAutoPause(tx, merchantId);
         return toProduct(await loadProduct(tx, merchantId, productId));
       });

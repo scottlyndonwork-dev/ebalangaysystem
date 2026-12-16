@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import { storeChanged } from '../catalog/events.js';
 import {
   ALL_MERCHANT_PERMISSIONS,
   INDEFINITE_PAUSE_UNTIL,
@@ -208,10 +209,10 @@ export async function merchantRoutes(app: FastifyInstance): Promise<void> {
               : {}),
             ...(logoUrl !== undefined ? { logoUrl } : {}),
             ...(coverUrl !== undefined ? { coverUrl } : {}),
-            version: { increment: 1 },
           },
         });
         if (location) await assignZone(tx, merchantId);
+        await storeChanged(tx, merchantId);
         await writeAudit(tx, req, {
           action: 'merchant.profile.update',
           targetType: 'merchant',
@@ -301,10 +302,7 @@ export async function merchantRoutes(app: FastifyInstance): Promise<void> {
         await tx.storeHours.createMany({
           data: req.body.weekly.map((s) => ({ ...s, merchantId })),
         });
-        await tx.merchant.update({
-          where: { id: merchantId },
-          data: { version: { increment: 1 } },
-        });
+        await storeChanged(tx, merchantId);
         await writeAudit(tx, req, {
           action: 'merchant.hours.update',
           targetType: 'merchant',
@@ -344,6 +342,7 @@ export async function merchantRoutes(app: FastifyInstance): Promise<void> {
           create: { merchantId, date: dateOfKey(date), ...data },
           update: data,
         });
+        await storeChanged(tx, merchantId);
         await writeAudit(tx, req, {
           action: 'merchant.holiday.upsert',
           targetType: 'merchant',
@@ -366,6 +365,7 @@ export async function merchantRoutes(app: FastifyInstance): Promise<void> {
       const { merchantId, date } = req.params;
       return withMerchantContext(app.db, merchantId, async (tx) => {
         await tx.holidayClosure.deleteMany({ where: { merchantId, date: dateOfKey(date) } });
+        await storeChanged(tx, merchantId);
         await writeAudit(tx, req, {
           action: 'merchant.holiday.delete',
           targetType: 'merchant',
@@ -406,8 +406,9 @@ export async function merchantRoutes(app: FastifyInstance): Promise<void> {
       return withMerchantContext(app.db, merchantId, async (tx) => {
         await tx.merchant.update({
           where: { id: merchantId },
-          data: { pausedUntil, pauseMessage: message ?? null, version: { increment: 1 } },
+          data: { pausedUntil, pauseMessage: message ?? null },
         });
+        await storeChanged(tx, merchantId);
         await writeAudit(tx, req, {
           action: 'merchant.pause',
           targetType: 'merchant',
@@ -437,9 +438,9 @@ export async function merchantRoutes(app: FastifyInstance): Promise<void> {
             pauseMessage: null,
             autoPausedReason: null,
             autoPausedAt: null,
-            version: { increment: 1 },
           },
         });
+        await storeChanged(tx, merchantId);
         await writeAudit(tx, req, {
           action: 'merchant.resume',
           targetType: 'merchant',

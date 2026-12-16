@@ -8,9 +8,11 @@ import {
   authOf,
   authenticate,
   clearSessionCookies,
+  issueSocketToken,
   REFRESH_COOKIE,
   requireRole,
   setSessionCookies,
+  SOCKET_TOKEN_TTL_SECONDS,
 } from '../../plugins/auth.js';
 import { RATE_LIMITS } from '../../plugins/rate-limit.js';
 import {
@@ -22,6 +24,7 @@ import {
   refreshTokenInputSchema,
   requestOtpInputSchema,
   requestOtpResponseSchema,
+  socketTokenSchema,
   toUserDto,
   totpDisableInputSchema,
   totpEnableInputSchema,
@@ -131,6 +134,15 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       clearSessionCookies(reply);
       return reply.status(204).send();
     },
+  );
+
+  r.post(
+    '/socket-token',
+    {
+      schema: { tags, response: { 200: socketTokenSchema } },
+      preHandler: authenticate,
+    },
+    async (req) => ({ token: issueSocketToken(req), expiresInSeconds: SOCKET_TOKEN_TTL_SECONDS }),
   );
 
   // ---- merchant-web / admin-web

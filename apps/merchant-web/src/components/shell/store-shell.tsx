@@ -28,6 +28,7 @@ import { type ReactNode, useEffect } from 'react';
 import { LAST_STORE_COOKIE, rememberChoice } from '@/lib/cookie-names';
 import { type SectionSlug, visibleSections } from '@/lib/sections';
 import { Brand } from '../brand';
+import { LiveUpdates } from './live-updates';
 import { NotificationBell } from './notification-bell';
 import { OpenToggle } from './open-toggle';
 import { UserMenu } from './user-menu';
@@ -57,6 +58,7 @@ export function StoreShell({
   stores,
   access,
   profile,
+  socketUrl,
   children,
 }: {
   user: User;
@@ -64,6 +66,7 @@ export function StoreShell({
   stores: readonly MyMerchant[];
   access: MerchantAccess;
   profile: MerchantProfile;
+  socketUrl: string | null;
   children: ReactNode;
 }) {
   const { t } = useTranslation('merchant');
@@ -110,6 +113,7 @@ export function StoreShell({
         </>
       }
     >
+      {socketUrl ? <LiveUpdates url={socketUrl} storeId={storeId} /> : null}
       {children}
     </AppShell>
   );

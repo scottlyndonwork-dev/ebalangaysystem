@@ -7,6 +7,7 @@ import {
   type MenuSchedule,
   type Product,
   type ProductCategory,
+  Rooms,
   type StockMovement,
   toManilaParts,
   type UserRole,
@@ -893,5 +894,67 @@ describe('wholesale switch', () => {
     await settings({ wholesaleEnabled: false });
     await see(buyerStore.owner).expect(404);
     await addToCart(buyerStore.owner).expect(404);
+  });
+});
+
+describe('live updates', () => {
+  const eventsOf = (s: Store) =>
+    ctx.app.db.outboxEvent.findMany({
+      where: { rooms: { has: Rooms.store(s.merchantId) } },
+      orderBy: { id: 'asc' },
+      select: { event: true, payload: true, rooms: true },
+    });
+
+  it('every product and stock change is announced to staff and customers, without counts', async () => {
+    const s = await store();
+    const p = await createProduct(s, {
+      name: 'Halo-halo',
+      basePriceCentavos: 8000,
+      trackInventory: true,
+    });
+    await stock(s, p.id, { mode: 'set', quantity: 7, reason: 'restock' });
+    const before = await ctx.app.db.product.findUniqueOrThrow({ where: { id: p.id } });
+    await stock(s, p.id, { mode: 'set', quantity: 0, reason: 'adjustment' });
+    const after = await ctx.app.db.product.findUniqueOrThrow({ where: { id: p.id } });
+    // The editor's lock is untouched, so a sale never makes someone's open edit fail.
+    expect(after.version).toBe(before.version);
+    expect(after.eventVersion).toBe(before.eventVersion + 1);
+
+    const events = (await eventsOf(s)).filter((e) => e.event === 'product.updated');
+    expect(events).toHaveLength(3);
+    const last = JSON.stringify(events.at(-1)?.payload);
+    expect(last).toContain('"isSoldOut":true');
+    expect(events.at(-1)?.rooms.sort()).toEqual([
+      Rooms.merchant(s.merchantId),
+      Rooms.store(s.merchantId),
+    ]);
+    expect(last).not.toMatch(/stock|quantity/i);
+  });
+
+  it('large changes send one menu event instead of one per product', async () => {
+    const s = await store();
+    const ids: string[] = [];
+    for (let i = 0; i < 11; i++) {
+      ids.push((await createProduct(s, { name: `Item ${i}`, basePriceCentavos: 1000 })).id);
+    }
+    const count = async (event: string) =>
+      (await eventsOf(s)).filter((e) => e.event === event).length;
+    const singles = await count('product.updated');
+    await api()
+      .post(`${s.base}/products/bulk`)
+      .set(auth(s.owner))
+      .send({ ids, action: 'deactivate' })
+      .expect(200);
+    expect(await count('product.updated')).toBe(singles);
+    expect(await count('store.catalog_changed')).toBe(1);
+  });
+
+  it('pausing the store is announced with a rising version', async () => {
+    const s = await store();
+    await api().post(`${s.base}/pause`).set(auth(s.owner)).send({ minutes: 30 }).expect(200);
+    await api().post(`${s.base}/resume`).set(auth(s.owner)).expect(200);
+    const updates = (await eventsOf(s)).filter((e) => e.event === 'store.updated');
+    expect(updates).toHaveLength(2);
+    expect(JSON.stringify(updates[0]?.payload)).toContain('"isOpen":false');
   });
 });

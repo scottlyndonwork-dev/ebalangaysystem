@@ -4,6 +4,7 @@ import { canEditApplication } from '@/lib/apply';
 import { getLocale, getT } from '@/lib/locale';
 import { getMe, getMyMerchants } from '@/lib/server-api';
 import { getStore } from '@/lib/store';
+import { socketUrl } from '@/lib/upstream';
 
 export default async function StoreLayout({ params, children }: LayoutProps<'/s/[storeId]'>) {
   const { storeId } = await params;
@@ -16,7 +17,14 @@ export default async function StoreLayout({ params, children }: LayoutProps<'/s/
   ]);
   const applying = profile.status === 'pending_review' || canEditApplication(profile.status);
   return (
-    <StoreShell user={user} locale={locale} stores={stores} access={access} profile={profile}>
+    <StoreShell
+      user={user}
+      locale={locale}
+      stores={stores}
+      access={access}
+      profile={profile}
+      socketUrl={socketUrl()}
+    >
       {profile.status === 'active' ? null : (
         <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-md bg-accent-soft px-4 py-3 text-sm font-medium">
           <p>{t(`merchant:storeStatus.${profile.status}`)}</p>

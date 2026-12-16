@@ -5,6 +5,8 @@
 import { createServer } from 'node:http';
 import './setup.js';
 import { DEV_UPLOADS_PATH } from '../src/lib/storage.js';
+import { createSocketEmitter } from '../src/workers/emitter.js';
+import { relayOutbox, type RelayDeps } from '../src/workers/outbox-relay.js';
 import { buildTestApp, testEnv } from './helpers.js';
 
 const PORT = Number(process.env.E2E_API_PORT ?? 4100);
@@ -14,6 +16,7 @@ const dbName = new URL(testEnv().DATABASE_URL).pathname.slice(1);
 if (!dbName.endsWith('_test')) throw new Error(`Refusing to run on database "${dbName}"`);
 
 const { app, sms } = await buildTestApp({
+  realtime: true,
   env: {
     WEB_PROXY_SECRET: process.env.E2E_WEB_PROXY_SECRET,
     CORS_ORIGINS: process.env.E2E_WEB_ORIGIN,
@@ -21,6 +24,25 @@ const { app, sms } = await buildTestApp({
   uploadBase: `http://127.0.0.1:${PORT}${DEV_UPLOADS_PATH}`,
 });
 await app.listen({ host: '127.0.0.1', port: PORT });
+
+/** Live updates as the workers send them, without push messages. */
+const noQueue = { add: async () => null } as unknown as RelayDeps['notifications'];
+const emitter = createSocketEmitter(testEnv().REDIS_URL);
+await app.db.outboxEvent.updateMany({
+  where: { processedAt: null },
+  data: { processedAt: new Date() },
+});
+const relay = () =>
+  relayOutbox({
+    db: app.db,
+    emitter,
+    notifications: noQueue,
+    deadLetter: noQueue as unknown as RelayDeps['deadLetter'],
+    log: app.log as RelayDeps['log'],
+  })
+    .catch((err: unknown) => console.error(err))
+    .finally(() => setTimeout(() => void relay(), 300));
+void relay();
 
 /** Things only an admin or a background job could do, for tests that need them. */
 const actions: Record<string, (q: URLSearchParams) => Promise<string | null | undefined>> = {

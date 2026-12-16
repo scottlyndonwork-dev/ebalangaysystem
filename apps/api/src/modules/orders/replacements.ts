@@ -3,6 +3,7 @@
  * or rejects (the line is dropped). Totals move by the line delta only: fees, vouchers and
  * points stay as charged at checkout.
  */
+import { productsChanged } from '../catalog/events.js';
 import { applyBasisPoints, type OrderStatus, SocketEvent } from '@ebalangay/shared';
 import type { Tx } from '../../db.js';
 import { AppError } from '../../lib/errors.js';
@@ -191,6 +192,7 @@ export async function respondReplacement(
         orderId: o.id,
         actorUserId: args.customerId,
       });
+      await productsChanged(tx, o.merchantId, [r.replacementProductId]);
       await syncKeyProductAutoPause(tx, o.merchantId);
     }
   }

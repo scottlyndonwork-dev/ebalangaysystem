@@ -2,6 +2,7 @@ import { type DietaryTag, hasWholesale, type Product, type StockLevel } from '@e
 import type { Tx } from '../../db.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { AppError } from '../../lib/errors.js';
+import { storeChanged } from './events.js';
 
 export const KEY_PRODUCT_SOLD_OUT = 'key_product_sold_out';
 
@@ -218,8 +219,9 @@ export async function syncKeyProductAutoPause(tx: Tx, merchantId: string): Promi
         END
     ) AS sold_out`;
   const soldOut = row?.sold_out ?? false;
+  let changed;
   if (soldOut) {
-    await tx.merchant.updateMany({
+    changed = await tx.merchant.updateMany({
       where: { id: merchantId, autoPausedReason: null },
       data: {
         autoPausedReason: KEY_PRODUCT_SOLD_OUT,
@@ -228,11 +230,12 @@ export async function syncKeyProductAutoPause(tx: Tx, merchantId: string): Promi
       },
     });
   } else {
-    await tx.merchant.updateMany({
+    changed = await tx.merchant.updateMany({
       where: { id: merchantId, autoPausedReason: KEY_PRODUCT_SOLD_OUT },
       data: { autoPausedReason: null, autoPausedAt: null, version: { increment: 1 } },
     });
   }
+  if (changed.count) await storeChanged(tx, merchantId);
 }
 
 /** Prisma cursor page over a unique id with a stable order. */

@@ -29,12 +29,16 @@ export const SocketEvent = {
   MERCHANT_ORDER_CANCELLED: 'merchant.order_cancelled',
   /** A scheduled order is due: start preparing (merchant room). */
   MERCHANT_ORDER_RELEASED: 'merchant.order_released',
-  /** A menu schedule window opened or closed: refetch the menu (merchant room). */
+  /** A menu schedule window opened or closed: refetch the menu (merchant + store rooms). */
   MERCHANT_MENU_CHANGED: 'merchant.menu_changed',
   /** Weekly Verified badge evaluation granted or revoked the badge (merchant room). */
   MERCHANT_BADGE_UPDATED: 'merchant.badge_updated',
+  /** Profile, hours, pause or approval changed (merchant + store rooms). */
   STORE_UPDATED: 'store.updated',
+  /** One product changed, its stock included (merchant + store rooms). */
   PRODUCT_UPDATED: 'product.updated',
+  /** Categories, schedules, order or many products changed: refetch the menu (same rooms). */
+  CATALOG_CHANGED: 'store.catalog_changed',
   SURGE_UPDATED: 'surge.updated',
   ADMIN_METRICS: 'admin.metrics',
   /** An order needs ops attention (e.g. no rider for too long). */
@@ -141,9 +145,11 @@ export const socketEventSchemas = {
     z.object({
       merchantId: idSchema,
       isAvailable: z.boolean(),
-      stockQuantity: z.number().int().nonnegative().nullable(),
+      /** No counts here: customers get this event too. */
+      isSoldOut: z.boolean(),
     }),
   ),
+  [SocketEvent.CATALOG_CHANGED]: socketEnvelope(z.object({ merchantId: idSchema })),
   [SocketEvent.SURGE_UPDATED]: socketEnvelope(z.object({ surgeBps: basisPointsSchema })),
   [SocketEvent.ADMIN_METRICS]: socketEnvelope(
     z.object({
@@ -218,7 +224,10 @@ export type SocketEventPayload<E extends SocketEvent> = z.infer<(typeof socketEv
 export const Rooms = {
   user: (id: string) => `user:${id}` as const,
   order: (id: string) => `order:${id}` as const,
+  /** Staff only: orders and everything else of the store. */
   merchant: (id: string) => `merchant:${id}` as const,
+  /** Anyone signed in: product and store changes only, never orders. */
+  store: (id: string) => `store:${id}` as const,
   rider: (id: string) => `rider:${id}` as const,
   zone: (id: string) => `zone:${id}` as const,
   admin: () => 'admin' as const,
@@ -227,6 +236,6 @@ export type RoomKind = keyof typeof Rooms;
 
 export function parseRoom(room: string): { kind: RoomKind; id: string | null } | null {
   if (room === 'admin') return { kind: 'admin', id: null };
-  const m = /^(user|order|merchant|rider|zone):([0-9a-f-]{36})$/i.exec(room);
+  const m = /^(user|order|merchant|store|rider|zone):([0-9a-f-]{36})$/i.exec(room);
   return m ? { kind: m[1] as RoomKind, id: m[2] ?? null } : null;
 }

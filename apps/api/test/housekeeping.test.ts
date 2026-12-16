@@ -252,7 +252,7 @@ describe('menu schedule cache', () => {
     });
     expect(events).toHaveLength(1);
     expect(events[0]?.version).toBe(minute);
-    expect(events[0]?.rooms).toEqual([`merchant:${s.merchantId}`]);
+    expect(events[0]?.rooms).toEqual([`merchant:${s.merchantId}`, `store:${s.merchantId}`]);
     const changes = (events[0]?.payload as { data: { changes: unknown[] } }).data.changes;
     expect(changes).toEqual(
       expect.arrayContaining([

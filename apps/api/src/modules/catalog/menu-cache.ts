@@ -198,7 +198,7 @@ export async function menuBoundaryTick(
             merchantId,
             changes: changes.map(({ scheduleId, kind }) => ({ scheduleId, kind })),
           },
-          rooms: [Rooms.merchant(merchantId)],
+          rooms: [Rooms.merchant(merchantId), Rooms.store(merchantId)],
           occurredAt: new Date(minute * 60_000),
         });
       }

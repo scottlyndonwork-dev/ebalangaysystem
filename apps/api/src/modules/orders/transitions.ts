@@ -3,6 +3,7 @@
  * machine, applied with an optimistic version check, logged to order_status_history and
  * announced through the transactional outbox, all in the caller's transaction.
  */
+import { productsChanged } from '../catalog/events.js';
 import {
   canTransition,
   formatCentavos,
@@ -276,7 +277,7 @@ async function releaseOrderHolds(
       where: { orderId: o.id },
       _sum: { delta: true },
     });
-    let touched = false;
+    const touched: string[] = [];
     for (const m of moves) {
       const net = m._sum.delta ?? 0;
       if (net >= 0) continue;
@@ -290,9 +291,12 @@ async function releaseOrderHolds(
         orderId: o.id,
         actorUserId,
       });
-      touched = true;
+      touched.push(m.productId);
     }
-    if (touched) await syncKeyProductAutoPause(tx, o.merchantId);
+    if (touched.length) {
+      await productsChanged(tx, o.merchantId, touched);
+      await syncKeyProductAutoPause(tx, o.merchantId);
+    }
   }
 
   if (o.pointsRedeemed > 0 && o.customerId) {
