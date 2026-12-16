@@ -37,6 +37,7 @@ export interface AppShellProps {
     className?: string;
     children: ReactNode;
     'aria-current'?: 'page';
+    onClick?: () => void;
   }>;
   children: ReactNode;
 }
@@ -87,6 +88,7 @@ export function AppShell({
               <Link
                 href={item.href}
                 aria-current={item.active ? 'page' : undefined}
+                onClick={() => setMobileOpen(false)}
                 className={cn(
                   'flex h-10 items-center gap-3 rounded-md px-3 text-sm font-medium transition-colors',
                   item.active
@@ -195,6 +197,7 @@ function DefaultLink(props: {
   className?: string;
   children: ReactNode;
   'aria-current'?: 'page';
+  onClick?: () => void;
 }) {
   return <a {...props} />;
 }

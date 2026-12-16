@@ -77,9 +77,34 @@ test('a cashier cannot open Finance or Staff, and outsiders cannot open the stor
     await theirs.goto(`/s/${store.id}/${slug}`);
     await expect(theirs.getByText('You do not have access to this page')).toBeVisible();
   }
-  for (const path of ['staff', 'activity', 'payout-accounts']) {
-    const res = await callApi(theirs, 'GET', `/v1/merchants/${store.id}/${path}`);
-    expect(res.status, path).toBe(403);
+  // Every Finance and Staff endpoint, with valid input so that only the permission can refuse it.
+  const some = '00000000-0000-7000-8000-000000000000';
+  const account = { method: 'gcash', accountName: 'Jun Cruz', accountNumber: randomPhone() };
+  const person = { phone: randomPhone(), displayName: 'Friend', rolePreset: 'cashier' };
+  const endpoints: [method: string, path: string, body?: unknown][] = [
+    ['GET', 'staff'],
+    ['POST', 'staff', person],
+    ['PATCH', `staff/${some}`, { displayName: 'Boss' }],
+    ['DELETE', `staff/${some}`],
+    ['GET', 'activity'],
+    ['GET', 'balance'],
+    ['GET', 'transactions'],
+    ['GET', 'payout-accounts'],
+    ['POST', 'payout-accounts', account],
+    ['POST', `payout-accounts/${some}/default`],
+    ['DELETE', `payout-accounts/${some}`],
+    ['GET', 'settlements'],
+    ['GET', `settlements/${some}`],
+    ['GET', `settlements/${some}/items`],
+    ['GET', `settlements/${some}/statement`],
+  ];
+  for (const [method, path, body] of endpoints) {
+    const url = `/v1/merchants/${store.id}/${path}`;
+    expect((await callApi(theirs, method, url, body)).status, `${method} ${path}`).toBe(403);
+    // The owner gets past the permission check on the same request.
+    expect((await callApi(page, method, url, body)).status, `owner ${method} ${path}`).not.toBe(
+      403,
+    );
   }
 
   const outsider = await newVisitor(browser);
