@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { idSchema, latLngSchema, phPhoneSchema, timestampSchema } from './common.js';
+import { idSchema, latLngSchema, partialUpdate, phPhoneSchema, timestampSchema } from './common.js';
 
 const addressFields = {
   label: z.string().trim().min(1).max(40),
@@ -37,5 +37,5 @@ export const createAddressInputSchema = z.object({
 });
 export type CreateAddressInput = z.infer<typeof createAddressInputSchema>;
 
-export const updateAddressInputSchema = createAddressInputSchema.partial();
+export const updateAddressInputSchema = partialUpdate(createAddressInputSchema);
 export type UpdateAddressInput = z.infer<typeof updateAddressInputSchema>;

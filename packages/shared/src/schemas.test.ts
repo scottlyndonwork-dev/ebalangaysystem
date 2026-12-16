@@ -2,6 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { ORDER_STATUS_TONE, palette, semanticColors } from './design/index.js';
 import { ERROR_HTTP_STATUS, ErrorCode } from './errors.js';
 import {
+  createProductInputSchema,
+  updateAddressInputSchema,
+  updateCategoryInputSchema,
+  updateMerchantInputSchema,
+  updateProductInputSchema,
   createOrderInputSchema,
   listOrdersQuerySchema,
   modifierGroupSchema,
@@ -18,6 +23,21 @@ import {
 const id = '7d9f6a2e-1c3b-4f5a-9e8d-2b1c0a9f8e7d';
 
 describe('schemas', () => {
+  it('an update leaves out what was not sent, so nothing is reset by a default', () => {
+    expect(updateProductInputSchema.parse({ version: 1, isKey: true })).toEqual({
+      version: 1,
+      isKey: true,
+    });
+    expect(updateProductInputSchema.parse({ version: 1, dietaryTags: [] }).dietaryTags).toEqual([]);
+    expect(updateMerchantInputSchema.parse({ name: ' Nena ' })).toEqual({ name: 'Nena' });
+    expect(updateAddressInputSchema.parse({})).toEqual({});
+    expect(updateCategoryInputSchema.safeParse({}).success).toBe(false);
+    expect(createProductInputSchema.parse({ name: 'A', basePriceCentavos: 1 })).toMatchObject({
+      isAvailable: true,
+      dietaryTags: [],
+    });
+  });
+
   it('validates PH mobile numbers', () => {
     expect(phPhoneSchema.safeParse('+639171234567').success).toBe(true);
     expect(phPhoneSchema.safeParse('09171234567').success).toBe(false);

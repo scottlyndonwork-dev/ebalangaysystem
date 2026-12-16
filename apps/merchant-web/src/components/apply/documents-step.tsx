@@ -16,9 +16,10 @@ import { Button, cn, ConfirmDialog, FileUpload, Input, Label, Select } from '@eb
 import { useRouter } from 'next/navigation';
 import { useId, useState } from 'react';
 import { FormError } from '@/components/code-form';
+import { Optional } from '@/components/optional';
 import { formatDate } from '@/lib/format';
 import { useErrorText } from '@/lib/use-error-text';
-import { ContinueLink, Optional, StepIntro } from './step-parts';
+import { ContinueLink, StepIntro } from './step-parts';
 
 const ACCEPT = documentContentTypeSchema.options.join(',');
 /** BIR registrations don't expire. */

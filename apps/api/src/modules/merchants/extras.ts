@@ -1,5 +1,6 @@
 import {
   badgeProgressSchema,
+  cancellationProtectionSchema,
   chooseMerchantPlanInputSchema,
   cursorPageSchema,
   MERCHANT_PLANS,
@@ -16,6 +17,7 @@ import { writeAudit } from '../../lib/audit.js';
 import { AppError } from '../../lib/errors.js';
 import type { ZodTypeProvider } from '../../lib/zod-provider.js';
 import { merchantAccessOf, requireMerchantPermission } from '../../plugins/auth.js';
+import { loadPricingSettings } from '../pricing/settings.js';
 import { choosePlan, currentPlan } from './plan.js';
 import { profileInclude, toProfile } from './service.js';
 import { badgeProgress } from './verified-badge.js';
@@ -24,7 +26,7 @@ const params = z.object({ merchantId: z.uuid() });
 
 const isPlatform = (role: string | null) => role === null || /admin|system/.test(role);
 
-/** /v1/merchants/:merchantId/{tags,plan,badge,activity}. */
+/** /v1/merchants/:merchantId/{tags,plan,badge,protection,activity}. */
 export async function extrasRoutes(app: FastifyInstance): Promise<void> {
   const r = app.withTypeProvider<ZodTypeProvider>();
   const tags = ['merchant'];
@@ -131,6 +133,16 @@ export async function extrasRoutes(app: FastifyInstance): Promise<void> {
       if (!progress) throw new AppError('NOT_FOUND', 'Store not found');
       return progress;
     },
+  );
+
+  // ------------------------------------------------------------ cancellation protection
+  r.get(
+    '/:merchantId/protection',
+    {
+      schema: { tags, params, response: { 200: cancellationProtectionSchema } },
+      preHandler: requireMerchantPermission(),
+    },
+    async () => ({ rateBps: (await loadPricingSettings(app.db)).cancellationProtectionBps }),
   );
 
   // ------------------------------------------------------------ staff activity

@@ -14,6 +14,7 @@ import {
   type LatLng,
   latLngSchema,
   nonNegativeCentavosSchema,
+  partialUpdate,
   phPhoneSchema,
   timeOfDaySchema,
   timestampSchema,
@@ -224,9 +225,8 @@ export const createMerchantInputSchema = z.object({
 export type CreateMerchantInput = z.infer<typeof createMerchantInputSchema>;
 
 /** businessType can change only before the store is approved. */
-export const updateMerchantInputSchema = createMerchantInputSchema
-  .omit({ email: true })
-  .extend({
+export const updateMerchantInputSchema = partialUpdate(
+  createMerchantInputSchema.omit({ email: true }).extend({
     email: z.email().max(254).nullable(),
     prepTimeMinutes: z.number().int().min(0).max(240),
     minOrderCentavos: nonNegativeCentavosSchema,
@@ -238,8 +238,8 @@ export const updateMerchantInputSchema = createMerchantInputSchema
     /** From POST /uploads/image (purpose logo/cover). */
     logoFileKey: z.string().max(512).nullable(),
     coverFileKey: z.string().max(512).nullable(),
-  })
-  .partial();
+  }),
+);
 export type UpdateMerchantInput = z.infer<typeof updateMerchantInputSchema>;
 
 /** Stores the signed-in user works at (merchant app store picker). */
@@ -448,6 +448,13 @@ export const badgeProgressSchema = z.object({
   ),
 });
 export type BadgeProgress = z.infer<typeof badgeProgressSchema>;
+
+/** GET .../protection: what we pay when a customer cancels after preparation started. */
+export const cancellationProtectionSchema = z.object({
+  /** Share of the item subtotal. */
+  rateBps: basisPointsSchema,
+});
+export type CancellationProtection = z.infer<typeof cancellationProtectionSchema>;
 
 // ---------------------------------------------------------------- followers
 

@@ -235,6 +235,36 @@ describe('onboarding extras', () => {
     expect(list.body.items).toContainEqual({ slug, name: 'Milk tea' });
   });
 
+  it('lists key products on their own and tells the cancellation protection rate', async () => {
+    const { id, token } = await newStore();
+    for (const [name, isKey] of [
+      ['Lechon', true],
+      ['Rice', false],
+    ] as const) {
+      await api()
+        .post(`/v1/merchants/${id}/products`)
+        .set(bearer(token))
+        .send({ name, isKey, basePriceCentavos: 10_000 })
+        .expect(201);
+    }
+    const names = async (query: string) => {
+      const res = await api().get(`/v1/merchants/${id}/products${query}`).set(bearer(token));
+      return (res.body.items as { name: string }[]).map((p) => p.name).sort();
+    };
+    expect(await names('?key=true')).toEqual(['Lechon']);
+    expect(await names('?key=false')).toEqual(['Rice']);
+    expect(await names('')).toEqual(['Lechon', 'Rice']);
+
+    const url = `/v1/merchants/${id}/protection`;
+    const res = await api().get(url).set(bearer(token)).expect(200);
+    expect(res.body.rateBps).toBeGreaterThan(0);
+    const outsider = await newUser();
+    await api()
+      .get(url)
+      .set(bearer(tokenFor(outsider.id, ['customer'])))
+      .expect(403);
+  });
+
   it('shows badge progress without counting an empty store as complete', async () => {
     const { id, token } = await newStore();
     const res = await api().get(`/v1/merchants/${id}/badge`).set(bearer(token)).expect(200);

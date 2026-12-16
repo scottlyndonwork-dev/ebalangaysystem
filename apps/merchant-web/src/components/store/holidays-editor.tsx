@@ -17,10 +17,12 @@ export function HolidaysEditor({
   storeId,
   initial,
   locale,
+  onChanged,
 }: {
   storeId: string;
   initial: readonly HolidayClosure[];
   locale: Locale;
+  onChanged?: () => void;
 }) {
   const { t } = useTranslation('merchant');
   const api = useApiClient();
@@ -38,6 +40,7 @@ export function HolidaysEditor({
     setError(null);
     try {
       setItems((await fn()).holidays);
+      onChanged?.();
       return true;
     } catch (err) {
       setError(errorText(err));

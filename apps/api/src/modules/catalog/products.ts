@@ -194,7 +194,7 @@ export async function productRoutes(app: FastifyInstance): Promise<void> {
     },
     async (req) => {
       const { merchantId } = req.params;
-      const { cursor, limit, categoryId, q, available } = req.query;
+      const { cursor, limit, categoryId, q, available, key } = req.query;
       return withMerchantContext(app.db, merchantId, async (tx) => {
         const rows = await tx.product.findMany({
           where: {
@@ -202,6 +202,7 @@ export async function productRoutes(app: FastifyInstance): Promise<void> {
             deletedAt: null,
             ...(categoryId ? { categoryId } : {}),
             ...(available !== undefined ? { isAvailable: available } : {}),
+            ...(key !== undefined ? { isKey: key } : {}),
             ...(q
               ? {
                   OR: [

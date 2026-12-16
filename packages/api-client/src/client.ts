@@ -1,4 +1,15 @@
 import {
+  type BadgeProgress,
+  badgeProgressSchema,
+  type CancellationProtection,
+  cancellationProtectionSchema,
+  type Product,
+  productSchema,
+  type RequestImageUploadInput,
+  type SetStoreTagsInput,
+  type StoreTag,
+  storeTagSchema,
+  type UpdateProductInput,
   type AddMerchantDocumentInput,
   type ChooseMerchantPlanInput,
   type createMerchantInputSchema,
@@ -69,8 +80,19 @@ import { z } from 'zod';
 import { ApiClientError, errorFromResponse, NETWORK_ERROR } from './errors.js';
 
 const notificationPageSchema = cursorPageSchema(notificationSchema);
+/** GET .../products, with real booleans (listProductsQuerySchema reads them from text). */
+export type ProductFilters = {
+  cursor?: string;
+  limit?: number;
+  categoryId?: string;
+  q?: string;
+  available?: boolean;
+  key?: boolean;
+};
 const merchantPath = (id: string) => `/v1/merchants/${encodeURIComponent(id)}`;
 const merchantDocumentsSchema = z.object({ items: z.array(merchantDocumentSchema) });
+const storeTagsSchema = z.object({ items: z.array(storeTagSchema) });
+const productPageSchema = cursorPageSchema(productSchema);
 const myMerchantsSchema = z.object({ items: z.array(myMerchantSchema) });
 
 type MaybePromise<T> = T | Promise<T>;
@@ -411,6 +433,42 @@ export function createApiClient(options: ApiClientOptions) {
           'DELETE',
           `${merchantPath(id)}/payout-accounts/${encodeURIComponent(accountId)}`,
         ).then(() => undefined),
+      /** Then PUT the file to the returned URL and call update with logoFileKey/coverFileKey. */
+      imageUploadUrl: (id: string, input: RequestImageUploadInput): Promise<PresignedUpload> =>
+        post(`${merchantPath(id)}/uploads/image`, input, { schema: presignedUploadSchema }),
+      setTags: (id: string, input: SetStoreTagsInput): Promise<MerchantProfile> =>
+        request('PUT', `${merchantPath(id)}/tags`, { body: input, schema: merchantProfileSchema }),
+      badge: (id: string, signal?: AbortSignal): Promise<BadgeProgress> =>
+        get(`${merchantPath(id)}/badge`, { schema: badgeProgressSchema, signal }),
+      protection: (id: string, signal?: AbortSignal): Promise<CancellationProtection> =>
+        get(`${merchantPath(id)}/protection`, { schema: cancellationProtectionSchema, signal }),
+    },
+    stores: {
+      /** Every tag a store can choose. */
+      tags: (signal?: AbortSignal): Promise<{ items: StoreTag[] }> =>
+        get('/v1/stores/tags', { schema: storeTagsSchema, auth: false, signal }),
+    },
+    /** A store's own products, as its staff see them. */
+    products: {
+      list: (
+        merchantId: string,
+        query: ProductFilters = {},
+        signal?: AbortSignal,
+      ): Promise<CursorPage<Product>> =>
+        get(`${merchantPath(merchantId)}/products`, {
+          query,
+          schema: productPageSchema,
+          signal,
+        }),
+      update: (
+        merchantId: string,
+        productId: string,
+        input: UpdateProductInput,
+      ): Promise<Product> =>
+        request('PATCH', `${merchantPath(merchantId)}/products/${encodeURIComponent(productId)}`, {
+          body: input,
+          schema: productSchema,
+        }),
     },
     devices: {
       /** Call on every app start and whenever the Expo push token changes. */

@@ -2,7 +2,6 @@
 import { useTranslation } from '@ebalangay/i18n/react';
 import { Button } from '@ebalangay/ui-web';
 import Link from 'next/link';
-import type { ReactNode } from 'react';
 import { applyPath, type ApplyStep, pageAfter } from '@/lib/apply';
 
 export function StepIntro({ title, hint }: { title: string; hint: string }) {
@@ -29,14 +28,5 @@ export function ContinueLink({
     <Button asChild variant={secondary ? 'outline' : 'default'} className="mt-6 self-start">
       <Link href={applyPath(storeId, pageAfter(step))}>{t('apply.continue')}</Link>
     </Button>
-  );
-}
-
-export function Optional({ children }: { children: ReactNode }) {
-  const { t } = useTranslation('merchant');
-  return (
-    <>
-      {children} <span className="font-normal text-muted-foreground">({t('apply.optional')})</span>
-    </>
   );
 }

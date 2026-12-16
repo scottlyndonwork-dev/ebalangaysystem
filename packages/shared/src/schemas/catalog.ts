@@ -4,6 +4,7 @@ import {
   cursorPageQuerySchema,
   idSchema,
   nonNegativeCentavosSchema,
+  partialUpdate,
   timeOfDaySchema,
   timestampSchema,
   urlSchema,
@@ -28,9 +29,10 @@ export const createCategoryInputSchema = z.object({
 });
 export type CreateCategoryInput = z.input<typeof createCategoryInputSchema>;
 
-export const updateCategoryInputSchema = createCategoryInputSchema
-  .partial()
-  .refine((v) => Object.keys(v).length > 0, 'Nothing to update');
+export const updateCategoryInputSchema = partialUpdate(createCategoryInputSchema).refine(
+  (v) => Object.keys(v).length > 0,
+  'Nothing to update',
+);
 export type UpdateCategoryInput = z.input<typeof updateCategoryInputSchema>;
 
 /** Full new order: every id listed gets sortOrder = its index. */
@@ -286,8 +288,8 @@ const productFieldsSchema = z.object({
   dietaryTags: z
     .array(dietaryTagSchema)
     .max(7)
-    .default([])
-    .transform((t) => [...new Set(t)]),
+    .transform((t) => [...new Set(t)])
+    .default([]),
   trackInventory: z.boolean().default(false),
   variants: z.array(variantInputSchema).max(50).default([]),
   modifierGroups: z.array(modifierGroupInputSchema).max(20).default([]),
@@ -305,8 +307,7 @@ export type CreateProductInput = z.input<typeof createProductInputSchema>;
  * whole list: items with an `id` are updated, items without are created, missing ones removed.
  * Stock changes go through the inventory endpoint, never here.
  */
-export const updateProductInputSchema = productFieldsSchema
-  .partial()
+export const updateProductInputSchema = partialUpdate(productFieldsSchema)
   .extend({
     variants: z
       .array(variantInputSchema.omit({ initialStock: true }))
@@ -322,6 +323,8 @@ export const listProductsQuerySchema = cursorPageQuerySchema.extend({
   categoryId: idSchema.optional(),
   q: z.string().trim().min(1).max(100).optional(),
   available: z.stringbool().optional(),
+  /** Only key products (true) or only the others (false). */
+  key: z.stringbool().optional(),
 });
 export type ListProductsQuery = z.input<typeof listProductsQuerySchema>;
 

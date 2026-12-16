@@ -43,6 +43,12 @@ const actions: Record<string, (q: URLSearchParams) => Promise<string | null | un
     });
     return 'ok';
   },
+  '/tag': async (q) => {
+    const slug = q.get('slug') ?? '';
+    const name = q.get('name') ?? '';
+    await app.db.storeTag.upsert({ where: { slug }, update: { name }, create: { slug, name } });
+    return 'ok';
+  },
   '/notify': async (q) => {
     const user = await app.db.user.findFirstOrThrow({ where: { phone: q.get('phone') } });
     await app.db.notification.create({

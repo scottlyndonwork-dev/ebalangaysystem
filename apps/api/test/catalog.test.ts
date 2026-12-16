@@ -440,11 +440,13 @@ describe('inventory', () => {
     // Un-keying a sold-out product lifts the pause too.
     const sold = await stock(s, p.id, { mode: 'set', quantity: 0, reason: 'adjustment' });
     expect((await merchantOf(s.merchantId)).autoPausedReason).toBe('key_product_sold_out');
-    await api()
+    const patched = await api()
       .patch(`${s.base}/products/${p.id}`)
       .set(auth(s.owner))
       .send({ version: sold.version, isKey: false })
       .expect(200);
+    // What the update didn't mention stays as it was.
+    expect(patched.body).toMatchObject({ trackInventory: true, isKey: false });
     expect((await merchantOf(s.merchantId)).autoPausedReason).toBeNull();
   });
 });

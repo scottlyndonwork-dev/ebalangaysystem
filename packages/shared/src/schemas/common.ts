@@ -46,6 +46,24 @@ export const cursorPageQuerySchema = z.object({
 });
 export type CursorPageQuery = z.infer<typeof cursorPageQuerySchema>;
 
+type WithoutDefault<T> = T extends z.ZodDefault<infer Inner> ? Inner : T;
+
+/**
+ * Every field optional and without its default, for PATCH bodies. Plain `.partial()` still fills
+ * defaults in, so a PATCH would reset every field it leaves out.
+ */
+export function partialUpdate<S extends z.ZodRawShape>(
+  schema: z.ZodObject<S>,
+): z.ZodObject<{ [K in keyof S]: z.ZodOptional<WithoutDefault<S[K]>> }> {
+  const fields = Object.entries(schema.shape as unknown as Record<string, z.ZodType>).map(
+    ([key, field]) => [
+      key,
+      (field instanceof z.ZodDefault ? (field.unwrap() as z.ZodType) : field).optional(),
+    ],
+  );
+  return z.object(Object.fromEntries(fields)) as never;
+}
+
 /** For lists whose cursor is the last item's id. */
 export const uuidCursorQuerySchema = cursorPageQuerySchema.extend({ cursor: idSchema.optional() });
 

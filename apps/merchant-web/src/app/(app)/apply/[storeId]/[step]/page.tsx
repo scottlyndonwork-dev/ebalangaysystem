@@ -5,7 +5,7 @@ import { ApplyFrame } from '@/components/apply/apply-frame';
 import { BasicsForm } from '@/components/apply/basics-form';
 import { DocumentsStep } from '@/components/apply/documents-step';
 import { HoursStep } from '@/components/apply/hours-step';
-import { LocationForm } from '@/components/apply/location-form';
+import { LocationStep } from '@/components/apply/location-step';
 import { PayoutStep } from '@/components/apply/payout-step';
 import { PlanStep } from '@/components/apply/plan-step';
 import { NoAccess } from '@/components/no-access';
@@ -53,9 +53,9 @@ async function StepBody({ step, app }: { step: ApplyStep; app: Application }) {
         />
       );
     case 'location':
-      return <LocationForm store={profile} />;
+      return <LocationStep store={profile} />;
     case 'hours':
-      return <HoursStep storeId={profile.id} hours={app.hours} locale={locale} />;
+      return <HoursStep hours={app.hours} locale={locale} />;
     case 'payout':
       return <PayoutStep storeId={profile.id} accounts={app.payoutAccounts} />;
     case 'plan':

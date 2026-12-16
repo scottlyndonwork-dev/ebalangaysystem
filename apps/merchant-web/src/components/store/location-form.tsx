@@ -8,45 +8,42 @@ import {
   MIN_DELIVERY_RADIUS_M,
   UNSET_STORE_LOCATION,
 } from '@ebalangay/shared';
-import { Button, Label, MapPinPicker } from '@ebalangay/ui-web';
+import { Label, MapPinPicker } from '@ebalangay/ui-web';
 import { useState } from 'react';
-import { FormError } from '@/components/code-form';
-import { applyPath } from '@/lib/apply';
-import { useErrorText } from '@/lib/use-error-text';
-import { useGoTo } from '@/lib/use-go-to';
-import { StepIntro } from './step-parts';
+import { SaveRow } from '@/components/save-row';
+import { useSave } from '@/lib/use-save';
 
 /** The slider stops here unless the store already delivers further. */
 const SLIDER_MAX_M = 15_000;
 
-export function LocationForm({ store }: { store: MerchantProfile }) {
+/** Map pin and delivery distance. */
+export function LocationForm({
+  store,
+  submitLabel,
+  onSaved,
+}: {
+  store: MerchantProfile;
+  submitLabel: string;
+  onSaved: () => void;
+}) {
   const { t } = useTranslation('merchant');
   const api = useApiClient();
-  const goTo = useGoTo();
-  const errorText = useErrorText();
+  const saving = useSave();
   const [pin, setPin] = useState<LatLng | null>(
     isStoreLocationSet(store.location) ? store.location : null,
   );
   const [radiusM, setRadiusM] = useState(store.deliveryRadiusM);
-  const [error, setError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
 
-  const save = async () => {
-    setError(null);
-    if (!pin) return setError(t('apply.location.required'));
-    setSaving(true);
-    try {
-      await api.merchants.update(store.id, { location: pin, deliveryRadiusM: radiusM });
-      goTo(applyPath(store.id, 'hours'));
-    } catch (err) {
-      setError(errorText(err));
-      setSaving(false);
-    }
+  const save = () => {
+    if (!pin) return saving.fail(t('apply.location.required'));
+    void saving.save(
+      () => api.merchants.update(store.id, { location: pin, deliveryRadiusM: radiusM }),
+      onSaved,
+    );
   };
 
   return (
     <div className="flex flex-col">
-      <StepIntro title={t('apply.steps.location')} hint={t('apply.location.hint')} />
       <MapPinPicker
         apiKey={process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY}
         value={pin}
@@ -79,12 +76,7 @@ export function LocationForm({ store }: { store: MerchantProfile }) {
           {t('apply.location.radiusValue', { km: radiusM / 1000 })}
         </p>
       </div>
-      <div className="mt-6 flex flex-col gap-4">
-        <FormError>{error}</FormError>
-        <Button className="self-start" disabled={saving} onClick={() => void save()}>
-          {t('apply.saveContinue')}
-        </Button>
-      </div>
+      <SaveRow state={saving} label={submitLabel} onClick={save} />
     </div>
   );
 }
