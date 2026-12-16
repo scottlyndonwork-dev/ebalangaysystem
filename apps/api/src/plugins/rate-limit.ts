@@ -1,14 +1,24 @@
 import rateLimit from '@fastify/rate-limit';
 import { ErrorCode } from '@ebalangay/shared';
+import type { FastifyRequest } from 'fastify';
 import fp from 'fastify-plugin';
 import { AppError } from '../lib/errors.js';
+import { sessionUserId } from './auth.js';
+
+const byIp = (req: FastifyRequest) => req.ip;
+
+/** People on one shop Wi-Fi or mobile network share an address, so each session has its own count. */
+const byUserOrIp = (req: FastifyRequest) => {
+  const userId = sessionUserId(req);
+  return userId ? `user:${userId}` : req.ip;
+};
 
 /** Per-route overrides, e.g. `config: { rateLimit: RATE_LIMITS.auth }`. */
 export const RATE_LIMITS = {
   /** /v1/auth/*: per IP. OTP sends have their own per-phone/IP limits in the auth service. */
-  auth: { max: 10, timeWindow: '1 minute' },
-  /** Login with password / TOTP: slow down credential stuffing. */
-  credentials: { max: 5, timeWindow: '1 minute' },
+  auth: { max: 10, timeWindow: '1 minute', keyGenerator: byIp },
+  /** Login with password / TOTP, per IP: slow down credential stuffing. */
+  credentials: { max: 5, timeWindow: '1 minute', keyGenerator: byIp },
 } as const;
 
 /** Redis-backed so limits hold across API instances. Fails open if Redis is unavailable. */
@@ -22,12 +32,12 @@ export const rateLimitPlugin = fp(
       redis: app.redis,
       nameSpace: 'eb:rl:',
       skipOnError: true,
-      keyGenerator: (req) => req.ip,
+      keyGenerator: byUserOrIp,
       errorResponseBuilder: (_req, ctx) =>
         new AppError(ErrorCode.RATE_LIMITED, 'Too many requests', {
           retryAfterSeconds: Math.ceil(ctx.ttl / 1000),
         }),
     });
   },
-  { name: 'rate-limit', dependencies: ['infra'] },
+  { name: 'rate-limit', dependencies: ['infra', 'auth'] },
 );

@@ -78,6 +78,18 @@ function bearer(req: FastifyRequest): string | null {
   return scheme?.toLowerCase() === 'bearer' && token ? token : null;
 }
 
+/** User id of a valid session, else null. For rate limits only: it grants no access. */
+export function sessionUserId(req: FastifyRequest): string | null {
+  const token = bearer(req) ?? req.cookies[ACCESS_COOKIE];
+  if (!token) return null;
+  try {
+    const claims = req.server.jwt.verify<AccessClaims | MfaClaims>(token);
+    return claims.typ === 'access' ? claims.sub : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Resolves and caches the caller from the Bearer header or (web) the access cookie. */
 export async function authenticate(req: FastifyRequest): Promise<AuthContext> {
   if (req.auth) return req.auth;

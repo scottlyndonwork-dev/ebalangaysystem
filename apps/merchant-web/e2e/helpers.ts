@@ -5,7 +5,7 @@ import { type Browser, expect, type Page, test as base } from '@playwright/test'
 const CONTROL_URL = 'http://127.0.0.1:4101';
 
 /** Each visitor gets an address of their own, so the API's per-IP login limits apply as in real life. */
-export const visitor = () => ({
+const visitor = () => ({
   'x-real-ip': `10.${randomInt(256)}.${randomInt(256)}.${randomInt(1, 255)}`,
 });
 
