@@ -18,6 +18,14 @@ export const phPhoneSchema = z
   .trim()
   .regex(/^\+639\d{9}$/, 'Use a PH mobile number like +639171234567');
 
+/** Accepts how people type PH mobiles (0917…, 917…, 63917…, with spaces or dashes) as +639…. */
+export function normalizePhPhone(input: string): string {
+  const digits = input.replace(/[\s().-]/g, '');
+  const m = /^(?:\+?63|0)?(9\d{9})$/.exec(digits);
+  return m ? `+63${m[1]}` : digits;
+}
+export const phPhoneTextSchema = z.string().transform(normalizePhPhone).pipe(phPhoneSchema);
+
 export const localeSchema = z.enum(['en', 'fil', 'ceb']);
 
 export const latLngSchema = z.object({

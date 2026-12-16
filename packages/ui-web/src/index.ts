@@ -1,5 +1,6 @@
 export * from './components/AppShell.js';
 export * from './components/Charts.js';
+export * from './components/controls.js';
 export * from './components/DataTable.js';
 export * from './components/Form.js';
 export * from './components/Inputs.js';

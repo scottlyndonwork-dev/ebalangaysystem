@@ -1,4 +1,6 @@
 import {
+  type AccountSecurity,
+  accountSecuritySchema,
   type AppPlatform,
   type AuthTokens,
   authTokensSchema,
@@ -18,7 +20,12 @@ import {
   healthResponseSchema,
   Headers,
   type LogoutInput,
+  type MyMerchant,
+  myMerchantSchema,
+  type OtpWebLoginInput,
   type RefreshTokenInput,
+  type SetPasswordInput,
+  type UpdateMeInput,
   type RequestOtpInput,
   type RequestOtpResponse,
   requestOtpResponseSchema,
@@ -28,8 +35,10 @@ import {
   type VerifyOtpResponse,
   verifyOtpResponseSchema,
 } from '@ebalangay/shared';
-import type { z } from 'zod';
+import { z } from 'zod';
 import { ApiClientError, errorFromResponse, NETWORK_ERROR } from './errors.js';
+
+const myMerchantsSchema = z.object({ items: z.array(myMerchantSchema) });
 
 type MaybePromise<T> = T | Promise<T>;
 type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
@@ -261,6 +270,9 @@ export function createApiClient(options: ApiClientOptions) {
       /** merchant-web / admin-web. May ask for a TOTP step; see LoginResponse.status. */
       login: (input: PasswordLoginInput): Promise<LoginResponse> =>
         post('/v1/auth/login', input, { schema: loginResponseSchema, auth: false }),
+      /** merchant-web: sign in or sign up with the SMS code from requestOtp. */
+      loginOtp: (input: OtpWebLoginInput): Promise<LoginResponse> =>
+        post('/v1/auth/otp/login', input, { schema: loginResponseSchema, auth: false }),
       loginTotp: (input: TotpLoginInput): Promise<LoginResponse> =>
         post('/v1/auth/login/totp', input, { schema: loginResponseSchema, auth: false }),
       /** Pass mfaToken while enrolling during an admin's first sign-in; omit when signed in. */
@@ -281,6 +293,17 @@ export function createApiClient(options: ApiClientOptions) {
       totpDisable: (code: string): Promise<void> =>
         post('/v1/auth/totp/disable', { code }).then(() => undefined),
       me: (signal?: AbortSignal): Promise<User> => get('/v1/me', { schema: userSchema, signal }),
+    },
+    me: {
+      /** Every store the caller is active staff of. */
+      merchants: (signal?: AbortSignal): Promise<{ items: MyMerchant[] }> =>
+        get('/v1/me/merchants', { schema: myMerchantsSchema, signal }),
+      update: (input: UpdateMeInput): Promise<User> =>
+        request('PATCH', '/v1/me', { body: input, schema: userSchema }),
+      security: (signal?: AbortSignal): Promise<AccountSecurity> =>
+        get('/v1/me/security', { schema: accountSecuritySchema, signal }),
+      setPassword: (input: SetPasswordInput): Promise<void> =>
+        request('PUT', '/v1/me/password', { body: input }).then(() => undefined),
     },
     devices: {
       /** Call on every app start and whenever the Expo push token changes. */

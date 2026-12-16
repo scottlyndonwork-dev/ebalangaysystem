@@ -7,6 +7,7 @@ import {
   modifierGroupSchema,
   parseRoom,
   phPhoneSchema,
+  phPhoneTextSchema,
   polygonSchema,
   Rooms,
   SocketEvent,
@@ -20,6 +21,15 @@ describe('schemas', () => {
   it('validates PH mobile numbers', () => {
     expect(phPhoneSchema.safeParse('+639171234567').success).toBe(true);
     expect(phPhoneSchema.safeParse('09171234567').success).toBe(false);
+  });
+
+  it('accepts PH mobile numbers the way people type them', () => {
+    for (const text of ['0917 123 4567', '9171234567', '63917-123-4567', '+63 (917) 1234567']) {
+      expect(phPhoneTextSchema.parse(text), text).toBe('+639171234567');
+    }
+    for (const bad of ['', '0817 123 4567', '0917 123 456', '0917 123 45678', 'abc']) {
+      expect(phPhoneTextSchema.safeParse(bad).success, bad).toBe(false);
+    }
   });
 
   it('requires scheduledFor and gift details by order type', () => {

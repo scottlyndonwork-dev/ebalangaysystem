@@ -1,3 +1,4 @@
+'use client';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { RequestOtpInput, VerifyOtpInput } from '@ebalangay/shared';
 import { createContext, type ReactNode, useContext } from 'react';

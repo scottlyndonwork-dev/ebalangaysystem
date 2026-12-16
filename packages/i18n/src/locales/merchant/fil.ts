@@ -1,0 +1,38 @@
+export const merchantFil = {
+  brand: 'eBalangay Business',
+  login: {
+    metaTitle: 'Mag-sign in',
+    title: 'Patakbuhin ang tindahan mo sa eBalangay',
+    subtitle: 'Mag-sign in, o ilagay ang number mo para magbukas ng bagong tindahan.',
+    byCode: 'I-text ang code',
+    byPassword: 'Password',
+    identifier: 'Mobile number o email',
+    password: 'Password',
+    phonePlaceholder: '0917 123 4567',
+    phoneInvalid: 'Maglagay ng PH mobile number, tulad ng 0917 123 4567.',
+    identifierInvalid: 'Ilagay ang mobile number o email mo.',
+    codeInvalid: 'Ilagay ang 6 na numero.',
+    passwordRequired: 'Ilagay ang password mo.',
+    signIn: 'Mag-sign in',
+    wrongPassword: 'Mali ang number, email o password.',
+    changeNumber: 'Gumamit ng ibang number',
+    totpTitle: 'Dalawang hakbang na sign-in',
+    totpHint: 'Buksan ang authenticator app mo at ilagay ang 6-digit na code.',
+    startOver: 'Magsimula ulit',
+    noPassword:
+      'Wala pang password? Mag-sign in muna gamit ang code, saka gumawa ng password sa account mo.',
+  },
+  language: 'Wika',
+  home: {
+    noStores: 'Wala ka pang tindahan.',
+    storeCount_one: 'May {{count}} tindahan ka.',
+    storeCount_other: 'May {{count}} tindahan ka.',
+  },
+  errorPage: {
+    title: 'Hindi mabuksan ang page na ito',
+    body: 'Tingnan ang koneksyon mo at subukan ulit. Kung paulit-ulit, makipag-ugnayan sa support.',
+    notFoundTitle: 'Hindi makita ang page',
+    notFoundBody: 'Walang ganitong page, o wala kang access dito.',
+    home: 'Pumunta sa home',
+  },
+};

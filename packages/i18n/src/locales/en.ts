@@ -1,3 +1,4 @@
+import { merchantEn } from './merchant/en.js';
 /**
  * English: source of truth for keys. fil and ceb must provide every key (enforced by the
  * `Resources` type). Interpolation uses i18next syntax: {{name}}.
@@ -336,4 +337,5 @@ export const en = {
       sms: 'You were added to {{store}} on eBalangay. Sign in to the eBalangay Merchant app with this number.',
     },
   },
+  merchant: merchantEn,
 } as const;

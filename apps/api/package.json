@@ -16,6 +16,7 @@
     "prisma:format": "prisma format",
     "db:generate": "prisma generate",
     "db:test:reset": "node scripts/db-test-reset.mjs",
+    "e2e:server": "tsx test/e2e-server.ts",
     "sim:dispatch": "tsx scripts/sim-dispatch.ts"
   },
   "dependencies": {

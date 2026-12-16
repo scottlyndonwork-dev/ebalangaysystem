@@ -112,7 +112,7 @@ export function FormMessage({
   translate,
   children,
   ...props
-}: ComponentProps<'p'> & { translate?: (message: string) => string }) {
+}: Omit<ComponentProps<'p'>, 'translate'> & { translate?: (message: string) => string }) {
   const { messageId, error } = useFormField();
   const raw = error?.message ? String(error.message) : null;
   const body = raw ? (translate ? translate(raw) : raw) : children;

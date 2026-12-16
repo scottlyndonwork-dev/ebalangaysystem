@@ -1,0 +1,38 @@
+export const merchantCeb = {
+  brand: 'eBalangay Business',
+  login: {
+    metaTitle: 'Pag-sign in',
+    title: 'Padagana ang imong tindahan sa eBalangay',
+    subtitle: 'Pag-sign in, o ibutang ang imong number aron mag-abli og bag-ong tindahan.',
+    byCode: 'I-text ang code',
+    byPassword: 'Password',
+    identifier: 'Mobile number o email',
+    password: 'Password',
+    phonePlaceholder: '0917 123 4567',
+    phoneInvalid: 'Ibutang ang PH mobile number, sama sa 0917 123 4567.',
+    identifierInvalid: 'Ibutang ang imong mobile number o email.',
+    codeInvalid: 'Ibutang ang 6 ka numero.',
+    passwordRequired: 'Ibutang ang imong password.',
+    signIn: 'Pag-sign in',
+    wrongPassword: 'Sayop ang number, email o password.',
+    changeNumber: 'Gamit og laing number',
+    totpTitle: 'Duha ka lakang nga sign-in',
+    totpHint: 'Ablihi ang imong authenticator app ug ibutang ang 6-digit nga code.',
+    startOver: 'Sugod pag-usab',
+    noPassword:
+      'Wala pay password? Pag-sign in una gamit ang code, dayon paghimo og password sa imong account.',
+  },
+  language: 'Pinulongan',
+  home: {
+    noStores: 'Wala pa kay tindahan.',
+    storeCount_one: 'Naa kay {{count}} ka tindahan.',
+    storeCount_other: 'Naa kay {{count}} ka tindahan.',
+  },
+  errorPage: {
+    title: 'Dili maabli kini nga page',
+    body: 'Tan-awa ang imong koneksyon ug sulayi pag-usab. Kung mosubli, kontaka ang support.',
+    notFoundTitle: 'Wala makita ang page',
+    notFoundBody: 'Walay ingon ani nga page, o wala kay access niini.',
+    home: 'Adto sa home',
+  },
+};

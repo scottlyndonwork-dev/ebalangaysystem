@@ -1,0 +1,38 @@
+/** Merchant web dashboard (business.ebalangay.ph). */
+export const merchantEn = {
+  brand: 'eBalangay Business',
+  login: {
+    metaTitle: 'Sign in',
+    title: 'Run your store with eBalangay',
+    subtitle: 'Sign in, or enter your number to open a new store.',
+    byCode: 'Text me a code',
+    byPassword: 'Password',
+    identifier: 'Mobile number or email',
+    password: 'Password',
+    phonePlaceholder: '0917 123 4567',
+    phoneInvalid: 'Enter a PH mobile number, like 0917 123 4567.',
+    identifierInvalid: 'Enter your mobile number or email.',
+    codeInvalid: 'Enter the 6 digits.',
+    passwordRequired: 'Enter your password.',
+    signIn: 'Sign in',
+    wrongPassword: 'That number, email or password is not correct.',
+    changeNumber: 'Use another number',
+    totpTitle: 'Two-step sign-in',
+    totpHint: 'Open your authenticator app and enter the 6-digit code.',
+    startOver: 'Start over',
+    noPassword: 'No password yet? Sign in with a code first, then set one in your account.',
+  },
+  language: 'Language',
+  home: {
+    noStores: 'You have no store yet.',
+    storeCount_one: 'You have {{count}} store.',
+    storeCount_other: 'You have {{count}} stores.',
+  },
+  errorPage: {
+    title: 'This page could not load',
+    body: 'Check your connection and try again. If it keeps happening, contact support.',
+    notFoundTitle: 'Page not found',
+    notFoundBody: 'This page does not exist, or you do not have access to it.',
+    home: 'Go to home',
+  },
+} as const;

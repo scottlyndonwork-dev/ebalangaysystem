@@ -1,3 +1,4 @@
+import { merchantFil } from './merchant/fil.js';
 import type { Resources } from '../types.js';
 
 // TODO(native-review): whole file is a non-native draft. Strings marked TODO are uncertain or
@@ -342,4 +343,5 @@ export const fil: Resources = {
       sms: 'Idinagdag ka sa {{store}} sa eBalangay. Mag-sign in sa eBalangay Merchant app gamit ang numerong ito.', // TODO(native-review)
     },
   },
+  merchant: merchantFil,
 };

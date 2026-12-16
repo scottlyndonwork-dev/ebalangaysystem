@@ -1,3 +1,4 @@
+import { merchantCeb } from './merchant/ceb.js';
 import type { Resources } from '../types.js';
 
 // TODO(native-review): whole file is a non-native Cebuano/Bisaya draft. Strings marked TODO are
@@ -342,4 +343,5 @@ export const ceb: Resources = {
       sms: 'Gidugang ka sa {{store}} sa eBalangay. Pag-sign in sa eBalangay Merchant app gamit kining numero.', // TODO(native-review)
     },
   },
+  merchant: merchantCeb,
 };
