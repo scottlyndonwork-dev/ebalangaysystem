@@ -17,13 +17,16 @@ import {
   storeTagSchema,
   storeLocationQuerySchema,
   storeProductsQuerySchema,
+  WHOLESALE_BUSINESS_TYPES,
 } from '@ebalangay/shared';
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import type { Db, Tx } from '../../db.js';
 import { Prisma } from '../../generated/prisma/client.js';
 import { AppError } from '../../lib/errors.js';
 import type { ZodTypeProvider } from '../../lib/zod-provider.js';
+import { sessionUserId } from '../../plugins/auth.js';
+import { isWholesaleBuyer } from '../carts/quote.js';
 import { productInclude } from '../catalog/service.js';
 import { loadFlashDiscounts } from '../flash-sales/pricing.js';
 import { holidayOf } from '../merchants/service.js';
@@ -35,6 +38,7 @@ import {
 } from '../pricing/context.js';
 import { loadPricingSettings } from '../pricing/settings.js';
 import {
+  categoryIsLive,
   type Keyset,
   decodeKeyset,
   deliversTo,
@@ -75,13 +79,38 @@ async function assertActiveStore(db: Db, merchantId: string): Promise<void> {
   if (m?.status !== 'active') throw new AppError('NOT_FOUND', 'Store not found');
 }
 
-/** Live, orderable products of a store (category, if any, must be active). */
-const liveProductWhere = (merchantId: string): Prisma.ProductWhereInput => ({
-  merchantId,
-  deletedAt: null,
-  isAvailable: true,
-  OR: [{ categoryId: null }, { category: { isActive: true } }],
-});
+/**
+ * Live, orderable products of a store (category and its parent, if any, must be active).
+ * Wholesale-only products show only to signed-in wholesale buyers, while the store sells wholesale.
+ */
+async function liveProductWhere(
+  db: Db,
+  merchantId: string,
+  req: FastifyRequest,
+): Promise<Prisma.ProductWhereInput> {
+  const userId = sessionUserId(req);
+  const isBuyer = userId !== null && (await isWholesaleBuyer(db, userId));
+  return {
+    merchantId,
+    deletedAt: null,
+    isAvailable: true,
+    OR: [
+      { categoryId: null },
+      { category: { isActive: true, OR: [{ parentId: null }, { parent: { isActive: true } }] } },
+    ],
+    NOT: {
+      isWholesaleOnly: true,
+      ...(isBuyer
+        ? {
+            merchant: {
+              wholesaleEnabled: false,
+              businessType: { notIn: [...WHOLESALE_BUSINESS_TYPES] },
+            },
+          }
+        : {}),
+    },
+  };
+}
 
 interface StoreHitRow {
   id: string;
@@ -89,7 +118,7 @@ interface StoreHitRow {
   sort_key: number;
 }
 
-/** Public browse under /v1/stores (no auth). */
+/** Public browse under /v1/stores. Signing in only adds wholesale-only items for their buyers. */
 export async function browseStoreRoutes(app: FastifyInstance): Promise<void> {
   const r = app.withTypeProvider<ZodTypeProvider>();
 
@@ -122,7 +151,7 @@ export async function browseStoreRoutes(app: FastifyInstance): Promise<void> {
       if (q.freeDelivery) where.push(Prisma.sql`m.free_delivery`);
       const sellsMatching = (text?: string) =>
         Prisma.sql`EXISTS (SELECT 1 FROM products p LEFT JOIN categories c ON c.id = p.category_id
-          WHERE p.merchant_id = m.id AND (c.id IS NULL OR c.is_active)
+          WHERE p.merchant_id = m.id AND ${categoryIsLive}
           AND ${productConditions(q, text)})`;
       if (hasProductFilters(q)) where.push(sellsMatching());
       if (q.q) where.push(Prisma.sql`(${storeNameMatches(q.q)} OR ${sellsMatching(q.q)})`);
@@ -259,21 +288,26 @@ export async function browseStoreRoutes(app: FastifyInstance): Promise<void> {
       const { merchantId } = req.params;
       const now = new Date();
       await assertActiveStore(app.db, merchantId);
+      const live = await liveProductWhere(app.db, merchantId, req);
       const [categories, products, schedulesOf] = await Promise.all([
         app.db.category.findMany({
           where: { merchantId, isActive: true },
           orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
         }),
         app.db.product.findMany({
-          where: { ...liveProductWhere(merchantId), categoryId: { not: null } },
+          where: { ...live, categoryId: { not: null } },
           select: { id: true, categoryId: true },
         }),
         cachedSchedules(app.db, app.redis, [merchantId], req.log),
       ]);
+      const parentOf = new Map(categories.map((c) => [c.id, c.parentId]));
       const counts = new Map<string, number>();
       for (const p of products) {
         if (p.categoryId && isVisibleOnMenu(p, schedulesOf(merchantId), now)) {
-          counts.set(p.categoryId, (counts.get(p.categoryId) ?? 0) + 1);
+          const parentId = parentOf.get(p.categoryId);
+          for (const id of parentId ? [p.categoryId, parentId] : [p.categoryId]) {
+            counts.set(id, (counts.get(id) ?? 0) + 1);
+          }
         }
       }
       // Small, bounded list per store: filter in memory, then page by id.
@@ -281,6 +315,7 @@ export async function browseStoreRoutes(app: FastifyInstance): Promise<void> {
         .filter((c) => counts.has(c.id))
         .map((c) => ({
           id: c.id,
+          parentId: c.parentId,
           name: c.name,
           sortOrder: c.sortOrder,
           productCount: counts.get(c.id) ?? 0,
@@ -313,8 +348,11 @@ export async function browseStoreRoutes(app: FastifyInstance): Promise<void> {
       const flashOf = await loadFlashDiscounts(app.db, [merchantId], now);
       const where: Prisma.ProductWhereInput = {
         AND: [
-          liveProductWhere(merchantId),
-          q.categoryId ? { categoryId: q.categoryId } : {},
+          await liveProductWhere(app.db, merchantId, req),
+          q.categoryId
+            ? { OR: [{ categoryId: q.categoryId }, { category: { parentId: q.categoryId } }] }
+            : {},
+          q.featured !== undefined ? { isFeatured: q.featured } : {},
           q.q
             ? {
                 OR: [
@@ -360,9 +398,10 @@ export async function browseStoreRoutes(app: FastifyInstance): Promise<void> {
     async (req) => {
       const { merchantId, productId } = req.params;
       await assertActiveStore(app.db, merchantId);
+      const live = await liveProductWhere(app.db, merchantId, req);
       const [p, schedulesOf] = await Promise.all([
         app.db.product.findFirst({
-          where: { ...liveProductWhere(merchantId), id: productId },
+          where: { ...live, id: productId },
           include: productInclude,
         }),
         cachedSchedules(app.db, app.redis, [merchantId], req.log),

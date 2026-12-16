@@ -15,6 +15,7 @@ import type { RedisClient } from '../../redis.js';
 import { productInclude } from '../catalog/service.js';
 import { loadFlashDiscounts } from '../flash-sales/pricing.js';
 import {
+  categoryIsLive,
   type Keyset,
   decodeKeyset,
   deliversTo,
@@ -99,11 +100,7 @@ export async function searchRoutes(app: FastifyInstance): Promise<void> {
       const zoneId = await zoneAt(app.db, q.lat, q.lng);
       if (!zoneId) return { items: [], nextCursor: null, zoneId: null };
 
-      const where = [
-        deliversTo(zoneId, q.lat, q.lng),
-        Prisma.sql`(c.id IS NULL OR c.is_active)`,
-        productConditions(q, q.q),
-      ];
+      const where = [deliversTo(zoneId, q.lat, q.lng), categoryIsLive, productConditions(q, q.q)];
       if (q.openNow) where.push(notPaused);
 
       const page = await withTrigramSearch(app.db, (tx) =>
@@ -162,7 +159,7 @@ export async function searchRoutes(app: FastifyInstance): Promise<void> {
             SELECT min(p.name) AS name FROM products p
             JOIN merchants m ON m.id = p.merchant_id
             LEFT JOIN categories c ON c.id = p.category_id
-            WHERE ${near} AND (c.id IS NULL OR c.is_active) AND ${productConditions({}, q)}
+            WHERE ${near} AND ${categoryIsLive} AND ${productConditions({}, q)}
             GROUP BY lower(p.name)
             ORDER BY max(${productScore(q)}) DESC, lower(p.name)
             LIMIT ${MAX_SUGGESTIONS}::int`;

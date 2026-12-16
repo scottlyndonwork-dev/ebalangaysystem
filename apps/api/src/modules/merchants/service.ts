@@ -92,6 +92,7 @@ export function toProfile(m: MerchantWithProfile, now = new Date()): MerchantPro
     autoAccept: m.autoAccept,
     advanceOrderHours: m.advanceOrderHours,
     freeDelivery: m.freeDelivery,
+    wholesaleEnabled: m.wholesaleEnabled,
     verifiedBadge: m.verifiedBadge,
     pausedUntil: m.pausedUntil?.toISOString() ?? null,
     pauseMessage: m.pauseMessage,

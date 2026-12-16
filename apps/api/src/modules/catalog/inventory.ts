@@ -98,7 +98,7 @@ export async function inventoryRoutes(app: FastifyInstance): Promise<void> {
         const rows = await tx.inventoryLevel.findMany({
           where: {
             merchantId,
-            product: { deletedAt: null, trackInventory: true },
+            product: { deletedAt: null, archivedAt: null, trackInventory: true },
             ...(low ? { quantity: { lte: tx.inventoryLevel.fields.lowStockThreshold } } : {}),
           },
           include: {

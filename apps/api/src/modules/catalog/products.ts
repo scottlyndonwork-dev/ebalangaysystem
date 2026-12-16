@@ -1,8 +1,9 @@
 import {
-  WHOLESALE_BUSINESS_TYPES,
-  type BusinessType,
+  bulkProductsInputSchema,
+  bulkProductsResultSchema,
   createProductInputSchema,
   cursorPageSchema,
+  hasWholesale,
   listProductsQuerySchema,
   productSchema,
   reorderInputSchema,
@@ -11,6 +12,7 @@ import {
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { type Tx, withMerchantContext } from '../../db.js';
+import type { Prisma } from '../../generated/prisma/client.js';
 import { AppError } from '../../lib/errors.js';
 import type { ZodTypeProvider } from '../../lib/zod-provider.js';
 import { authOf, requireMerchantPermission } from '../../plugins/auth.js';
@@ -35,14 +37,25 @@ type VariantInput = NonNullable<UpdateInput['variants']>[number] & { initialStoc
 type GroupInput = CreateInput['modifierGroups'][number];
 type TierInput = CreateInput['wholesaleTiers'][number];
 
-async function assertWholesaleAllowed(tx: Tx, merchantId: string, tiers: TierInput[] | undefined) {
-  if (!tiers?.length) return;
+/** `next` is the product as it will be saved; `wanted`: this request asks for wholesale. */
+async function assertWholesaleAllowed(
+  tx: Tx,
+  merchantId: string,
+  wanted: boolean,
+  next: { wholesaleEnabled: boolean; isWholesaleOnly: boolean },
+) {
+  if (next.isWholesaleOnly && !next.wholesaleEnabled) {
+    throw new AppError('VALIDATION_FAILED', 'Turn on wholesale for this product first', {
+      field: 'isWholesaleOnly',
+    });
+  }
+  if (!wanted) return;
   const m = await tx.merchant.findUnique({
     where: { id: merchantId },
-    select: { businessType: true },
+    select: { businessType: true, wholesaleEnabled: true },
   });
-  if (!m || !WHOLESALE_BUSINESS_TYPES.includes(m.businessType as BusinessType)) {
-    throw new AppError('FORBIDDEN', 'Wholesale prices are for suppliers and wholesalers only');
+  if (!m || !hasWholesale(m)) {
+    throw new AppError('FORBIDDEN', 'Turn on wholesale for your store first');
   }
 }
 
@@ -178,6 +191,69 @@ async function reorder(
 
 export { reorder };
 
+const PRODUCT_ORDER: Record<
+  z.output<typeof listProductsQuerySchema>['sort'],
+  Prisma.ProductOrderByWithRelationInput[]
+> = {
+  menu: [{ sortOrder: 'asc' }, { id: 'asc' }],
+  name: [{ name: 'asc' }, { id: 'asc' }],
+  price_asc: [{ basePriceCentavos: 'asc' }, { id: 'asc' }],
+  price_desc: [{ basePriceCentavos: 'desc' }, { id: 'asc' }],
+  newest: [{ id: 'desc' }],
+};
+
+function stockWhere(tx: Tx, stock: 'in' | 'low' | 'out'): Prisma.ProductWhereInput {
+  const some = { inventoryLevels: { some: { quantity: { gt: 0 } } } };
+  if (stock === 'in') return { OR: [{ trackInventory: false }, some] };
+  if (stock === 'out') return { trackInventory: true, NOT: some };
+  const { lowStockThreshold } = tx.inventoryLevel.fields;
+  return {
+    trackInventory: true,
+    inventoryLevels: { some: { quantity: { gt: 0, lte: lowStockThreshold } } },
+  };
+}
+
+const bump = { version: { increment: 1 } } as const;
+
+/** All or nothing: every id must be a live product of this store. */
+async function bulkUpdate(
+  tx: Tx,
+  merchantId: string,
+  input: z.output<typeof bulkProductsInputSchema>,
+): Promise<number> {
+  const { ids } = input;
+  const where = { id: { in: ids }, merchantId, deletedAt: null };
+  const found = await tx.product.findMany({ where, select: { archivedAt: true } });
+  if (found.length !== ids.length) throw new AppError('VALIDATION_FAILED', 'Unknown product');
+  if (input.action === 'activate' && found.some((p) => p.archivedAt)) {
+    throw new AppError('CONFLICT', 'Restore archived products before selling them');
+  }
+  const set = async (
+    data: Prisma.ProductUncheckedUpdateManyInput,
+    only: Prisma.ProductWhereInput = {},
+  ) =>
+    (await tx.product.updateMany({ where: { ...where, ...only }, data: { ...data, ...bump } }))
+      .count;
+  switch (input.action) {
+    case 'activate':
+      return set({ isAvailable: true }, { isAvailable: false });
+    case 'deactivate':
+      return set({ isAvailable: false }, { isAvailable: true });
+    case 'archive':
+      return set({ isAvailable: false, archivedAt: new Date() }, { archivedAt: null });
+    case 'restore':
+      return set({ archivedAt: null }, { archivedAt: { not: null } });
+    case 'move':
+      await assertCategory(tx, merchantId, input.categoryId);
+      return set({ categoryId: input.categoryId });
+    case 'delete': {
+      const count = await set({ isAvailable: false, deletedAt: new Date() });
+      await tx.cartItem.deleteMany({ where: { productId: { in: ids } } });
+      return count;
+    }
+  }
+}
+
 export async function productRoutes(app: FastifyInstance): Promise<void> {
   const r = app.withTypeProvider<ZodTypeProvider>();
 
@@ -194,26 +270,36 @@ export async function productRoutes(app: FastifyInstance): Promise<void> {
     },
     async (req) => {
       const { merchantId } = req.params;
-      const { cursor, limit, categoryId, q, available, key } = req.query;
+      const { cursor, limit, categoryId, q, available, key, featured, wholesale } = req.query;
+      const { status, stock, sort } = req.query;
       return withMerchantContext(app.db, merchantId, async (tx) => {
         const rows = await tx.product.findMany({
           where: {
             merchantId,
             deletedAt: null,
-            ...(categoryId ? { categoryId } : {}),
+            archivedAt: status === 'archived' ? { not: null } : null,
             ...(available !== undefined ? { isAvailable: available } : {}),
             ...(key !== undefined ? { isKey: key } : {}),
-            ...(q
-              ? {
-                  OR: [
-                    { name: { contains: q, mode: 'insensitive' } },
-                    { sku: { equals: q, mode: 'insensitive' } },
-                  ],
-                }
-              : {}),
+            ...(featured !== undefined ? { isFeatured: featured } : {}),
+            ...(wholesale !== undefined ? { wholesaleEnabled: wholesale } : {}),
+            AND: [
+              status === 'active' || status === 'inactive'
+                ? { isAvailable: status === 'active' }
+                : {},
+              categoryId ? { OR: [{ categoryId }, { category: { parentId: categoryId } }] } : {},
+              stock ? stockWhere(tx, stock) : {},
+              q
+                ? {
+                    OR: [
+                      { name: { contains: q, mode: 'insensitive' } },
+                      { sku: { equals: q, mode: 'insensitive' } },
+                    ],
+                  }
+                : {},
+            ],
           },
           include: productInclude,
-          orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
+          orderBy: PRODUCT_ORDER[sort],
           take: limit + 1,
           ...cursorArgs(cursor),
         });
@@ -262,7 +348,16 @@ export async function productRoutes(app: FastifyInstance): Promise<void> {
 
       const product = await withMerchantContext(app.db, merchantId, async (tx) => {
         await assertCategory(tx, merchantId, fields.categoryId);
-        await assertWholesaleAllowed(tx, merchantId, wholesaleTiers);
+        const wholesaleEnabled = fields.wholesaleEnabled ?? wholesaleTiers.length > 0;
+        await assertWholesaleAllowed(
+          tx,
+          merchantId,
+          wholesaleEnabled || wholesaleTiers.length > 0,
+          {
+            wholesaleEnabled,
+            isWholesaleOnly: fields.isWholesaleOnly,
+          },
+        );
         const last = await tx.product.aggregate({
           where: { merchantId, deletedAt: null },
           _max: { sortOrder: true },
@@ -270,6 +365,7 @@ export async function productRoutes(app: FastifyInstance): Promise<void> {
         const p = await tx.product.create({
           data: {
             ...fields,
+            wholesaleEnabled,
             merchantId,
             basePriceCentavos: BigInt(fields.basePriceCentavos),
             compareAtPriceCentavos:
@@ -324,7 +420,20 @@ export async function productRoutes(app: FastifyInstance): Promise<void> {
         const current = await loadProduct(tx, merchantId, productId);
         if (fields.categoryId !== undefined)
           await assertCategory(tx, merchantId, fields.categoryId);
-        await assertWholesaleAllowed(tx, merchantId, wholesaleTiers);
+        if (fields.isAvailable && current.archivedAt) {
+          throw new AppError('CONFLICT', 'Restore this product before selling it');
+        }
+        // Sending tiers turns wholesale on, unless the caller says otherwise.
+        if (wholesaleTiers?.length) fields.wholesaleEnabled ??= true;
+        await assertWholesaleAllowed(
+          tx,
+          merchantId,
+          Boolean(fields.wholesaleEnabled || wholesaleTiers?.length),
+          {
+            wholesaleEnabled: fields.wholesaleEnabled ?? current.wholesaleEnabled,
+            isWholesaleOnly: fields.isWholesaleOnly ?? current.isWholesaleOnly,
+          },
+        );
         assertTierIndexes(wholesaleTiers, variants?.length ?? current.variants.length);
 
         const { count } = await tx.product.updateMany({
@@ -381,6 +490,27 @@ export async function productRoutes(app: FastifyInstance): Promise<void> {
         await syncKeyProductAutoPause(tx, merchantId);
       });
       return reply.status(204).send(null);
+    },
+  );
+
+  r.post(
+    '/:merchantId/products/bulk',
+    {
+      schema: {
+        tags,
+        params,
+        body: bulkProductsInputSchema,
+        response: { 200: bulkProductsResultSchema },
+      },
+      preHandler: requireMerchantPermission('catalog.edit'),
+    },
+    async (req) => {
+      const { merchantId } = req.params;
+      return withMerchantContext(app.db, merchantId, async (tx) => {
+        const updated = await bulkUpdate(tx, merchantId, req.body);
+        await syncKeyProductAutoPause(tx, merchantId);
+        return { updated };
+      });
     },
   );
 

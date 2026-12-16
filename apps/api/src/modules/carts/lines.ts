@@ -3,7 +3,7 @@ import { isVisibleOnMenu } from '@ebalangay/shared';
 import type { Db, Tx } from '../../db.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { loadSchedules } from '../browse/service.js';
-import { productInclude } from '../catalog/service.js';
+import { productInclude, sellsWholesale } from '../catalog/service.js';
 import { loadFlashDiscounts } from '../flash-sales/pricing.js';
 import type { PricingLineInput } from '../pricing/engine.js';
 
@@ -61,7 +61,7 @@ export interface ResolvedLine {
 
 const lineInclude = {
   ...productInclude,
-  category: { select: { isActive: true } },
+  category: { select: { isActive: true, parent: { select: { isActive: true } } } },
 } satisfies Prisma.ProductInclude;
 type LineProduct = Prisma.ProductGetPayload<{ include: typeof lineInclude }>;
 type Schedules = Awaited<ReturnType<Awaited<ReturnType<typeof loadSchedules>>>>;
@@ -73,6 +73,7 @@ function resolveOne(
   sel: LineSelection,
   schedules: Schedules,
   now: Date,
+  isWholesaleBuyer: boolean,
 ): ResolvedLine {
   const out: ResolvedLine = {
     selection: sel,
@@ -93,7 +94,13 @@ function resolveOne(
     out.problem = problem;
     return out;
   };
-  if (!p || p.deletedAt || !p.isAvailable || (p.category && !p.category.isActive)) {
+  if (
+    !p ||
+    p.deletedAt ||
+    !p.isAvailable ||
+    (p.category && (!p.category.isActive || p.category.parent?.isActive === false)) ||
+    (p.isWholesaleOnly && !(isWholesaleBuyer && sellsWholesale(p)))
+  ) {
     return fail('PRODUCT_UNAVAILABLE');
   }
 
@@ -108,9 +115,13 @@ function resolveOne(
   } else if (sel.variantId) {
     return fail('VARIANT_INVALID');
   }
-  out.pricing.wholesaleTiers = p.wholesalePrices
-    .filter((w) => w.variantId === sel.variantId)
-    .map((w) => ({ minQty: w.minQty, unitPriceCentavos: Number(w.unitPriceCentavos) }));
+  // A variant without tiers of its own uses the product's.
+  const own = p.wholesalePrices.filter((w) => w.variantId === sel.variantId);
+  const tiers = own.length ? own : p.wholesalePrices.filter((w) => w.variantId === null);
+  out.pricing.wholesaleTiers = (sellsWholesale(p) ? tiers : []).map((w) => ({
+    minQty: w.minQty,
+    unitPriceCentavos: Number(w.unitPriceCentavos),
+  }));
 
   // Modifiers: every option must belong to this product; each group's min/max must hold.
   const chosen = new Set(sel.modifierOptionIds);
@@ -151,6 +162,8 @@ export async function resolveLines(
   now: Date,
   /** Flash sales count when the order is made, even for one scheduled for later. */
   pricedAt: Date = now,
+  /** Wholesale-only products are for these buyers. */
+  isWholesaleBuyer = false,
 ): Promise<ResolvedLine[]> {
   const ids = [...new Set(selections.map((s) => s.productId))];
   const rows = ids.length
@@ -158,7 +171,9 @@ export async function resolveLines(
     : [];
   const byId = new Map(rows.map((r) => [r.id, r]));
   const schedules = (await loadSchedules(db, [merchantId]))(merchantId);
-  const lines = selections.map((sel) => resolveOne(byId.get(sel.productId), sel, schedules, now));
+  const lines = selections.map((sel) =>
+    resolveOne(byId.get(sel.productId), sel, schedules, now, isWholesaleBuyer),
+  );
   const flashOf = await loadFlashDiscounts(db, [merchantId], pricedAt);
   for (const l of lines) l.pricing.flash = flashOf(l.selection.productId);
 

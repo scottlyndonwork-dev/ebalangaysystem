@@ -97,6 +97,8 @@ export async function proposeReplacement(
       },
     ],
     args.now ?? new Date(),
+    args.now ?? new Date(),
+    o.type === 'wholesale',
   );
   if (!line || line.problem) {
     const problem = line?.problem ?? 'PRODUCT_UNAVAILABLE';

@@ -24,12 +24,13 @@ const categoryParams = params.extend({ categoryId: z.uuid() });
 const scheduleParams = params.extend({ scheduleId: z.uuid() });
 
 const categoryInclude = {
-  _count: { select: { products: { where: { deletedAt: null } } } },
+  _count: { select: { products: { where: { deletedAt: null, archivedAt: null } } } },
 } as const;
 
 type CategoryRow = {
   id: string;
   merchantId: string;
+  parentId: string | null;
   name: string;
   sortOrder: number;
   isActive: boolean;
@@ -39,6 +40,7 @@ type CategoryRow = {
 const toCategory = (c: CategoryRow) => ({
   id: c.id,
   merchantId: c.merchantId,
+  parentId: c.parentId,
   name: c.name,
   sortOrder: c.sortOrder,
   isActive: c.isActive,
@@ -66,6 +68,28 @@ const toSchedule = (s: ScheduleRow) => ({
   categoryIds: s.categoryIds,
   isActive: s.isActive,
 });
+
+/** Subcategories are one level deep. */
+async function assertParent(
+  tx: Tx,
+  merchantId: string,
+  parentId: string | null | undefined,
+  categoryId?: string,
+) {
+  if (!parentId) return;
+  const fail = (message: string) =>
+    new AppError('VALIDATION_FAILED', message, { field: 'parentId' });
+  if (parentId === categoryId) throw fail('A category cannot be inside itself');
+  const parent = await tx.category.findFirst({
+    where: { id: parentId, merchantId },
+    select: { parentId: true },
+  });
+  if (!parent) throw fail('Unknown category');
+  if (parent.parentId) throw fail('A subcategory cannot have subcategories');
+  if (categoryId && (await tx.category.count({ where: { parentId: categoryId } }))) {
+    throw fail('Move its subcategories out first');
+  }
+}
 
 async function assertOwnIds(
   tx: Tx,
@@ -130,6 +154,7 @@ export async function categoryRoutes(app: FastifyInstance): Promise<void> {
     async (req, reply) => {
       const { merchantId } = req.params;
       const category = await withMerchantContext(app.db, merchantId, async (tx) => {
+        await assertParent(tx, merchantId, req.body.parentId);
         let { sortOrder } = req.body;
         if (sortOrder === undefined) {
           const last = await tx.category.aggregate({
@@ -161,7 +186,8 @@ export async function categoryRoutes(app: FastifyInstance): Promise<void> {
     },
     async (req) => {
       const { merchantId, categoryId } = req.params;
-      return withMerchantContext(app.db, merchantId, async (tx) => {
+      const updated = await withMerchantContext(app.db, merchantId, async (tx) => {
+        await assertParent(tx, merchantId, req.body.parentId, categoryId);
         const { count } = await tx.category.updateMany({
           where: { id: categoryId, merchantId },
           data: req.body,
@@ -173,10 +199,14 @@ export async function categoryRoutes(app: FastifyInstance): Promise<void> {
         });
         return toCategory(c);
       });
+      // Schedules on a parent cover its subcategories.
+      if (req.body.parentId !== undefined)
+        await invalidateMenuCache(app.redis, merchantId, req.log);
+      return updated;
     },
   );
 
-  /** Products in the category stay, uncategorised. */
+  /** Products in the category stay, uncategorised; its subcategories move to the top level. */
   r.delete(
     '/:merchantId/categories/:categoryId',
     {
@@ -188,10 +218,14 @@ export async function categoryRoutes(app: FastifyInstance): Promise<void> {
       await withMerchantContext(app.db, merchantId, async (tx) => {
         const { count } = await tx.category.deleteMany({ where: { id: categoryId, merchantId } });
         if (count === 0) throw new AppError('NOT_FOUND', 'Category not found');
+        // A schedule with nothing left in it would mean "the whole menu": turn it off instead.
         await tx.$executeRaw`
-          UPDATE menu_schedules SET category_ids = array_remove(category_ids, ${categoryId}::uuid)
+          UPDATE menu_schedules SET category_ids = array_remove(category_ids, ${categoryId}::uuid),
+            is_active = is_active
+              AND (cardinality(category_ids) > 1 OR cardinality(product_ids) > 0)
           WHERE merchant_id = ${merchantId}::uuid AND ${categoryId}::uuid = ANY(category_ids)`;
       });
+      await invalidateMenuCache(app.redis, merchantId, req.log);
       return reply.status(204).send(null);
     },
   );

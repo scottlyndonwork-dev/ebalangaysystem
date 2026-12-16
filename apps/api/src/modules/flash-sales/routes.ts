@@ -21,6 +21,7 @@ import type { ZodTypeProvider } from '../../lib/zod-provider.js';
 import { authOf, requireMerchantPermission } from '../../plugins/auth.js';
 import { type ProductHitRow, toProductHits } from '../browse/search.js';
 import {
+  categoryIsLive,
   decodeKeyset,
   deliversTo,
   distanceTo,
@@ -95,7 +96,7 @@ export async function flashSaleRoutes(app: FastifyInstance): Promise<void> {
       const where = [
         deliversTo(zoneId, q.lat, q.lng),
         Prisma.sql`fm.event_id = ${sale.id}::uuid`,
-        Prisma.sql`(c.id IS NULL OR c.is_active)`,
+        categoryIsLive,
         productConditions({}),
       ];
       // Biggest discount first.

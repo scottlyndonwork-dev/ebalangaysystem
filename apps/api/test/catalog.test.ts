@@ -8,6 +8,7 @@ import {
   type Product,
   type ProductCategory,
   type StockMovement,
+  toManilaParts,
   type UserRole,
 } from '@ebalangay/shared';
 import sharp from 'sharp';
@@ -641,5 +642,256 @@ describe('CSV import', () => {
     expect(cats.map((c) => c.name).sort()).toEqual(['Drinks', 'Kakanin']);
     // Taho is a key product imported at 0 stock → store auto-paused.
     expect((await merchantOf(s.merchantId)).autoPausedReason).toBe('key_product_sold_out');
+  });
+
+  it('imports the good rows of a 200-row file and reports the 3 bad ones', async () => {
+    const s = await store();
+    const rows = Array.from({ length: 200 }, (_, i) => `Item ${i},${i + 1}.50,S${i},Meals > Rice`);
+    rows[9] = ',10,S9,Meals'; // line 11: no name
+    rows[99] = 'Bad price,ten pesos,S99,Only Here'; // line 101
+    rows[199] = 'Adobo, spicy,120,S199,Meals'; // line 201: comma without quotes
+    const csv = ['name,price,sku,category', ...rows].join('\r\n');
+
+    const dry = (await upload(s, csv, '?dryRun=true').expect(200)).body as CatalogImportReport;
+    expect(dry).toMatchObject({ applied: false, rowCount: 200, invalidRows: 3, created: 197 });
+    expect([...new Set(dry.errors.map((e) => e.line))]).toEqual([11, 101, 201]);
+    expect((await upload(s, csv).expect(200)).body).toMatchObject({ applied: false });
+    expect(await ctx.app.db.product.count({ where: { merchantId: s.merchantId } })).toBe(0);
+
+    const done = (await upload(s, csv, '?skipInvalid=true').expect(200))
+      .body as CatalogImportReport;
+    expect(done).toMatchObject({ applied: true, invalidRows: 3, created: 197 });
+    expect(done.errors).toEqual(dry.errors);
+    expect(await ctx.app.db.product.count({ where: { merchantId: s.merchantId } })).toBe(197);
+    // The bad row's category is not made; the subcategory sits under its parent.
+    const cats = await ctx.app.db.category.findMany({
+      where: { merchantId: s.merchantId },
+      include: { parent: true },
+    });
+    expect(cats.map((c) => [c.name, c.parent?.name ?? null]).sort()).toEqual([
+      ['Meals', null],
+      ['Rice', 'Meals'],
+    ]);
+  });
+
+  it('exports what it can import again', async () => {
+    const s = await store();
+    const csv = [
+      'name,price,sku,category,description,featured,track_inventory,stock',
+      '"Halo-halo, ""special""",99.05,H1,Desserts > Cold,"Line 1\nLine 2",true,true,4',
+      "'=Sum,5,H2,,,,,",
+    ].join('\n');
+    const first = (await upload(s, csv).expect(200)).body as CatalogImportReport;
+    expect(first).toMatchObject({ applied: true, created: 2 });
+    const get = async () =>
+      (await api().get(`${s.base}/catalog/export`).set(auth(s.owner)).expect(200)).text;
+    const exported = await get();
+    expect(exported).toContain('"Halo-halo, ""special""",99.05,H1,Desserts > Cold');
+    expect(exported).toContain("'=Sum,5.00,H2");
+    const again = (await upload(s, exported).expect(200)).body as CatalogImportReport;
+    expect(again).toMatchObject({ applied: true, created: 0, updated: 2, categoriesCreated: 0 });
+    expect(await get()).toBe(exported);
+    expect(
+      await ctx.app.db.product.findFirst({ where: { merchantId: s.merchantId, sku: 'H2' } }),
+    ).toMatchObject({ name: '=Sum' });
+    await api().get(`${s.base}/catalog/export`).set(auth(s.cashier)).expect(403);
+  });
+});
+
+describe('subcategories', () => {
+  const make = async (s: Store, name: string, parentId: string | null = null, status = 201) =>
+    (
+      await api()
+        .post(`${s.base}/categories`)
+        .set(auth(s.owner))
+        .send({ name, parentId })
+        .expect(status)
+    ).body as ProductCategory;
+  const publicNames = async (s: Store) =>
+    (
+      (await api().get(`/v1/stores/${s.merchantId}/products`).expect(200)).body as CursorPage<{
+        name: string;
+      }>
+    ).items.map((p) => p.name);
+
+  it('nests one level, and a parent covers what is inside it', async () => {
+    const s = await store();
+    const other = await store();
+    const meals = await make(s, 'Meals');
+    const rice = await make(s, 'Rice meals', meals.id);
+    expect(rice.parentId).toBe(meals.id);
+    await make(s, 'Too deep', rice.id, 400);
+    await make(s, 'Not mine', (await make(other, 'Theirs')).id, 400);
+    const patch = (id: string, body: object) =>
+      api().patch(`${s.base}/categories/${id}`).set(auth(s.owner)).send(body);
+    await patch(meals.id, { parentId: meals.id }).expect(400);
+    const drinks = await make(s, 'Drinks');
+    await patch(meals.id, { parentId: drinks.id }).expect(400);
+
+    await createProduct(s, { name: 'Tapsilog', basePriceCentavos: 9000, categoryId: rice.id });
+    const inMeals = await api()
+      .get(`${s.base}/products?categoryId=${meals.id}`)
+      .set(auth(s.owner))
+      .expect(200);
+    expect((inMeals.body as CursorPage<Product>).items).toHaveLength(1);
+    const menu = (await api().get(`/v1/stores/${s.merchantId}/categories`).expect(200))
+      .body as CursorPage<{ name: string; parentId: string | null; productCount: number }>;
+    expect(menu.items).toMatchObject([
+      { name: 'Meals', parentId: null, productCount: 1 },
+      { name: 'Rice meals', parentId: meals.id, productCount: 1 },
+    ]);
+
+    // Turning the parent off hides the subcategory's products too.
+    await patch(meals.id, { isActive: false }).expect(200);
+    expect(await publicNames(s)).toEqual([]);
+    await patch(meals.id, { isActive: true }).expect(200);
+    expect(await publicNames(s)).toEqual(['Tapsilog']);
+
+    // A schedule on the parent covers it as well: this one ended a moment after midnight.
+    const day = toManilaParts(new Date()).dayOfWeek;
+    const schedule = await api()
+      .post(`${s.base}/menu-schedules`)
+      .set(auth(s.owner))
+      .send({
+        name: 'Other day',
+        dayOfWeek: (day + 3) % 7,
+        startTime: '10:00',
+        endTime: '15:00',
+        categoryIds: [meals.id],
+      })
+      .expect(201);
+    expect(await publicNames(s)).toEqual([]);
+
+    // Deleting the only category must not turn the schedule into "the whole menu".
+    await createProduct(s, { name: 'Kape', basePriceCentavos: 3000 });
+    await api().delete(`${s.base}/categories/${meals.id}`).set(auth(s.owner)).expect(204);
+    expect((await publicNames(s)).sort()).toEqual(['Kape', 'Tapsilog']);
+    const left = await ctx.app.db.menuSchedule.findUniqueOrThrow({
+      where: { id: (schedule.body as MenuSchedule).id },
+    });
+    expect(left).toMatchObject({ isActive: false, categoryIds: [] });
+  });
+});
+
+describe('filters, bulk changes and archive', () => {
+  it('filters by status, stock and flags, and sorts', async () => {
+    const s = await store();
+    const mk = (name: string, price: number, body: object = {}) =>
+      createProduct(s, { name, basePriceCentavos: price, ...body });
+    await mk('B untracked', 300, { isFeatured: true });
+    await mk('C plenty', 200, { trackInventory: true, initialStock: 50 });
+    await mk('A low', 100, { trackInventory: true, initialStock: 2 });
+    await mk('D out', 400, { trackInventory: true, isAvailable: false });
+    const list = async (qs: string) =>
+      (
+        (await api().get(`${s.base}/products?${qs}`).set(auth(s.owner)).expect(200))
+          .body as CursorPage<Product>
+      ).items.map((p) => p.name[0]);
+    expect(await list('stock=in')).toEqual(['B', 'C', 'A']);
+    expect(await list('stock=low')).toEqual(['A']);
+    expect(await list('stock=out')).toEqual(['D']);
+    expect(await list('status=inactive')).toEqual(['D']);
+    expect(await list('featured=true')).toEqual(['B']);
+    expect(await list('sort=name')).toEqual(['A', 'B', 'C', 'D']);
+    expect(await list('sort=price_desc')).toEqual(['D', 'B', 'C', 'A']);
+    expect(await list('sort=newest&limit=2')).toEqual(['D', 'A']);
+  });
+
+  it('changes many at once, all or nothing, and keeps archived products off sale', async () => {
+    const s = await store();
+    const other = await store();
+    const a = await createProduct(s, { name: 'A', basePriceCentavos: 100, sku: 'A1' });
+    const b = await createProduct(s, { name: 'B', basePriceCentavos: 100 });
+    const theirs = await createProduct(other, { name: 'X', basePriceCentavos: 100 });
+    const bulk = (body: object, token = s.owner) =>
+      api().post(`${s.base}/products/bulk`).set(auth(token)).send(body);
+    const row = (id: string) => ctx.app.db.product.findUniqueOrThrow({ where: { id } });
+
+    await bulk({ action: 'deactivate', ids: [a.id, theirs.id] }).expect(400);
+    expect((await row(a.id)).isAvailable).toBe(true);
+    await bulk({ action: 'deactivate', ids: [a.id] }, s.cashier).expect(403);
+    const off = await bulk({ action: 'deactivate', ids: [a.id, b.id] }).expect(200);
+    expect(off.body).toEqual({ updated: 2 });
+
+    await bulk({ action: 'archive', ids: [a.id] }).expect(200);
+    const names = async (qs = '') =>
+      (
+        (await api().get(`${s.base}/products${qs}`).set(auth(s.owner)).expect(200))
+          .body as CursorPage<Product>
+      ).items.map((p) => p.name);
+    expect(await names()).toEqual(['B']);
+    expect(await names('?status=archived')).toEqual(['A']);
+    // No way back on sale except restoring it.
+    await bulk({ action: 'activate', ids: [a.id] }).expect(409);
+    const { version } = await row(a.id);
+    await api()
+      .patch(`${s.base}/products/${a.id}`)
+      .set(auth(s.owner))
+      .send({ version, isAvailable: true })
+      .expect(409);
+    const csv = Buffer.from('sku,available\nA1,true');
+    const report = await api()
+      .post(`${s.base}/catalog/import`)
+      .set(auth(s.owner))
+      .attach('file', csv, 'c.csv')
+      .expect(200);
+    expect(report.body).toMatchObject({ applied: false, errors: [{ line: 2, column: 'sku' }] });
+
+    await bulk({ action: 'restore', ids: [a.id] }).expect(200);
+    expect(await row(a.id)).toMatchObject({ archivedAt: null, isAvailable: false });
+    await bulk({ action: 'delete', ids: [a.id, b.id] }).expect(200);
+    expect(await names()).toEqual([]);
+    expect((await row(a.id)).deletedAt).not.toBeNull();
+  });
+});
+
+describe('wholesale switch', () => {
+  it('opens wholesale to any store that turns it on, and keeps wholesale-only items private', async () => {
+    const s = await store();
+    const body = {
+      name: 'Sack of rice',
+      basePriceCentavos: 250_000,
+      isWholesaleOnly: true,
+      wholesaleTiers: [{ minQuantity: 10, unitPriceCentavos: 200_000 }],
+    };
+    const post = (b: object) => api().post(`${s.base}/products`).set(auth(s.owner)).send(b);
+    await post(body).expect(403);
+    const settings = (b: object) => api().patch(s.base).set(auth(s.owner)).send(b).expect(200);
+    expect((await settings({ wholesaleEnabled: true })).body).toMatchObject({
+      wholesaleEnabled: true,
+    });
+    await post({ ...body, wholesaleEnabled: false }).expect(400);
+    const p = (await post(body).expect(201)).body as Product;
+    expect(p).toMatchObject({ wholesaleEnabled: true, isWholesaleOnly: true });
+
+    // A wholesale buyer is the owner of a verified, active store.
+    const buyerStore = await store();
+    await ctx.app.db.merchant.update({
+      where: { id: buyerStore.merchantId },
+      data: { verifiedBadge: true },
+    });
+    const shopper = tokenFor(
+      (await ctx.app.db.user.create({ data: { phone: randomPhone(), roles: ['customer'] } })).id,
+    );
+    const see = (token?: string) => {
+      const req = api().get(`/v1/stores/${s.merchantId}/products/${p.id}`);
+      return token ? req.set(auth(token)) : req;
+    };
+    const addToCart = (token: string) =>
+      api()
+        .post('/v1/carts/items')
+        .set(auth(token))
+        .send({ merchantId: s.merchantId, productId: p.id, quantity: 10 });
+    await see().expect(404);
+    await see(shopper).expect(404);
+    expect((await see(buyerStore.owner).expect(200)).body).toMatchObject({
+      isWholesaleOnly: true,
+      wholesaleTiers: [{ minQuantity: 10 }],
+    });
+    await addToCart(shopper).expect(404);
+
+    await settings({ wholesaleEnabled: false });
+    await see(buyerStore.owner).expect(404);
+    await addToCart(buyerStore.owner).expect(404);
   });
 });

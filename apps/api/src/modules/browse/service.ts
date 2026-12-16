@@ -10,7 +10,8 @@ import { z } from 'zod';
 import type { Db, Tx } from '../../db.js';
 import { Prisma } from '../../generated/prisma/client.js';
 import { AppError } from '../../lib/errors.js';
-import { type ProductRow, toProduct } from '../catalog/service.js';
+import { withSubcategories } from '../catalog/menu-cache.js';
+import { type ProductRow, sellsWholesale, toProduct } from '../catalog/service.js';
 import { type FlashDiscount, flashPrice } from '../flash-sales/pricing.js';
 import { availabilityOf, profileInclude, type MerchantWithProfile } from '../merchants/service.js';
 import type { StoreDeliveryEstimate } from '../pricing/context.js';
@@ -155,9 +156,13 @@ export interface ProductFilters {
   inStock?: boolean | undefined;
 }
 
-/** Live, orderable product conditions + optional filters, for alias `p`. */
+/** Category alias `c` (left-joined) and its parent are not switched off. */
+export const categoryIsLive = Prisma.sql`(c.id IS NULL OR (c.is_active AND NOT EXISTS (
+  SELECT 1 FROM categories cp WHERE cp.id = c.parent_id AND NOT cp.is_active)))`;
+
+/** Live, orderable product conditions + optional filters, for alias `p`. Never wholesale-only. */
 export function productConditions(f: ProductFilters, q?: string): Prisma.Sql {
-  const parts = [Prisma.sql`p.deleted_at IS NULL AND p.is_available`];
+  const parts = [Prisma.sql`p.deleted_at IS NULL AND p.is_available AND NOT p.is_wholesale_only`];
   if (f.dietary?.length) parts.push(Prisma.sql`p.dietary_tags && ${f.dietary}::text[]`);
   if (f.budget) parts.push(Prisma.sql`p.base_price_centavos <= ${BUDGET_PRICE_CENTAVOS}`);
   if (f.inStock) parts.push(inStockSql());
@@ -227,7 +232,8 @@ export async function loadSchedules(db: Db | Tx, merchantIds: string[]) {
       })
     : [];
   const by = new Map<string, typeof rows>();
-  for (const r of rows) by.set(r.merchantId, [...(by.get(r.merchantId) ?? []), r]);
+  for (const r of await withSubcategories(db, rows))
+    by.set(r.merchantId, [...(by.get(r.merchantId) ?? []), r]);
   return (merchantId: string) => by.get(merchantId) ?? [];
 }
 
@@ -252,6 +258,8 @@ export function toPublicProduct(row: ProductRow, flash: FlashDiscount | null): P
     },
     compareAtPriceCentavos: p.compareAtPriceCentavos,
     dietaryTags: p.dietaryTags,
+    isFeatured: p.isFeatured,
+    isWholesaleOnly: p.isWholesaleOnly,
     isSoldOut: p.isSoldOut,
     isLowStock:
       isLowStock || p.variants.some((v) => v.isAvailable && v.stock?.isLow && !v.stock.isSoldOut),
@@ -265,7 +273,7 @@ export function toPublicProduct(row: ProductRow, flash: FlashDiscount | null): P
       isLowStock: v.stock ? v.stock.isLow && !v.stock.isSoldOut : false,
     })),
     modifierGroups: p.modifierGroups,
-    wholesaleTiers: p.wholesaleTiers,
+    wholesaleTiers: sellsWholesale(row) ? p.wholesaleTiers : [],
   };
 }
 
@@ -287,6 +295,8 @@ export function toCard(row: ProductRow, flash: FlashDiscount | null): ProductCar
     flashSale: p.flashSale,
     compareAtPriceCentavos: p.compareAtPriceCentavos,
     dietaryTags: p.dietaryTags,
+    isFeatured: p.isFeatured,
+    isWholesaleOnly: p.isWholesaleOnly,
     isSoldOut: p.isSoldOut,
     isLowStock: p.isLowStock,
     hasOptions: p.variants.length > 0 || p.modifierGroups.length > 0,

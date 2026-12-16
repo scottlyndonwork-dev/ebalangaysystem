@@ -6,6 +6,7 @@ import { priceLine, toPriceBreakdown } from '../pricing/engine.js';
 import { LINE_PROBLEM_MESSAGES, type LineSelection, resolveLines } from './lines.js';
 import {
   type CartQuote,
+  isWholesaleBuyer,
   loadAddress,
   loadMerchantForCart,
   quoteCart,
@@ -144,10 +145,18 @@ export function memberShares(
 export async function assertSelectable(
   db: Db | Tx,
   merchantId: string,
+  userId: string,
   sel: Omit<LineSelection, 'key'>,
   now = new Date(),
 ): Promise<void> {
-  const [line] = await resolveLines(db, merchantId, [{ ...sel, key: 'new' }], now);
+  const [line] = await resolveLines(
+    db,
+    merchantId,
+    [{ ...sel, key: 'new' }],
+    now,
+    now,
+    await isWholesaleBuyer(db, userId),
+  );
   if (!line?.problem) return;
   const message = LINE_PROBLEM_MESSAGES[line.problem];
   if (line.problem === 'OUT_OF_STOCK') throw new AppError('OUT_OF_STOCK', message);

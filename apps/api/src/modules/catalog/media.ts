@@ -18,7 +18,7 @@ import { assertImage, MAX_INPUT_PIXELS } from '../../lib/image.js';
 import { readFile } from '../../lib/upload.js';
 import type { ZodTypeProvider } from '../../lib/zod-provider.js';
 import { authOf, requireMerchantPermission } from '../../plugins/auth.js';
-import { applyImport, parseImport } from './import.js';
+import { applyImport, exportCatalog, parseImport } from './import.js';
 import { loadProduct, toProduct } from './service.js';
 
 const tags = ['catalog'];
@@ -188,8 +188,9 @@ export async function catalogMediaRoutes(app: FastifyInstance): Promise<void> {
   );
 
   /**
-   * Bulk CSV import. All rows are validated first; any error → nothing is written and every row
-   * error is reported. `?dryRun=true` validates only.
+   * Bulk CSV import. All rows are validated first and every row error is reported. Any error →
+   * nothing is written, unless `?skipInvalid=true`: then the good rows are, all together.
+   * `?dryRun=true` validates only.
    */
   r.post(
     '/:merchantId/catalog/import',
@@ -211,14 +212,32 @@ export async function catalogMediaRoutes(app: FastifyInstance): Promise<void> {
         merchantId,
         async (tx) => {
           const plan = await parseImport(tx, merchantId, csv);
-          if (plan.errors.length || req.query.dryRun) {
+          const { dryRun, skipInvalid } = req.query;
+          const blocked = plan.errors.length > 0 && !(skipInvalid && plan.rows.length > 0);
+          if (dryRun || blocked) {
             return { ...plan.summary, applied: false, errors: plan.errors };
           }
           await applyImport(tx, merchantId, plan, actorUserId);
-          return { ...plan.summary, applied: true, errors: [] };
+          return { ...plan.summary, applied: true, errors: plan.errors };
         },
         { timeout: 120_000 },
       );
+    },
+  );
+
+  r.get(
+    '/:merchantId/catalog/export',
+    { schema: { tags, params }, preHandler: requireMerchantPermission('catalog.edit') },
+    async (req, reply) => {
+      const { merchantId } = req.params;
+      const csv = await withMerchantContext(app.db, merchantId, (tx) =>
+        exportCatalog(tx, merchantId),
+      );
+      return reply
+        .header('content-type', 'text/csv; charset=utf-8')
+        .header('content-disposition', 'attachment; filename="catalog.csv"')
+        .header('cache-control', 'no-store')
+        .send(csv);
     },
   );
 }

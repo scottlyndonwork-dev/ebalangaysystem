@@ -185,7 +185,15 @@ export async function loadMerchantForCart(db: Db | Tx, merchantId: string, now: 
 
 export async function quoteCart(db: Db | Tx, o: QuoteOptions): Promise<CartQuote> {
   const settings = await loadPricingSettings(db);
-  const lines = await resolveLines(db, o.merchant.id, o.selections, o.at ?? o.now, o.now);
+  const isWholesaleEligible = await isWholesaleBuyer(db, o.userId);
+  const lines = await resolveLines(
+    db,
+    o.merchant.id,
+    o.selections,
+    o.at ?? o.now,
+    o.now,
+    isWholesaleEligible,
+  );
   const issues: PricingIssue[] = [];
   const add = (code: string, blocking: boolean) => {
     if (!issues.some((i) => i.code === code)) issues.push({ code, blocking });
@@ -226,7 +234,6 @@ export async function quoteCart(db: Db | Tx, o: QuoteOptions): Promise<CartQuote
   const voucherUses = voucher
     ? await db.voucherRedemption.count({ where: { voucherId: voucher.id, userId: o.userId } })
     : 0;
-  const isWholesaleEligible = await isWholesaleBuyer(db, o.userId);
 
   const commissionBps = await resolveCommissionBps(db, o.merchant, settings);
 

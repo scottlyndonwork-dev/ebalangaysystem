@@ -25,6 +25,7 @@ interface ImportRow {
   compareAtPriceCentavos?: number;
   isAvailable?: boolean;
   isKey?: boolean;
+  isFeatured?: boolean;
   dietaryTags?: DietaryTag[];
   trackInventory?: boolean;
   stock?: number;
@@ -33,10 +34,18 @@ interface ImportRow {
 }
 
 export interface ImportPlan {
+  /** Rows without errors. */
   rows: ImportRow[];
+  /** Paths as typed, parents before their subcategories. */
   newCategories: string[];
   errors: ImportRowError[];
-  summary: { rowCount: number; created: number; updated: number; categoriesCreated: number };
+  summary: {
+    rowCount: number;
+    invalidRows: number;
+    created: number;
+    updated: number;
+    categoriesCreated: number;
+  };
 }
 
 const BOOL: Record<string, boolean> = {
@@ -50,10 +59,19 @@ const BOOL: Record<string, boolean> = {
   '0': false,
 };
 
+/** "Meals > Rice meals" → ["Meals", "Rice meals"]. */
+const categoryPath = (cell: string) => cell.split('>').map((part) => part.trim());
+const pathKey = (path: readonly string[]) => path.join('>').toLowerCase();
+
+/** Cells that a spreadsheet would run as a formula are exported with a leading quote. */
+const UNSAFE_CELL = /^[=+\-@\t\r]/;
+const unquote = (cell: string) =>
+  cell.startsWith("'") && UNSAFE_CELL.test(cell.slice(1)) ? cell.slice(1) : cell;
+
 const LIMITS: Partial<Record<Column, number>> = {
   name: 120,
   sku: 64,
-  category: 80,
+  category: 163,
   description: 2000,
 };
 
@@ -61,7 +79,7 @@ function parseRow(record: Record<string, string>, line: number, errors: ImportRo
   const row: ImportRow = { line };
   const fail = (column: Column, message: string) => errors.push({ line, column, message });
   const cell = (c: Column) => {
-    const v = record[c]?.trim();
+    const v = unquote(record[c]?.trim() ?? '');
     if (!v) return undefined;
     const max = LIMITS[c];
     if (max && v.length > max) {
@@ -94,10 +112,18 @@ function parseRow(record: Record<string, string>, line: number, errors: ImportRo
   row.priceCentavos = money('price');
   row.sku = cell('sku');
   row.category = cell('category');
+  if (row.category !== undefined) {
+    const path = categoryPath(row.category);
+    if (path.length > 2 || path.some((part) => !part || part.length > 80)) {
+      fail('category', 'Use "Meals" or "Meals > Rice meals" (max 80 characters each)');
+      row.category = undefined;
+    }
+  }
   row.description = cell('description');
   row.compareAtPriceCentavos = money('compare_at_price');
   row.isAvailable = bool('available');
   row.isKey = bool('is_key');
+  row.isFeatured = bool('featured');
   row.trackInventory = bool('track_inventory');
 
   const tags = cell('dietary_tags');
@@ -122,6 +148,34 @@ function parseRow(record: Record<string, string>, line: number, errors: ImportRo
   return row;
 }
 
+interface ParsedRecord {
+  record: Record<string, string>;
+  /** `lines`: the line the record ends on. `error`: its cell count differs from the header's. */
+  info: { lines: number; error?: { record?: string[] } };
+}
+
+/** Path key → id. A subcategory is also found by its own name when no top-level one has it. */
+async function categoryIds(tx: Tx, merchantId: string): Promise<Map<string, string>> {
+  const all = await tx.category.findMany({
+    where: { merchantId },
+    select: { id: true, name: true, parent: { select: { name: true } } },
+    orderBy: { id: 'asc' },
+  });
+  const ids = new Map<string, string>();
+  const add = (path: string[], id: string) => {
+    // Oldest wins when two differ only by case.
+    const key = pathKey(path);
+    if (!ids.has(key)) ids.set(key, id);
+  };
+  for (const c of all) if (!c.parent) add([c.name], c.id);
+  for (const c of all) {
+    if (!c.parent) continue;
+    add([c.parent.name, c.name], c.id);
+    add([c.name], c.id);
+  }
+  return ids;
+}
+
 /** Parse + validate everything against the current catalog. Never writes. */
 export async function parseImport(tx: Tx, merchantId: string, csv: Buffer): Promise<ImportPlan> {
   const errors: ImportRowError[] = [];
@@ -129,25 +183,27 @@ export async function parseImport(tx: Tx, merchantId: string, csv: Buffer): Prom
     rows: [],
     newCategories: [],
     errors,
-    summary: { rowCount: 0, created: 0, updated: 0, categoriesCreated: 0 },
+    summary: { rowCount: 0, invalidRows: 0, created: 0, updated: 0, categoriesCreated: 0 },
   };
 
-  let records: Record<string, string>[];
+  let records: ParsedRecord[];
   try {
     records = parse(csv, {
       bom: true,
       columns: (header: string[]) => header.map((h) => h.trim().toLowerCase()),
       skip_empty_lines: true,
       relax_quotes: false,
-      to_line: MAX_IMPORT_ROWS + 2,
-    }) as Record<string, string>[];
+      relax_column_count: true,
+      info: true,
+      to: MAX_IMPORT_ROWS + 1,
+    }) as unknown as ParsedRecord[];
   } catch (err) {
     const line = (err as { lines?: number }).lines ?? 1;
     errors.push({ line, column: null, message: `Unreadable CSV: ${(err as Error).message}` });
     return empty;
   }
 
-  const header = Object.keys(records[0] ?? {});
+  const header = Object.keys(records[0]?.record ?? {});
   const unknown = header.filter((h) => !KNOWN.has(h));
   if (unknown.length) {
     errors.push({ line: 1, column: null, message: `Unknown column(s): ${unknown.join(', ')}` });
@@ -160,8 +216,16 @@ export async function parseImport(tx: Tx, merchantId: string, csv: Buffer): Prom
   }
   if (errors.length) return empty;
 
-  // Line numbers assume one physical line per record (true unless cells contain newlines).
-  const rows = records.map((rec, i) => parseRow(rec, i + 2, errors));
+  const rows = records.map(({ record, info }) => {
+    if ((info.error?.record?.length ?? 0) > header.length) {
+      errors.push({
+        line: info.lines,
+        column: null,
+        message: 'Too many columns. Put text that has a comma inside "quotes"',
+      });
+    }
+    return parseRow(record, info.lines, errors);
+  });
 
   const skus = rows.flatMap((r) => (r.sku ? [r.sku] : []));
   const existing = skus.length
@@ -171,6 +235,7 @@ export async function parseImport(tx: Tx, merchantId: string, csv: Buffer): Prom
           id: true,
           sku: true,
           trackInventory: true,
+          archivedAt: true,
           _count: { select: { variants: true } },
         },
       })
@@ -195,6 +260,9 @@ export async function parseImport(tx: Tx, merchantId: string, csv: Buffer): Prom
     }
     const product = match?.length === 1 ? match[0] : undefined;
     row.existingId = product?.id;
+    if (product?.archivedAt) {
+      errors.push({ line, column: 'sku', message: 'This product is archived; restore it first' });
+    }
     if (!product) {
       if (row.name === undefined) errors.push({ line, column: 'name', message: 'Required' });
       if (row.priceCentavos === undefined) {
@@ -216,32 +284,37 @@ export async function parseImport(tx: Tx, merchantId: string, csv: Buffer): Prom
     }
   }
 
-  const categories = await tx.category.findMany({ where: { merchantId }, select: { name: true } });
-  const have = new Set(categories.map((c) => c.name.toLowerCase()));
+  const invalid = new Set(errors.map((e) => e.line));
+  const good = rows.filter((r) => !invalid.has(r.line));
+  const have = await categoryIds(tx, merchantId);
   const newCategories = new Map<string, string>();
-  for (const r of rows) {
-    const key = r.category?.toLowerCase();
-    if (r.category && key && !have.has(key) && !newCategories.has(key)) {
-      newCategories.set(key, r.category);
+  for (const r of good) {
+    if (!r.category) continue;
+    const path = categoryPath(r.category);
+    if (have.has(pathKey(path))) continue;
+    for (const part of path.length > 1 ? [path.slice(0, 1), path] : [path]) {
+      const key = pathKey(part);
+      if (!have.has(key) && !newCategories.has(key)) newCategories.set(key, part.join(' > '));
     }
   }
 
   errors.sort((a, b) => a.line - b.line);
-  const updated = rows.filter((r) => r.existingId).length;
+  const updated = good.filter((r) => r.existingId).length;
   return {
-    rows,
+    rows: good,
     newCategories: [...newCategories.values()],
     errors,
     summary: {
       rowCount: rows.length,
-      created: rows.length - updated,
+      invalidRows: rows.length - good.length,
+      created: good.length - updated,
       updated,
       categoriesCreated: newCategories.size,
     },
   };
 }
 
-/** Writes a validated plan. Runs in the caller's transaction, so it is all-or-nothing. */
+/** Writes a plan's good rows. Runs in the caller's transaction, so it is all-or-nothing. */
 export async function applyImport(
   tx: Tx,
   merchantId: string,
@@ -250,16 +323,19 @@ export async function applyImport(
 ): Promise<void> {
   const last = await tx.category.aggregate({ where: { merchantId }, _max: { sortOrder: true } });
   let catOrder = (last._max.sortOrder ?? -1) + 1;
-  for (const name of plan.newCategories) {
-    await tx.category.create({ data: { merchantId, name, sortOrder: catOrder++ } });
+  const catId = await categoryIds(tx, merchantId);
+  for (const cell of plan.newCategories) {
+    const path = categoryPath(cell);
+    const c = await tx.category.create({
+      data: {
+        merchantId,
+        name: path.at(-1) ?? '',
+        parentId: path.length > 1 ? (catId.get(pathKey(path.slice(0, 1))) ?? null) : null,
+        sortOrder: catOrder++,
+      },
+    });
+    catId.set(pathKey(path), c.id);
   }
-  const cats = await tx.category.findMany({
-    where: { merchantId },
-    select: { id: true, name: true },
-  });
-  const catId = new Map<string, string>();
-  // Oldest wins when two categories differ only by case.
-  for (const c of cats.reverse()) catId.set(c.name.toLowerCase(), c.id);
 
   const lastProduct = await tx.product.aggregate({
     where: { merchantId, deletedAt: null },
@@ -273,7 +349,7 @@ export async function applyImport(
       ...(row.priceCentavos !== undefined ? { basePriceCentavos: BigInt(row.priceCentavos) } : {}),
       ...(row.sku !== undefined ? { sku: row.sku } : {}),
       ...(row.category !== undefined
-        ? { categoryId: catId.get(row.category.toLowerCase()) ?? null }
+        ? { categoryId: catId.get(pathKey(categoryPath(row.category))) ?? null }
         : {}),
       ...(row.description !== undefined ? { description: row.description } : {}),
       ...(row.compareAtPriceCentavos !== undefined
@@ -281,6 +357,7 @@ export async function applyImport(
         : {}),
       ...(row.isAvailable !== undefined ? { isAvailable: row.isAvailable } : {}),
       ...(row.isKey !== undefined ? { isKey: row.isKey } : {}),
+      ...(row.isFeatured !== undefined ? { isFeatured: row.isFeatured } : {}),
       ...(row.dietaryTags !== undefined ? { dietaryTags: row.dietaryTags } : {}),
       ...(row.trackInventory !== undefined ? { trackInventory: row.trackInventory } : {}),
     };
@@ -317,4 +394,61 @@ export async function applyImport(
     }
   }
   await syncKeyProductAutoPause(tx, merchantId);
+}
+
+const csvCell = (v: string | number | boolean | null): string => {
+  if (v === null) return '';
+  const s = typeof v === 'string' && UNSAFE_CELL.test(v) ? `'${v}` : String(v);
+  return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+};
+const pesos = (centavos: bigint | null) =>
+  centavos === null ? null : `${centavos / 100n}.${String(centavos % 100n).padStart(2, '0')}`;
+
+/**
+ * The whole catalog in the import's own columns, so an edited export can be imported again
+ * (matched by SKU). Archived products are left out. Options and their prices don't fit in this
+ * format: such products show their base price and no stock.
+ */
+export async function exportCatalog(tx: Tx, merchantId: string): Promise<string> {
+  const lines = [CATALOG_IMPORT_COLUMNS.join(',')];
+  let after: string | undefined;
+  for (;;) {
+    const rows = await tx.product.findMany({
+      where: { merchantId, deletedAt: null, archivedAt: null },
+      include: {
+        category: { select: { name: true, parent: { select: { name: true } } } },
+        inventoryLevels: { where: { variantId: null }, select: { quantity: true } },
+        _count: { select: { variants: true } },
+      },
+      orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
+      take: 500,
+      ...(after ? { cursor: { id: after }, skip: 1 } : {}),
+    });
+    for (const p of rows) {
+      const cells: Record<Column, string | number | boolean | null> = {
+        name: p.name,
+        price: pesos(p.basePriceCentavos),
+        sku: p.sku,
+        category: p.category
+          ? [p.category.parent?.name, p.category.name].filter(Boolean).join(' > ')
+          : null,
+        description: p.description,
+        compare_at_price: pesos(p.compareAtPriceCentavos),
+        available: p.isAvailable,
+        is_key: p.isKey,
+        featured: p.isFeatured,
+        dietary_tags: p.dietaryTags.join('|'),
+        track_inventory: p.trackInventory,
+        stock:
+          p.trackInventory && p._count.variants === 0
+            ? (p.inventoryLevels[0]?.quantity ?? 0)
+            : null,
+      };
+      lines.push(CATALOG_IMPORT_COLUMNS.map((c) => csvCell(cells[c])).join(','));
+    }
+    after = rows.at(-1)?.id;
+    if (rows.length < 500) break;
+  }
+  // The mark makes Excel read ₱ and ñ correctly.
+  return `\ufeff${lines.join('\r\n')}\r\n`;
 }

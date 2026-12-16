@@ -108,9 +108,11 @@ export type PublicStore = z.infer<typeof publicStoreSchema>;
 
 export const publicCategorySchema = z.object({
   id: idSchema,
+  /** Set on subcategories; the parent is always in the list too. */
+  parentId: idSchema.nullable(),
   name: z.string(),
   sortOrder: z.number().int(),
-  /** Products visible on the menu right now. */
+  /** Products visible on the menu right now, subcategories included. */
   productCount: z.number().int().positive(),
 });
 export type PublicCategory = z.infer<typeof publicCategorySchema>;
@@ -142,6 +144,9 @@ export const productCardSchema = z.object({
   flashSale: itemFlashSaleSchema.nullable(),
   compareAtPriceCentavos: nonNegativeCentavosSchema.nullable(),
   dietaryTags: z.array(dietaryTagSchema),
+  isFeatured: z.boolean(),
+  /** Only wholesale buyers get to see these. */
+  isWholesaleOnly: z.boolean(),
   isSoldOut: z.boolean(),
   isLowStock: z.boolean(),
   /** Has variants or modifier groups: open the detail sheet before adding to cart. */
@@ -174,11 +179,14 @@ export const publicProductSchema = z.object({
   flashSale: itemFlashSaleSchema.nullable(),
   compareAtPriceCentavos: nonNegativeCentavosSchema.nullable(),
   dietaryTags: z.array(dietaryTagSchema),
+  isFeatured: z.boolean(),
+  /** Only wholesale buyers get to see these. */
+  isWholesaleOnly: z.boolean(),
   isSoldOut: z.boolean(),
   isLowStock: z.boolean(),
   variants: z.array(publicVariantSchema),
   modifierGroups: z.array(modifierGroupSchema),
-  /** Wholesale price breaks (supplier/wholesaler stores only). */
+  /** Wholesale price breaks; empty when the store or product doesn't sell wholesale. */
   wholesaleTiers: z.array(wholesaleTierSchema),
 });
 export type PublicProduct = z.infer<typeof publicProductSchema>;
@@ -186,7 +194,9 @@ export type PublicProduct = z.infer<typeof publicProductSchema>;
 export const storeProductsQuerySchema = cursorPageQuerySchema
   .extend(productFiltersSchema.shape)
   .extend({
+    /** A parent category includes its subcategories. */
     categoryId: idSchema.optional(),
+    featured: z.stringbool().optional(),
     q: searchTextSchema.optional(),
   });
 export type StoreProductsQuery = z.input<typeof storeProductsQuerySchema>;

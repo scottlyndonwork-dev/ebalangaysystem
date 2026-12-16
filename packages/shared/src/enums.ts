@@ -30,13 +30,16 @@ export const BusinessType = {
 export type BusinessType = ValueOf<typeof BusinessType>;
 export const businessTypeSchema = zEnum(BusinessType);
 
-/** Wholesale features unlock by business type; there is no separate supplier portal. */
+/** These always have wholesale features; there is no separate supplier portal. */
 export const WHOLESALE_BUSINESS_TYPES: readonly BusinessType[] = [
   BusinessType.SUPPLIER,
   BusinessType.WHOLESALER,
 ];
 export const isWholesaleBusiness = (t: BusinessType): boolean =>
   WHOLESALE_BUSINESS_TYPES.includes(t);
+/** Any other store can turn wholesale on. */
+export const hasWholesale = (m: { businessType: BusinessType; wholesaleEnabled: boolean }) =>
+  m.wholesaleEnabled || isWholesaleBusiness(m.businessType);
 
 export const OrderStatus = {
   PENDING_PAYMENT: 'pending_payment',

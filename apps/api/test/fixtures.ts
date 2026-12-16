@@ -191,6 +191,7 @@ export function fixtures(getCtx: () => Ctx) {
           : {}),
         ...(o.wholesale
           ? {
+              wholesaleEnabled: true,
               wholesalePrices: {
                 create: o.wholesale.map((w) => ({
                   minQty: w.minQty,

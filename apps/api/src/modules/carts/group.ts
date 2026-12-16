@@ -221,7 +221,7 @@ export async function groupCartRoutes(app: FastifyInstance): Promise<void> {
         if (!existing && cart.items.length >= MAX_CART_LINES) {
           throw new AppError('VALIDATION_FAILED', 'Cart is full');
         }
-        await assertSelectable(tx, group.merchantId, { ...sel, quantity });
+        await assertSelectable(tx, group.merchantId, authOf(req).userId, { ...sel, quantity });
         if (existing) {
           await tx.cartItem.update({ where: { id: existing.id }, data: { quantity } });
         } else {
@@ -276,7 +276,7 @@ export async function groupCartRoutes(app: FastifyInstance): Promise<void> {
           modifierOptionIds: req.body.modifierOptionIds ?? item.modifierIds,
           notes: req.body.notes === undefined ? item.notes : req.body.notes,
         };
-        await assertSelectable(tx, group.merchantId, next);
+        await assertSelectable(tx, group.merchantId, authOf(req).userId, next);
         await tx.cartItem.update({
           where: { id: itemId },
           data: { quantity: next.quantity, modifierIds: next.modifierOptionIds, notes: next.notes },

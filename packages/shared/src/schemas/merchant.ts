@@ -141,6 +141,8 @@ export const merchantProfileSchema = merchantSchema.extend({
   autoAccept: z.boolean(),
   advanceOrderHours: z.number().int().nonnegative(),
   freeDelivery: z.boolean(),
+  /** The store's own switch; see hasWholesale. */
+  wholesaleEnabled: z.boolean(),
   verifiedBadge: z.boolean(),
   pausedUntil: timestampSchema.nullable(),
   pauseMessage: z.string().nullable(),
@@ -235,6 +237,7 @@ export const updateMerchantInputSchema = partialUpdate(
     /** Minimum lead time for scheduled orders (e.g. 24 for catering). */
     advanceOrderHours: z.number().int().min(0).max(72),
     freeDelivery: z.boolean(),
+    wholesaleEnabled: z.boolean(),
     /** From POST /uploads/image (purpose logo/cover). */
     logoFileKey: z.string().max(512).nullable(),
     coverFileKey: z.string().max(512).nullable(),

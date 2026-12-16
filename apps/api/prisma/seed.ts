@@ -439,6 +439,7 @@ async function seedMerchants(zoneIds: Record<string, string>) {
                 },
               }
             : undefined,
+          wholesaleEnabled: Boolean(p.wholesale),
           wholesalePrices: p.wholesale
             ? {
                 create: p.wholesale.map((w) => ({

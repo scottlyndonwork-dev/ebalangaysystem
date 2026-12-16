@@ -295,6 +295,31 @@ describe('vouchers and checkout quote', () => {
     });
     expect((res2.body as Cart).pricing.subtotalCentavos).toBe(50_000);
   });
+
+  it('uses the product tiers for an option without its own', async () => {
+    const supplier = await fx.store({ businessType: 'supplier' });
+    const rice = await fx.product(supplier.merchantId, {
+      price: 5_000,
+      variants: [{ name: 'Dinorado', price: 6_000 }],
+      wholesale: [{ minQty: 10, price: 4_000 }],
+    });
+    const { variants } = await ctx.app.db.product.findUniqueOrThrow({
+      where: { id: rice.id },
+      include: { variants: true },
+    });
+    const buyerStore = await fx.store({ verified: true });
+    const res = await api()
+      .post('/v1/carts/items')
+      .set(bearer(buyerStore.ownerAsBuyer))
+      .send({
+        merchantId: supplier.merchantId,
+        productId: rice.id,
+        variantId: variants[0]?.id,
+        quantity: 10,
+      })
+      .expect(200);
+    expect((res.body as Cart).pricing.subtotalCentavos).toBe(40_000);
+  });
 });
 
 describe('group cart', () => {

@@ -25,6 +25,26 @@ export type CachedRule = MenuScheduleRule & { id: string };
 /** Pino logger or a request's logger. */
 type Log = Pick<FastifyBaseLogger, 'warn' | 'debug'>;
 
+/** A schedule on a parent category also covers its subcategories. */
+export async function withSubcategories<T extends { categoryIds: string[] }>(
+  db: Db | Tx,
+  rules: T[],
+): Promise<T[]> {
+  const ids = [...new Set(rules.flatMap((r) => r.categoryIds))];
+  if (!ids.length) return rules;
+  const children = await db.category.findMany({
+    where: { parentId: { in: ids } },
+    select: { id: true, parentId: true },
+  });
+  return rules.map((r) => ({
+    ...r,
+    categoryIds: [
+      ...r.categoryIds,
+      ...children.filter((c) => c.parentId && r.categoryIds.includes(c.parentId)).map((c) => c.id),
+    ],
+  }));
+}
+
 async function loadRules(db: Db | Tx, merchantIds: string[]): Promise<Map<string, CachedRule[]>> {
   const rows = await db.menuSchedule.findMany({
     where: { merchantId: { in: merchantIds }, isActive: true },
@@ -40,7 +60,8 @@ async function loadRules(db: Db | Tx, merchantIds: string[]): Promise<Map<string
     },
   });
   const by = new Map<string, CachedRule[]>(merchantIds.map((id) => [id, []]));
-  for (const { merchantId, ...rule } of rows) by.get(merchantId)?.push(rule);
+  for (const { merchantId, ...rule } of await withSubcategories(db, rows))
+    by.get(merchantId)?.push(rule);
   return by;
 }
 

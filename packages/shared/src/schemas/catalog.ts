@@ -15,9 +15,12 @@ import {
 export const productCategorySchema = z.object({
   id: idSchema,
   merchantId: idSchema,
+  /** Null for a top-level category. */
+  parentId: idSchema.nullable(),
   name: z.string().min(1).max(80),
   sortOrder: z.number().int(),
   isActive: z.boolean(),
+  /** Directly in this category, archived ones left out. */
   productCount: z.number().int().nonnegative(),
 });
 export type ProductCategory = z.infer<typeof productCategorySchema>;
@@ -26,6 +29,8 @@ export const createCategoryInputSchema = z.object({
   name: z.string().trim().min(1).max(80),
   sortOrder: z.number().int().min(0).max(100_000).optional(),
   isActive: z.boolean().default(true),
+  /** Makes this a subcategory. One level only. */
+  parentId: idSchema.nullable().default(null),
 });
 export type CreateCategoryInput = z.input<typeof createCategoryInputSchema>;
 
@@ -51,6 +56,7 @@ export const DietaryTag = {
   VEGETARIAN: 'vegetarian',
   VEGAN: 'vegan',
   HALAL: 'halal',
+  NO_PORK: 'no_pork',
   GLUTEN_FREE: 'gluten_free',
   DAIRY_FREE: 'dairy_free',
   NUT_FREE: 'nut_free',
@@ -60,6 +66,7 @@ export const dietaryTagSchema = z.enum([
   'vegetarian',
   'vegan',
   'halal',
+  'no_pork',
   'gluten_free',
   'dairy_free',
   'nut_free',
@@ -201,7 +208,7 @@ export const modifierGroupSchema = z
   .refine(selectBounds, 'minSelect must be <= maxSelect');
 export type ModifierGroup = z.infer<typeof modifierGroupSchema>;
 
-/** Wholesale price breaks; only for supplier/wholesaler merchants. */
+/** Wholesale price breaks; only for stores with wholesale (see hasWholesale). */
 export const wholesaleTierSchema = z.object({
   /** Null = applies to the product (or every variant without its own tiers). */
   variantId: idSchema.nullable(),
@@ -223,6 +230,13 @@ export const productSchema = z.object({
   isAvailable: z.boolean(),
   /** The store auto-pauses while a key product is sold out. */
   isKey: z.boolean(),
+  isFeatured: z.boolean(),
+  /** Wholesale tiers apply only while this is on. */
+  wholesaleEnabled: z.boolean(),
+  /** Only wholesale buyers can see and order it. */
+  isWholesaleOnly: z.boolean(),
+  /** Put away: hidden from customers until restored. */
+  isArchived: z.boolean(),
   dietaryTags: z.array(dietaryTagSchema),
   trackInventory: z.boolean(),
   /** Product-level stock; null when untracked or when stock is kept per variant. */
@@ -285,9 +299,13 @@ const productFieldsSchema = z.object({
   sku: z.string().trim().max(64).nullable().default(null),
   isAvailable: z.boolean().default(true),
   isKey: z.boolean().default(false),
+  isFeatured: z.boolean().default(false),
+  /** Left out: turned on when wholesale tiers are sent. */
+  wholesaleEnabled: z.boolean().optional(),
+  isWholesaleOnly: z.boolean().default(false),
   dietaryTags: z
     .array(dietaryTagSchema)
-    .max(7)
+    .max(dietaryTagSchema.options.length)
     .transform((t) => [...new Set(t)])
     .default([]),
   trackInventory: z.boolean().default(false),
@@ -325,8 +343,36 @@ export const listProductsQuerySchema = cursorPageQuerySchema.extend({
   available: z.stringbool().optional(),
   /** Only key products (true) or only the others (false). */
   key: z.stringbool().optional(),
+  featured: z.stringbool().optional(),
+  wholesale: z.stringbool().optional(),
+  /** Left out: everything except archived products. */
+  status: z.enum(['active', 'inactive', 'archived']).optional(),
+  /** low = at or below the threshold but not sold out; untracked products are never low or out. */
+  stock: z.enum(['in', 'low', 'out']).optional(),
+  sort: z.enum(['menu', 'name', 'price_asc', 'price_desc', 'newest']).default('menu'),
 });
 export type ListProductsQuery = z.input<typeof listProductsQuerySchema>;
+
+export const MAX_BULK_PRODUCTS = 200;
+const bulkIds = z
+  .array(idSchema)
+  .min(1)
+  .max(MAX_BULK_PRODUCTS)
+  .refine((ids) => new Set(ids).size === ids.length, 'Duplicate ids');
+/**
+ * One change to many products, all or nothing. Archived products come back inactive, so nothing
+ * goes on sale by surprise. Deleted products stay on past orders.
+ */
+export const bulkProductsInputSchema = z.discriminatedUnion('action', [
+  z.object({
+    action: z.enum(['activate', 'deactivate', 'archive', 'restore', 'delete']),
+    ids: bulkIds,
+  }),
+  z.object({ action: z.literal('move'), ids: bulkIds, categoryId: idSchema.nullable() }),
+]);
+export type BulkProductsInput = z.infer<typeof bulkProductsInputSchema>;
+export const bulkProductsResultSchema = z.object({ updated: z.number().int().nonnegative() });
+export type BulkProductsResult = z.infer<typeof bulkProductsResultSchema>;
 
 export const reorderImagesInputSchema = reorderInputSchema;
 
@@ -367,7 +413,8 @@ export type CreateMenuScheduleInput = z.input<typeof createMenuScheduleInputSche
 
 /**
  * Columns (header row required, case-insensitive): name, price, sku, category, description,
- * compare_at_price, available, is_key, dietary_tags ("vegan|halal"), track_inventory, stock.
+ * compare_at_price, available, is_key, featured, dietary_tags ("vegan|halal"), track_inventory,
+ * stock. A subcategory is written "Meals > Rice meals".
  * Rows with a SKU matching an existing product update it; other rows create products.
  */
 export const CATALOG_IMPORT_COLUMNS = [
@@ -379,6 +426,7 @@ export const CATALOG_IMPORT_COLUMNS = [
   'compare_at_price',
   'available',
   'is_key',
+  'featured',
   'dietary_tags',
   'track_inventory',
   'stock',
@@ -397,12 +445,16 @@ export type ImportRowError = z.infer<typeof importRowErrorSchema>;
 export const catalogImportQuerySchema = z.object({
   /** Validate only; report what would happen without writing. */
   dryRun: z.stringbool().default(false),
+  /** Import the good rows and leave out the ones with errors. */
+  skipInvalid: z.stringbool().default(false),
 });
 
 export const catalogImportReportSchema = z.object({
-  /** False when there were errors (nothing written) or on a dry run. */
+  /** False when nothing was written: a dry run, or errors without skipInvalid. */
   applied: z.boolean(),
   rowCount: z.number().int().nonnegative(),
+  /** Rows with errors. The counts below are for the other rows. */
+  invalidRows: z.number().int().nonnegative(),
   created: z.number().int().nonnegative(),
   updated: z.number().int().nonnegative(),
   categoriesCreated: z.number().int().nonnegative(),

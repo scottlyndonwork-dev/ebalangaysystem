@@ -1,4 +1,4 @@
-import type { DietaryTag, Product, StockLevel } from '@ebalangay/shared';
+import { type DietaryTag, hasWholesale, type Product, type StockLevel } from '@ebalangay/shared';
 import type { Tx } from '../../db.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { AppError } from '../../lib/errors.js';
@@ -14,10 +14,15 @@ export const productInclude = {
   },
   wholesalePrices: { orderBy: [{ minQty: 'asc' }, { id: 'asc' }] },
   inventoryLevels: true,
+  merchant: { select: { businessType: true, wholesaleEnabled: true } },
 } satisfies Prisma.ProductInclude;
 
 export type ProductRow = Prisma.ProductGetPayload<{ include: typeof productInclude }>;
 type LevelRow = ProductRow['inventoryLevels'][number];
+
+/** Both the store and the product sell wholesale. */
+export const sellsWholesale = (p: Pick<ProductRow, 'wholesaleEnabled' | 'merchant'>) =>
+  p.wholesaleEnabled && hasWholesale(p.merchant);
 
 /** Untracked → null. */
 export function stockOf(
@@ -79,6 +84,10 @@ export function toProduct(p: ProductRow): Product {
     sku: p.sku,
     isAvailable: p.isAvailable,
     isKey: p.isKey,
+    isFeatured: p.isFeatured,
+    wholesaleEnabled: p.wholesaleEnabled,
+    isWholesaleOnly: p.isWholesaleOnly,
+    isArchived: p.archivedAt !== null,
     dietaryTags: p.dietaryTags as DietaryTag[],
     trackInventory: p.trackInventory,
     stock,
