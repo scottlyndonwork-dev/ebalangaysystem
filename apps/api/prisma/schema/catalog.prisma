@@ -1,14 +1,19 @@
 model Category {
-  id         String    @id @default(uuid(7)) @db.Uuid
-  merchantId String    @map("merchant_id") @db.Uuid
+  id         String     @id @default(uuid(7)) @db.Uuid
+  merchantId String     @map("merchant_id") @db.Uuid
+  /// One level only: a subcategory's parent has no parent.
+  parentId   String?    @map("parent_id") @db.Uuid
   name       String
-  sortOrder  Int       @default(0) @map("sort_order")
-  isActive   Boolean   @default(true) @map("is_active")
-  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
-  merchant   Merchant  @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  sortOrder  Int        @default(0) @map("sort_order")
+  isActive   Boolean    @default(true) @map("is_active")
+  createdAt  DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  merchant   Merchant   @relation(fields: [merchantId], references: [id], onDelete: Cascade)
   products   Product[]
+  parent     Category?  @relation("Subcategories", fields: [parentId], references: [id], onDelete: SetNull)
+  children   Category[] @relation("Subcategories")
 
   @@index([merchantId, sortOrder])
+  @@index([parentId])
   @@map("categories")
 }
 
@@ -25,12 +30,22 @@ model Product {
   trackInventory         Boolean                  @default(false) @map("track_inventory")
   /// Store auto-pauses when a key product's stock hits zero.
   isKey                  Boolean                  @default(false) @map("is_key")
-  /// e.g. vegetarian, vegan, halal, gluten_free
+  isFeatured             Boolean                  @default(false) @map("is_featured")
+  /// Wholesale price tiers apply only while this is on.
+  wholesaleEnabled       Boolean                  @default(false) @map("wholesale_enabled")
+  /// Only wholesale buyers see and order it.
+  isWholesaleOnly        Boolean                  @default(false) @map("is_wholesale_only")
+  /// Put away by the store: hidden from customers, kept for reports, can be brought back.
+  archivedAt             DateTime?                @map("archived_at") @db.Timestamptz(3)
+  /// e.g. vegetarian, vegan, halal, no_pork
   dietaryTags            String[]                 @default([]) @map("dietary_tags")
   /// Trigger-maintained from name + description; never written from Prisma.
   searchTsv              Unsupported("tsvector")? @map("search_tsv")
   sortOrder              Int                      @default(0) @map("sort_order")
+  /// Edit lock for the product form; sales don't change it.
   version                Int                      @default(0)
+  /// Bumped on every change, stock included; product.updated events carry it.
+  eventVersion           Int                      @default(0) @map("event_version")
   deletedAt              DateTime?                @map("deleted_at") @db.Timestamptz(3)
   createdAt              DateTime                 @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt              DateTime                 @updatedAt @map("updated_at") @db.Timestamptz(3)
@@ -49,6 +64,8 @@ model Product {
   forecasts       InventoryForecast[]
 
   @@index([merchantId, isAvailable])
+  @@index([merchantId, isFeatured])
+  @@index([merchantId, archivedAt])
   @@index([categoryId])
   @@index([merchantId, sku])
   @@index([merchantId, basePriceCentavos])
@@ -193,7 +210,7 @@ model InventoryMovement {
   productId   String   @map("product_id") @db.Uuid
   variantId   String?  @map("variant_id") @db.Uuid
   delta       Int
-  /// sale | restock | adjustment | waste | return | cancel
+  /// sale | walk_in | restock | adjustment | waste | return | cancel
   reason      String
   orderId     String?  @map("order_id") @db.Uuid
   actorUserId String?  @map("actor_user_id") @db.Uuid

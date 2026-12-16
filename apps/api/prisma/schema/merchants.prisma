@@ -41,6 +41,8 @@ model Merchant {
   advanceOrderHours      Int                                    @default(0) @map("advance_order_hours")
   /// Merchant-funded free delivery.
   freeDelivery           Boolean                                @default(false) @map("free_delivery")
+  /// Turned on by the store. Suppliers and wholesalers always have wholesale features.
+  wholesaleEnabled       Boolean                                @default(false) @map("wholesale_enabled")
   /// Rolling 30-day avg seconds placed -> confirmed; refreshed by the metrics job.
   avgResponseSeconds     Int?                                   @map("avg_response_seconds")
   applicationSubmittedAt DateTime?                              @map("application_submitted_at") @db.Timestamptz(3)
@@ -65,6 +67,7 @@ model Merchant {
   categories         Category[]
   products           Product[]
   menuSchedules      MenuSchedule[]
+  aiCalls            AiCall[]
   inventoryLevels    InventoryLevel[]
   inventoryMoves     InventoryMovement[]
   carts              Cart[]

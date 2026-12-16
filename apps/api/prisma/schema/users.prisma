@@ -58,6 +58,7 @@ model User {
   notificationPrefs  NotificationPreference[]
   subscriptions      Subscription[]
   habits             CustomerHabit[]
+  aiCalls            AiCall[]
 
   @@index([status])
   @@index([codBlockedAt])

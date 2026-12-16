@@ -113,6 +113,7 @@ model Order {
   @@unique([customerId, idempotencyKey])
   @@index([merchantId, status, createdAt])
   @@index([merchantId, placedAt])
+  @@index([merchantId, type, placedAt])
   @@index([customerId, createdAt])
   @@index([riderId, status])
   @@index([riderId, deliveredAt])

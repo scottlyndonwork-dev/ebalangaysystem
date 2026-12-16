@@ -5,7 +5,7 @@ Secure all-in-one hyperlocal marketplace + delivery platform. Launch: Butuan Cit
 ## Product
 - 3 mobile apps: Customer, Rider, Merchant (phone + tablet + POS layouts).
 - 2 web apps: Merchant web (business.ebalangay.ph), Admin web (admin.ebalangay.ph).
-- Suppliers/wholesalers are merchants with `business_type = supplier | wholesaler`; wholesale features unlock by business_type. No separate supplier portal.
+- Suppliers/wholesalers are merchants with `business_type = supplier | wholesaler`; wholesale features are always on for them, and any other store can turn them on (`merchants.wholesale_enabled`). No separate supplier portal.
 - All 5 apps talk ONLY to one backend API. Backend + PostgreSQL is the single source of truth.
 
 ## Monorepo (Turborepo + pnpm workspaces)
@@ -49,7 +49,7 @@ packages/config     shared ESLint flat config + Prettier config
 4. Every body/query/param validated with Zod schemas from packages/shared.
 5. Every endpoint checks authN AND authZ (role + ownership + staff permission). PostgreSQL RLS as second layer on merchant-scoped tables.
 6. Real-time: after commit → transactional outbox row → worker → Socket.io rooms + push. Socket events are hints; apps refetch from REST on reconnect. Each event carries entity id + version.
-7. Socket rooms: `user:{id}`, `order:{id}`, `merchant:{id}`, `rider:{id}`, `zone:{id}`, `admin`. Joins are auth-checked server-side.
+7. Socket rooms: `user:{id}`, `order:{id}`, `merchant:{id}`, `rider:{id}`, `zone:{id}`, `admin`, and `store:{id}` (public: product and store changes only, never orders). Joins are auth-checked server-side.
 8. Rider GPS → Redis GEO, relayed to order rooms; trip breadcrumbs persisted to Postgres in batches, never every ping.
 9. Payment calls use idempotency keys. PayMongo webhooks: verify signatures, process idempotently.
 10. API versioned under `/v1`. No breaking changes to existing endpoints (add fields or `/v2`). Mobile sends `X-App-Version`; API can force-update below a minimum version.

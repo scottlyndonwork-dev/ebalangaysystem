@@ -77,3 +77,28 @@ model PlatformSetting {
 
   @@map("platform_settings")
 }
+
+/// One row per Claude API call: cost log and daily limits. Never stores prompts or answers.
+model AiCall {
+  id            String    @id @default(uuid(7)) @db.Uuid
+  /// e.g. product_description
+  feature       String
+  merchantId    String?   @map("merchant_id") @db.Uuid
+  userId        String?   @map("user_id") @db.Uuid
+  model         String
+  /// ok | refused | timeout | error
+  outcome       String
+  inputTokens   Int       @default(0) @map("input_tokens")
+  outputTokens  Int       @default(0) @map("output_tokens")
+  /// Millionths of a US dollar.
+  costMicrosUsd BigInt    @default(0) @map("cost_micros_usd")
+  durationMs    Int       @map("duration_ms")
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  merchant      Merchant? @relation(fields: [merchantId], references: [id], onDelete: SetNull)
+  user          User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([merchantId, feature, createdAt])
+  @@index([feature, createdAt])
+  @@index([userId])
+  @@map("ai_calls")
+}
