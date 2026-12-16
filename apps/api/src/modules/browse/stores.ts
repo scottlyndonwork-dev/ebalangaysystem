@@ -14,6 +14,7 @@ import {
   type PublicStore,
   publicStoreSchema,
   storeListSchema,
+  storeTagSchema,
   storeLocationQuerySchema,
   storeProductsQuerySchema,
 } from '@ebalangay/shared';
@@ -173,6 +174,18 @@ export async function browseStoreRoutes(app: FastifyInstance): Promise<void> {
         zoneId,
       };
     },
+  );
+
+  /** Every store tag (a short, admin-kept list), for filters and the store profile. */
+  r.get(
+    '/tags',
+    { schema: { tags, response: { 200: z.object({ items: z.array(storeTagSchema) }) } } },
+    async () => ({
+      items: await app.db.storeTag.findMany({
+        select: { slug: true, name: true },
+        orderBy: { name: 'asc' },
+      }),
+    }),
   );
 
   r.get(

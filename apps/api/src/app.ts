@@ -62,6 +62,7 @@ import { registerErrorHandling } from './plugins/errors.js';
 import { infraPlugin } from './plugins/infra.js';
 import { rateLimitPlugin } from './plugins/rate-limit.js';
 import { securityPlugin } from './plugins/security.js';
+import { registerWebProxyIp } from './plugins/web-proxy.js';
 import { swaggerPlugin } from './plugins/swagger.js';
 import type { RedisClient } from './redis.js';
 import type { Queues } from './workers/queues.js';
@@ -138,6 +139,7 @@ export async function buildApp({
     sms: sms ?? createSmsSender(env),
     storage: storage ?? createStorage(env),
   });
+  registerWebProxyIp(app, env.WEB_PROXY_SECRET);
   await app.register(securityPlugin);
   await app.register(authPlugin);
   await app.register(rateLimitPlugin);

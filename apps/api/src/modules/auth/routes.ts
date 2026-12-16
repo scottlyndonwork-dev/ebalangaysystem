@@ -16,6 +16,7 @@ import { RATE_LIMITS } from '../../plugins/rate-limit.js';
 import {
   loginResponseSchema,
   logoutInputSchema,
+  otpWebLoginInputSchema,
   passwordLoginInputSchema,
   refreshResponseSchema,
   refreshTokenInputSchema,
@@ -31,7 +32,7 @@ import {
   verifyOtpResponseSchema,
   isWebApp,
 } from './schemas.js';
-import { authService, clientInfo, type Session } from './service.js';
+import { authService, clientInfo, type PasswordLoginResult, type Session } from './service.js';
 
 const tags = ['auth'];
 const WEB_ROLES: UserRole[] = ['merchant_owner', 'merchant_staff', 'admin', 'super_admin'];
@@ -48,6 +49,17 @@ const mobileTokens = (s: Session) => ({
 function sendCookieSession(reply: FastifyReply, s: Session) {
   setSessionCookies(reply, s);
   return { accessTokenExpiresAt: s.accessExpiresAt.toISOString() };
+}
+
+function webLoginResponse(reply: FastifyReply, result: PasswordLoginResult) {
+  if (result.status === 'authenticated') {
+    return {
+      status: 'authenticated' as const,
+      user: toUserDto(result.user),
+      ...sendCookieSession(reply, result.session),
+    };
+  }
+  return { status: result.status, mfaToken: result.mfaToken, expiresInSeconds: 300 };
 }
 
 /** Cookie-borne credentials need the custom header too (forces a CORS preflight). */
@@ -130,16 +142,19 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       config: credentialLimit,
     },
     async (req, reply) => {
-      const result = await auth.passwordLogin(req.body, clientInfo(req), req);
-      if (result.status === 'authenticated') {
-        return {
-          status: 'authenticated' as const,
-          user: toUserDto(result.user),
-          ...sendCookieSession(reply, result.session),
-        };
-      }
-      return { status: result.status, mfaToken: result.mfaToken, expiresInSeconds: 300 };
+      return webLoginResponse(reply, await auth.passwordLogin(req.body, clientInfo(req), req));
     },
+  );
+
+  /** merchant-web sign-in and sign-up with the code from /otp/request. */
+  r.post(
+    '/otp/login',
+    {
+      schema: { tags, body: otpWebLoginInputSchema, response: { 200: loginResponseSchema } },
+      config: credentialLimit,
+    },
+    async (req, reply) =>
+      webLoginResponse(reply, await auth.otpWebLogin(req.body, clientInfo(req), req)),
   );
 
   r.post(

@@ -15,7 +15,12 @@ import {
   timestampSchema,
   urlSchema,
 } from './common.js';
-import { holidayClosureSchema, merchantSummarySchema, storeHoursSlotSchema } from './merchant.js';
+import {
+  holidayClosureSchema,
+  merchantSummarySchema,
+  storeHoursSlotSchema,
+  storeTagSchema,
+} from './merchant.js';
 
 /** "Budget" filter: the store sells something at or under ₱100. */
 export const BUDGET_PRICE_CENTAVOS = 10_000;
@@ -81,8 +86,6 @@ export const storeLocationQuerySchema = nearSchema
     (v) => (v.lat === undefined) === (v.lng === undefined),
     'Send both lat and lng, or neither',
   );
-
-export const storeTagSchema = z.object({ slug: z.string(), name: z.string() });
 
 /** Public store page. */
 export const publicStoreSchema = merchantSummarySchema.extend({

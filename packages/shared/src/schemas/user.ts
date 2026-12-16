@@ -25,4 +25,9 @@ export const updateProfileInputSchema = z
     avatarFileKey: z.string().max(512).nullable(),
   })
   .partial();
+/** PATCH /v1/me */
+export const updateMeInputSchema = updateProfileInputSchema
+  .pick({ firstName: true, lastName: true, locale: true })
+  .refine((v) => Object.keys(v).length > 0, 'Nothing to change');
+export type UpdateMeInput = z.infer<typeof updateMeInputSchema>;
 export type UpdateProfileInput = z.infer<typeof updateProfileInputSchema>;

@@ -19,6 +19,7 @@ import { AppError } from '../../lib/errors.js';
 import { objectKey } from '../../lib/storage.js';
 import type { ZodTypeProvider } from '../../lib/zod-provider.js';
 import { requireMerchantPermission } from '../../plugins/auth.js';
+import { choosePlan, currentPlan } from './plan.js';
 import { profileInclude, toProfile } from './service.js';
 
 const tags = ['merchant-onboarding'];
@@ -30,7 +31,7 @@ const DOC_EXT = {
   'image/webp': 'webp',
 } as const;
 /** Documents can be changed only while the application is editable. */
-const EDITABLE = ['draft', 'rejected'];
+export const EDITABLE = ['draft', 'rejected'];
 
 export function toDocument(d: DocumentRow): MerchantDocument {
   return {
@@ -190,7 +191,7 @@ export async function documentRoutes(app: FastifyInstance): Promise<void> {
       return withMerchantContext(app.db, merchantId, async (tx) => {
         const m = await tx.merchant.findUnique({
           where: { id: merchantId },
-          select: { status: true },
+          select: { status: true, businessType: true },
         });
         if (!m) throw new AppError('NOT_FOUND', 'Store not found');
         if (!EDITABLE.includes(m.status)) {
@@ -200,7 +201,10 @@ export async function documentRoutes(app: FastifyInstance): Promise<void> {
           where: { merchantId, status: { in: ['pending', 'approved'] } },
           select: { type: true },
         });
-        const missing = missingMerchantDocuments(docs.map((d) => d.type));
+        const missing = missingMerchantDocuments(
+          docs.map((d) => d.type),
+          m.businessType,
+        );
         if (missing.length) {
           throw new AppError('VALIDATION_FAILED', 'Some required documents are missing', {
             missing,
@@ -217,6 +221,7 @@ export async function documentRoutes(app: FastifyInstance): Promise<void> {
           },
         });
         if (moved.count !== 1) throw new AppError('CONFLICT', 'Application changed, try again');
+        if (!(await currentPlan(tx, merchantId))) await choosePlan(tx, merchantId, 'free');
         await writeAudit(tx, req, {
           action: 'merchant.application.submit',
           targetType: 'merchant',

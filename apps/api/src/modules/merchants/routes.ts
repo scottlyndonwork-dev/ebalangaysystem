@@ -5,9 +5,8 @@ import {
   createMerchantInputSchema,
   dateKeySchema,
   manilaDateKey,
-  merchantPermissionSchema,
+  merchantAccessSchema,
   merchantProfileSchema,
-  merchantStatusSchema,
   pauseStoreInputSchema,
   presignedUploadSchema,
   requestImageUploadInputSchema,
@@ -29,7 +28,8 @@ import {
   requireAuth,
   requireMerchantPermission,
 } from '../../plugins/auth.js';
-import { documentRoutes } from './documents.js';
+import { documentRoutes, EDITABLE } from './documents.js';
+import { extrasRoutes } from './extras.js';
 import { assignZone, dateOfKey, holidayOf, profileInclude, slugFor, toProfile } from './service.js';
 import { staffRoutes } from './staff.js';
 
@@ -37,18 +37,6 @@ const tags = ['merchant'];
 const params = z.object({ merchantId: z.uuid() });
 const MAX_DRAFTS_PER_USER = 3;
 const IMAGE_EXT = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' } as const;
-
-/** What the merchant app needs to render its navigation for this store. */
-const merchantAccessSchema = z.object({
-  merchant: z.object({
-    id: z.uuid(),
-    slug: z.string(),
-    name: z.string(),
-    status: merchantStatusSchema,
-  }),
-  isOwner: z.boolean(),
-  permissions: z.array(merchantPermissionSchema),
-});
 
 async function loadProfile(tx: Tx, merchantId: string) {
   const m = await tx.merchant.findUnique({ where: { id: merchantId }, include: profileInclude() });
@@ -200,6 +188,15 @@ export async function merchantRoutes(app: FastifyInstance): Promise<void> {
       const coverUrl = await imageUrl(coverFileKey, 'cover');
 
       return withMerchantContext(app.db, merchantId, async (tx) => {
+        if (rest.businessType) {
+          const m = await tx.merchant.findUniqueOrThrow({
+            where: { id: merchantId },
+            select: { status: true, businessType: true },
+          });
+          if (m.businessType !== rest.businessType && !EDITABLE.includes(m.status)) {
+            throw new AppError('CONFLICT', 'The business type can no longer be changed');
+          }
+        }
         await tx.merchant.update({
           where: { id: merchantId },
           data: {
@@ -455,6 +452,7 @@ export async function merchantRoutes(app: FastifyInstance): Promise<void> {
 
   await app.register(documentRoutes);
   await app.register(staffRoutes);
+  await app.register(extrasRoutes);
 }
 
 export { loadProfile };

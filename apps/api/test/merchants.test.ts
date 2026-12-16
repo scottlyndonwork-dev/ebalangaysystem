@@ -128,12 +128,13 @@ describe('merchant onboarding', () => {
       .post(`/v1/merchants/${merchantId}/application/submit`)
       .set(auth(ownerToken))
       .expect(400);
-    expect(res.body.error.details.missing).toEqual([['mayors_permit'], ['dti', 'sec']]);
+    expect(res.body.error.details.missing).toEqual([['mayors_permit'], ['dti', 'sec'], ['bir']]);
   });
 
   it('submits, then locks documents while under review', async () => {
     await addDocument(ownerToken, merchantId, 'mayors_permit');
     await addDocument(ownerToken, merchantId, 'dti');
+    await addDocument(ownerToken, merchantId, 'bir');
     const res = await api()
       .post(`/v1/merchants/${merchantId}/application/submit`)
       .set(auth(ownerToken))

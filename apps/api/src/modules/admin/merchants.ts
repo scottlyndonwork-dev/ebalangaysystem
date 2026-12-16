@@ -163,7 +163,15 @@ export async function adminMerchantRoutes(app: FastifyInstance): Promise<void> {
           where: { merchantId, status: 'approved' },
           select: { type: true },
         });
-        const missing = missingMerchantDocuments(approvedDocs.map((d) => d.type));
+        const store = await tx.merchant.findUnique({
+          where: { id: merchantId },
+          select: { businessType: true },
+        });
+        if (!store) throw new AppError('NOT_FOUND', 'Store not found');
+        const missing = missingMerchantDocuments(
+          approvedDocs.map((d) => d.type),
+          store.businessType,
+        );
         if (missing.length) {
           throw new AppError('VALIDATION_FAILED', 'Approve the required documents first', {
             missing,

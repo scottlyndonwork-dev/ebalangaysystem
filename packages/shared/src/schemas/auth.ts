@@ -30,6 +30,30 @@ export const verifyOtpInputSchema = z.object({
 });
 export type VerifyOtpInput = z.infer<typeof verifyOtpInputSchema>;
 
+/** merchant-web: sign in (or sign up) with an SMS code; the session goes into httpOnly cookies. */
+export const otpWebLoginInputSchema = z.object({ phone: phPhoneSchema, code: otpCodeSchema });
+export type OtpWebLoginInput = z.infer<typeof otpWebLoginInputSchema>;
+
+export const newPasswordSchema = z.string().min(10).max(128);
+
+/**
+ * PUT /v1/me/password. The first password needs no proof beyond the session; changing one needs
+ * the current password or a fresh SMS code.
+ */
+export const setPasswordInputSchema = z.object({
+  newPassword: newPasswordSchema,
+  currentPassword: z.string().min(1).max(256).optional(),
+  otpCode: otpCodeSchema.optional(),
+});
+export type SetPasswordInput = z.infer<typeof setPasswordInputSchema>;
+
+/** GET /v1/me/security */
+export const accountSecuritySchema = z.object({
+  hasPassword: z.boolean(),
+  totpEnabled: z.boolean(),
+});
+export type AccountSecurity = z.infer<typeof accountSecuritySchema>;
+
 /** Access token lives 15 min; refresh tokens rotate on every use. */
 export const authTokensSchema = z.object({
   accessToken: z.string().min(1),

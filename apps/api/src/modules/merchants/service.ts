@@ -24,6 +24,7 @@ export function profileInclude(now = new Date()) {
       where: { date: { gte: dateOfKey(manilaDateKey(addManilaDays(now, -1))) } },
       orderBy: { date: 'asc' },
     },
+    tags: { include: { tag: { select: { slug: true, name: true } } } },
     _count: { select: { followers: true } },
   } satisfies Prisma.MerchantInclude;
 }
@@ -97,6 +98,7 @@ export function toProfile(m: MerchantWithProfile, now = new Date()): MerchantPro
     autoPausedReason: m.autoPausedReason,
     avgResponseSeconds: m.avgResponseSeconds,
     followerCount: m._count.followers,
+    tags: m.tags.map(({ tag }) => ({ slug: tag.slug, name: tag.name })),
     applicationSubmittedAt: m.applicationSubmittedAt?.toISOString() ?? null,
     applicationReviewNote: m.applicationReviewNote,
     version: m.version,

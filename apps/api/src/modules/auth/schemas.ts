@@ -9,6 +9,7 @@ export {
   deviceSchema,
   loginResponseSchema,
   logoutInputSchema,
+  otpWebLoginInputSchema,
   passwordLoginInputSchema,
   refreshResponseSchema,
   refreshTokenInputSchema,

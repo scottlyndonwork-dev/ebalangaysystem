@@ -15,7 +15,7 @@ import { hashPassword, verifyPassword } from '../../lib/password.js';
 import { generateTotpSecret, otpauthUrl, verifyTotp } from '../../lib/totp.js';
 import type { AccessClaims, MfaClaims } from '../../plugins/auth.js';
 import { authRepo } from './repo.js';
-import { appFromDb, appToDb } from './schemas.js';
+import { appFromDb, appToDb, isWebApp } from './schemas.js';
 
 export const OTP = {
   TTL_SECONDS: 5 * 60,
@@ -32,6 +32,9 @@ export const LOGIN = {
   MFA_TTL_SECONDS: 5 * 60,
   MFA_MAX_ATTEMPTS: 5,
 } as const;
+
+/** Browser tabs may refresh with the same cookie at once; a reuse this soon isn't theft. */
+export const WEB_REFRESH_GRACE_MS = 10_000;
 
 const ADMIN_ROLES: UserRole[] = ['admin', 'super_admin'];
 const MERCHANT_ROLES: UserRole[] = ['merchant_owner', 'merchant_staff'];
@@ -171,11 +174,8 @@ export function authService(app: FastifyInstance) {
     return { expiresInSeconds: OTP.TTL_SECONDS, resendAfterSeconds: OTP.RESEND_AFTER_SECONDS };
   }
 
-  async function verifyOtp(
-    input: { phone: string; code: string; platform: MobileAppPlatform; deviceId?: string },
-    client: ClientInfo,
-    req: FastifyRequest,
-  ) {
+  /** Checks and uses up the code texted to `phone`. */
+  async function redeemOtp(input: { phone: string; code: string }) {
     const otp = await repo.activeOtp(input.phone, new Date());
     if (!otp)
       throw new AppError(ErrorCode.OTP_EXPIRED, 'This code has expired. Request a new one.');
@@ -192,7 +192,10 @@ export function authService(app: FastifyInstance) {
     if (!(await repo.consumeOtp(otp.id))) {
       throw new AppError(ErrorCode.OTP_EXPIRED, 'This code was already used. Request a new one.');
     }
+  }
 
+  async function userForOtp(input: { phone: string; code: string }) {
+    await redeemOtp(input);
     let user = await repo.findUserByPhone(input.phone);
     const isNewUser = !user;
     if (user) {
@@ -211,7 +214,15 @@ export function authService(app: FastifyInstance) {
         },
       });
     }
+    return { user, isNewUser };
+  }
 
+  async function verifyOtp(
+    input: { phone: string; code: string; platform: MobileAppPlatform; deviceId?: string },
+    client: ClientInfo,
+    req: FastifyRequest,
+  ) {
+    const { user, isNewUser } = await userForOtp(input);
     const session = await createSession(user, input.platform, client, {
       deviceId: input.deviceId ?? null,
     });
@@ -249,7 +260,9 @@ export function authService(app: FastifyInstance) {
       });
       return new AppError(ErrorCode.UNAUTHENTICATED, 'Session revoked. Please sign in again.');
     };
-    if (row.rotatedAt) throw await onReuse();
+    const inGrace = (rotatedAt: Date) =>
+      isWebApp(appFromDb(row.app)) && Date.now() - rotatedAt.getTime() < WEB_REFRESH_GRACE_MS;
+    if (row.rotatedAt && !inGrace(row.rotatedAt)) throw await onReuse();
     if (row.user.status !== 'active' || row.user.deletedAt) {
       await repo.revokeFamily(row.familyId, 'user_inactive');
       throw new AppError(ErrorCode.UNAUTHENTICATED, 'Session expired. Please sign in again.');
@@ -257,7 +270,10 @@ export function authService(app: FastifyInstance) {
 
     const appPlatform = appFromDb(row.app);
     const session = await db.$transaction(async (tx) => {
-      if (!(await repo.claimRefreshToken(tx, row.id))) return null;
+      if (!row.rotatedAt && !(await repo.claimRefreshToken(tx, row.id))) {
+        const now = await tx.refreshToken.findUnique({ where: { id: row.id } });
+        if (now?.revokedAt || !now?.rotatedAt || !inGrace(now.rotatedAt)) return null;
+      }
       // Roles are re-read from the user so promotions/demotions apply at the next refresh.
       return createSession(
         row.user,
@@ -347,12 +363,33 @@ export function authService(app: FastifyInstance) {
       throw new AppError(ErrorCode.FORBIDDEN, "This account can't sign in here.");
     }
 
-    const needsEnrollment = input.platform === 'admin-web' && !user.totpEnabledAt;
+    return startWebSession(user, input.platform, client, req, 'password');
+  }
+
+  /** merchant-web. Anyone may sign in here: that is how a new store owner signs up. */
+  async function otpWebLogin(
+    input: { phone: string; code: string },
+    client: ClientInfo,
+    req: FastifyRequest,
+  ): Promise<PasswordLoginResult> {
+    const { user } = await userForOtp(input);
+    return startWebSession(user, 'merchant-web', client, req, 'otp');
+  }
+
+  /** First factor passed: ask for the authenticator code when it is on (or required). */
+  async function startWebSession(
+    user: DbUser,
+    platform: WebAppPlatform,
+    client: ClientInfo,
+    req: FastifyRequest,
+    method: 'password' | 'otp',
+  ): Promise<PasswordLoginResult> {
+    const needsEnrollment = platform === 'admin-web' && !user.totpEnabledAt;
     if (needsEnrollment || user.totpEnabledAt) {
       const claims: MfaClaims = {
         typ: 'mfa',
         sub: user.id,
-        app: input.platform,
+        app: platform,
         jti: randomUUID(),
         enroll: needsEnrollment,
       };
@@ -363,7 +400,7 @@ export function authService(app: FastifyInstance) {
     }
     return {
       status: 'authenticated',
-      ...(await completeWebLogin(user, input.platform, client, req, 'password')),
+      ...(await completeWebLogin(user, platform, client, req, method)),
     };
   }
 
@@ -441,6 +478,48 @@ export function authService(app: FastifyInstance) {
         'That code was already used. Wait for the next one.',
       );
     }
+  }
+
+  async function setPassword(
+    auth: { userId: string; sessionId: string },
+    input: { newPassword: string; currentPassword?: string; otpCode?: string },
+    req: FastifyRequest,
+  ) {
+    const user = await loadUser(auth.userId);
+    if (user.passwordHash) {
+      if (input.currentPassword) {
+        // Locks after repeated misses, so a stolen session can't be used to guess the password.
+        const key = failKey(user.id);
+        if (Number((await redis.get(key)) ?? 0) >= LOGIN.MAX_FAILURES) {
+          throw new AppError(ErrorCode.RATE_LIMITED, 'Too many tries. Try again in 15 minutes.');
+        }
+        if (!(await verifyPassword(input.currentPassword, user.passwordHash))) {
+          await redis.multi().incr(key).expire(key, LOGIN.LOCK_SECONDS).exec();
+          throw new AppError(ErrorCode.FORBIDDEN, 'Your current password is not correct.');
+        }
+      } else if (input.otpCode && user.phone) {
+        await redeemOtp({ phone: user.phone, code: input.otpCode });
+      } else {
+        throw new AppError(
+          ErrorCode.FORBIDDEN,
+          'Enter your current password or the code we texted you.',
+        );
+      }
+    }
+    const passwordHash = await hashPassword(input.newPassword);
+    await db.$transaction(async (tx) => {
+      await tx.user.update({ where: { id: user.id }, data: { passwordHash } });
+      // Other sign-ins end; this one stays.
+      await tx.refreshToken.updateMany({
+        where: { userId: user.id, revokedAt: null, NOT: { familyId: auth.sessionId } },
+        data: { revokedAt: new Date(), revokedReason: 'password_changed' },
+      });
+      await writeAudit(tx, req, {
+        action: user.passwordHash ? 'auth.password.change' : 'auth.password.set',
+        targetType: 'user',
+        targetId: user.id,
+      });
+    });
   }
 
   async function loadUser(id: string) {
@@ -527,6 +606,8 @@ export function authService(app: FastifyInstance) {
     refresh,
     logout,
     passwordLogin,
+    otpWebLogin,
+    setPassword,
     loginWithTotp,
     readMfaToken,
     countMfaAttempt,

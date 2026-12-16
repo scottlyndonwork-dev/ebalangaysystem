@@ -43,6 +43,15 @@ const envSchema = z
      */
     TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(1),
 
+    /**
+     * Shared with the merchant-web/admin-web servers, which call the API for the browser.
+     * Requests carrying it may state the visitor's IP, so per-IP limits apply to the visitor.
+     */
+    WEB_PROXY_SECRET: z.preprocess(
+      (v) => (v === '' ? undefined : v),
+      z.string().min(32).optional(),
+    ),
+
     // Auth
     JWT_ACCESS_SECRET: secret('JWT_ACCESS_SECRET'),
     JWT_ISSUER: z.string().default('ebalangay-api'),

@@ -411,5 +411,8 @@ export const Headers = {
   APP_VERSION: 'x-app-version',
   APP_PLATFORM: 'x-app-platform',
   REQUEST_ID: 'x-request-id',
+  /** Web app servers only, never browsers: proves the caller may state the visitor's IP. */
+  WEB_PROXY_SECRET: 'x-eb-proxy-secret',
+  WEB_CLIENT_IP: 'x-eb-client-ip',
   IDEMPOTENCY_KEY: 'idempotency-key',
 } as const;

@@ -1,5 +1,10 @@
 import { z } from 'zod';
-import { businessTypeSchema, documentStatusSchema, merchantStatusSchema } from '../enums.js';
+import {
+  type BusinessType,
+  businessTypeSchema,
+  documentStatusSchema,
+  merchantStatusSchema,
+} from '../enums.js';
 import { merchantPermissionSchema, staffRolePresetSchema } from '../permissions.js';
 import {
   basisPointsSchema,
@@ -90,6 +95,14 @@ export type PauseStoreInput = z.infer<typeof pauseStoreInputSchema>;
 
 // ---------------------------------------------------------------- merchant profile
 
+export const storeTagSchema = z.object({ slug: z.string(), name: z.string() });
+export type StoreTag = z.infer<typeof storeTagSchema>;
+export const MAX_STORE_TAGS = 8;
+export const setStoreTagsInputSchema = z.object({
+  slugs: z.array(z.string().regex(/^[a-z0-9-]{1,60}$/)).max(MAX_STORE_TAGS),
+});
+export type SetStoreTagsInput = z.infer<typeof setStoreTagsInputSchema>;
+
 export const merchantSchema = z.object({
   id: idSchema,
   slug: z.string().regex(/^[a-z0-9-]{3,60}$/),
@@ -134,6 +147,7 @@ export const merchantProfileSchema = merchantSchema.extend({
   closesInMinutes: z.number().int().nonnegative().nullable(),
   avgResponseSeconds: z.number().int().nonnegative().nullable(),
   followerCount: z.number().int().nonnegative(),
+  tags: z.array(storeTagSchema),
   applicationSubmittedAt: timestampSchema.nullable(),
   /** Admin's reason when the application was rejected. */
   applicationReviewNote: z.string().nullable(),
@@ -168,6 +182,19 @@ export const merchantSummarySchema = merchantSchema
   });
 export type MerchantSummary = z.infer<typeof merchantSummarySchema>;
 
+/** What the merchant apps need to render navigation for one store. */
+export const merchantAccessSchema = z.object({
+  merchant: z.object({
+    id: idSchema,
+    slug: z.string(),
+    name: z.string(),
+    status: merchantStatusSchema,
+  }),
+  isOwner: z.boolean(),
+  permissions: z.array(merchantPermissionSchema),
+});
+export type MerchantAccess = z.infer<typeof merchantAccessSchema>;
+
 /** Starts a merchant application (status draft); the caller becomes the owner. */
 export const createMerchantInputSchema = z.object({
   name: z.string().trim().min(1).max(120),
@@ -183,8 +210,9 @@ export const createMerchantInputSchema = z.object({
 });
 export type CreateMerchantInput = z.infer<typeof createMerchantInputSchema>;
 
+/** businessType can change only before the store is approved. */
 export const updateMerchantInputSchema = createMerchantInputSchema
-  .omit({ businessType: true, email: true })
+  .omit({ email: true })
   .extend({
     email: z.email().max(254).nullable(),
     prepTimeMinutes: z.number().int().min(0).max(240),
@@ -273,13 +301,26 @@ export const REQUIRED_MERCHANT_DOCUMENTS: readonly (readonly MerchantDocumentTyp
   ['valid_id'],
   ['mayors_permit'],
   ['dti', 'sec'],
+  ['bir'],
 ];
+
+/** Pharmacies also need their FDA licence to operate. */
+export function requiredMerchantDocuments(
+  businessType: BusinessType,
+): readonly (readonly MerchantDocumentType[])[] {
+  return businessType === 'pharmacy'
+    ? [...REQUIRED_MERCHANT_DOCUMENTS, ['fda_ltp']]
+    : REQUIRED_MERCHANT_DOCUMENTS;
+}
 
 /** Required groups not covered by `types`, e.g. [["dti","sec"]]. */
 export function missingMerchantDocuments(
   types: readonly string[],
+  businessType: BusinessType,
 ): (readonly MerchantDocumentType[])[] {
-  return REQUIRED_MERCHANT_DOCUMENTS.filter((group) => !group.some((t) => types.includes(t)));
+  return requiredMerchantDocuments(businessType).filter(
+    (group) => !group.some((t) => types.includes(t)),
+  );
 }
 
 export const addMerchantDocumentInputSchema = z.object({
@@ -336,6 +377,64 @@ export const updateStaffInputSchema = z
   })
   .partial();
 export type UpdateStaffInput = z.infer<typeof updateStaffInputSchema>;
+
+/** GET .../activity: who changed what in this store, newest first. */
+export const staffActivitySchema = z.object({
+  id: idSchema,
+  /** e.g. merchant.staff.invite, merchant.pause. Apps show a translated label. */
+  action: z.string(),
+  /** Done by eBalangay (support or the system), not by the store's team. */
+  byPlatform: z.boolean(),
+  /** Null for eBalangay and for people no longer on the team. */
+  staffId: idSchema.nullable(),
+  actorName: z.string().nullable(),
+  /** The staff member an action was about, when they are still on the team. */
+  targetName: z.string().nullable(),
+  createdAt: timestampSchema,
+});
+export type StaffActivity = z.infer<typeof staffActivitySchema>;
+export const staffActivityQuerySchema = cursorPageQuerySchema.extend({
+  cursor: idSchema.optional(),
+  staffId: idSchema.optional(),
+});
+
+// ---------------------------------------------------------------- plan & badge
+
+/** Plans a store can choose. Only Free for now; nothing is charged. */
+export const MERCHANT_PLANS = [{ code: 'free', priceCentavos: 0 }] as const;
+export const merchantPlanCodeSchema = z.enum(['free']);
+export type MerchantPlanCode = z.infer<typeof merchantPlanCodeSchema>;
+
+export const merchantPlanStateSchema = z.object({
+  plans: z.array(
+    z.object({ code: merchantPlanCodeSchema, priceCentavos: nonNegativeCentavosSchema }),
+  ),
+  /** Null until the store picks one. */
+  current: z
+    .object({ code: merchantPlanCodeSchema, status: z.string(), since: timestampSchema })
+    .nullable(),
+});
+export type MerchantPlanState = z.infer<typeof merchantPlanStateSchema>;
+export const chooseMerchantPlanInputSchema = z.object({ plan: merchantPlanCodeSchema });
+export type ChooseMerchantPlanInput = z.infer<typeof chooseMerchantPlanInputSchema>;
+
+/** GET .../badge: where the store stands on each Verified Badge rule. */
+export const badgeProgressSchema = z.object({
+  verifiedBadge: z.boolean(),
+  /** Orders and reviews count over this many days. */
+  windowDays: z.number().int(),
+  activeWindowDays: z.number().int(),
+  rules: z.array(
+    z.object({
+      rule: z.enum(['rating', 'reviews', 'completion', 'delivered', 'active_days']),
+      /** Null without data. Rating x100 (450 = 4.50); completion in basis points. */
+      value: z.number().int().nullable(),
+      target: z.number().int(),
+      met: z.boolean(),
+    }),
+  ),
+});
+export type BadgeProgress = z.infer<typeof badgeProgressSchema>;
 
 // ---------------------------------------------------------------- followers
 
