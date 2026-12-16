@@ -13,8 +13,11 @@ import { APP_PLATFORM, apiUrl, isProduction, upstreamHeaders } from '@/lib/upstr
 
 const REFRESH_PATH = '/v1/auth/refresh';
 const LOGOUT_PATH = '/v1/auth/logout';
-/** JSON only; photos and documents upload straight to storage. */
+/** Documents and store images upload straight to storage; only these files pass through here. */
 const MAX_BODY_BYTES = 1024 * 1024;
+const FILE_PATH = /^\/v1\/merchants\/[^/]+\/(products\/[^/]+\/images|catalog\/import)$/;
+/** The hosting refuses bodies over 4.5 MB. */
+const MAX_FILE_BODY_BYTES = 4 * 1024 * 1024;
 const REQUEST_HEADERS = ['accept', 'content-type', H.IDEMPOTENCY_KEY];
 const RESPONSE_HEADERS = ['content-type', 'content-disposition', 'retry-after', 'x-request-id'];
 
@@ -33,11 +36,12 @@ async function handle(req: NextRequest): Promise<Response> {
   }
 
   const hasBody = req.method !== 'GET' && req.method !== 'HEAD';
-  if (Number(req.headers.get('content-length') ?? 0) > MAX_BODY_BYTES) {
+  const maxBytes = FILE_PATH.test(path) ? MAX_FILE_BODY_BYTES : MAX_BODY_BYTES;
+  if (Number(req.headers.get('content-length') ?? 0) > maxBytes) {
     return fail(413, ErrorCode.VALIDATION_FAILED, 'Request too large');
   }
   const body = hasBody ? await req.arrayBuffer() : null;
-  if (body && body.byteLength > MAX_BODY_BYTES) {
+  if (body && body.byteLength > maxBytes) {
     return fail(413, ErrorCode.VALIDATION_FAILED, 'Request too large');
   }
 

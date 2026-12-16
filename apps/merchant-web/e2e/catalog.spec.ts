@@ -113,6 +113,157 @@ test('an owner finds, reprices and changes products', async ({ page, context }) 
   await expect(row('Sinigang')).toBeVisible();
 });
 
+/** A wide photo, drawn by the browser itself. */
+async function photo(page: Page, name: string, color: string) {
+  const data = await page.evaluate((fill) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 1200;
+    canvas.height = 800;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      ctx.fillStyle = fill;
+      ctx.fillRect(0, 0, 1200, 800);
+    }
+    return canvas.toDataURL('image/png').split(',')[1] ?? '';
+  }, color);
+  return { name, mimeType: 'image/png', buffer: Buffer.from(data, 'base64') };
+}
+
+test('an owner adds a product with photos, variants and choices, and edits it', async ({
+  page,
+  context,
+}) => {
+  const store = await openStore(page, 'Kapehan ni Lito');
+  await store.post('/categories', { name: 'Drinks' });
+  await page.goto(`/s/${store.id}/catalog`);
+  await page.getByRole('link', { name: 'Add product' }).click();
+  await page.waitForURL('**/catalog/new');
+  await page.waitForLoadState('networkidle');
+
+  // Nothing filled in yet: it says what is missing and stays.
+  const add = page.getByRole('button', { name: 'Add product' });
+  await add.click();
+  await expect(page.getByText('Enter a name.')).toBeVisible();
+  await expect(page.getByText('Enter a price.')).toBeVisible();
+
+  // Two photos, cropped one after the other.
+  const files = page.getByTestId('photo-files');
+  await files.setInputFiles([
+    await photo(page, 'a.png', '#0a7'),
+    await photo(page, 'b.png', '#e50'),
+  ]);
+  const use = page.getByRole('button', { name: 'Use photo' });
+  await use.click();
+  await expect(page.getByText('1 of 10 photos')).toBeAttached();
+  await page.getByRole('button', { name: 'Whole photo' }).click();
+  await use.click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByText('2 of 10 photos')).toBeVisible();
+
+  await page.getByLabel('Product name').fill('Iced coffee');
+  await page.getByRole('combobox', { name: 'Category' }).click();
+  await page.getByRole('option', { name: 'Drinks' }).click();
+  await page.getByLabel('Vegetarian').click();
+  await page.getByLabel('Count stock').click();
+
+  // AI only suggests; the text is used after a look.
+  await page.getByRole('button', { name: 'Generate with AI' }).click();
+  await page.getByLabel('What should it mention?').fill('local beans');
+  await page.getByRole('button', { name: 'Write description' }).click();
+  await expect(page.getByLabel('Suggested description')).toHaveValue(/Iced coffee.*local beans/);
+  await page.getByRole('button', { name: 'Use this text' }).click();
+  await expect(page.getByLabel('Description', { exact: false }).first()).toHaveValue(/local beans/);
+
+  const variant = (n: number) => page.getByRole('group', { name: `Variant ${n}` });
+  for (const [n, name, price, stock] of [
+    [1, 'Small', '50', '10'],
+    [2, 'Large', '80.50', '4'],
+  ] as const) {
+    await page.getByRole('button', { name: 'Add variant' }).click();
+    await variant(n).getByLabel('Variant name').fill(name);
+    await variant(n).getByLabel('Price').fill(price);
+    await variant(n).getByLabel('Stock now').fill(stock);
+  }
+  await page.getByRole('button', { name: 'Add choice' }).click();
+  const choice = page.getByRole('group', { name: 'Choice 1' });
+  await choice.getByLabel('What the customer chooses').fill('Sugar');
+  await choice.getByLabel('The customer must choose').click();
+  await choice.getByLabel('Pick at least').fill('2');
+  await choice.getByLabel('Pick at most').fill('1');
+  await choice.getByLabel('Option name').fill('Less sugar');
+  await add.click();
+  await expect(choice.getByText('This must not be lower')).toBeVisible();
+  await choice.getByLabel('Pick at least').fill('1');
+  await add.click();
+
+  // Saved: the same editor, now for this product.
+  await page.waitForURL('**/catalog/products/*');
+  await expect(page.getByRole('heading', { level: 1, name: 'Iced coffee' })).toBeVisible();
+  const path = `/v1/merchants/${store.id}/products/${page.url().split('/').pop() ?? ''}`;
+  const product = async () => (await callApi(page, 'GET', path)).json as Product;
+  const made = await product();
+  expect(made).toMatchObject({ basePriceCentavos: 5_000, dietaryTags: ['vegetarian'] });
+  expect(made.images).toHaveLength(2);
+  expect(made.variants.map((v) => [v.name, v.priceCentavos, v.stock?.quantity])).toEqual([
+    ['Small', 5_000, 10],
+    ['Large', 8_050, 4],
+  ]);
+  expect(made.modifierGroups).toMatchObject([
+    { name: 'Sugar', minSelect: 1, maxSelect: 1, options: [{ name: 'Less sugar' }] },
+  ]);
+
+  // Second photo becomes the main one, by keyboard.
+  await page.waitForLoadState('networkidle');
+  await page.getByRole('button', { name: 'Move Photo 2' }).focus();
+  await page.keyboard.press('Space');
+  await expect(page.getByText('Picked up Photo 2.')).toBeAttached();
+  await page.waitForTimeout(300);
+  await page.keyboard.press('ArrowLeft');
+  await expect(page.getByText('Photo 2 is now at place 1 of 2.')).toBeAttached();
+  await page.keyboard.press('Space');
+  await expect
+    .poll(async () => (await product()).images.map((i) => i.id))
+    .toEqual(made.images.map((i) => i.id).reverse());
+
+  // Saving right after photo changes works, and a new variant gets its own stock.
+  const save = page.getByRole('button', { name: 'Save product' });
+  await page.getByRole('button', { name: 'Add variant' }).click();
+  await variant(3).getByLabel('Variant name').fill('Jumbo');
+  await variant(3).getByLabel('Price').fill('120');
+  await variant(3).getByLabel('Stock now').fill('6');
+  await expect(save).toBeEnabled();
+  await save.click();
+  await expect(page.getByText('Saved.')).toBeVisible();
+  await expect(variant(3).getByText('In stock')).toBeVisible();
+  expect((await product()).variants.map((v) => v.stock?.quantity)).toEqual([10, 4, 6]);
+
+  // Saving again must not add Jumbo twice; removing a photo leaves one.
+  await page.getByLabel('Old price').fill('60');
+  await save.click();
+  await expect.poll(async () => (await product()).compareAtPriceCentavos).toBe(6_000);
+  expect((await product()).variants).toHaveLength(3);
+  await page.getByRole('button', { name: 'Delete Photo 2' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click();
+  await expect(page.getByText('1 of 10 photos')).toBeVisible();
+
+  // Someone else changed it meanwhile: nothing is overwritten, not even after adding a photo.
+  const other = await context.newPage();
+  await other.goto(`/s/${store.id}/dashboard`);
+  const { version } = await product();
+  await callApi(other, 'PATCH', path, { version, name: 'Cold brew' });
+  await files.setInputFiles([await photo(page, 'c.png', '#05e')]);
+  await use.click();
+  await expect(page.getByText('2 of 10 photos')).toBeVisible();
+  await page.getByLabel('Product name').fill('Overwritten');
+  await save.click();
+  await expect(page.getByText('changed by someone else')).toBeVisible();
+  expect((await product()).name).toBe('Cold brew');
+
+  await page.getByRole('link', { name: 'Back to products' }).click();
+  await page.getByRole('link', { name: 'Cold brew' }).click();
+  await expect(page.getByLabel('Product name')).toHaveValue('Cold brew');
+});
+
 test('an owner arranges categories by mouse and by keyboard', async ({ page }) => {
   const store = await openStore(page, 'Tindahan ni Berto');
   await page.goto(`/s/${store.id}/catalog/categories`);

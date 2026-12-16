@@ -82,6 +82,9 @@ const envSchema = z
     /** Optional; required only if "enhanced push security" is on in the Expo project. */
     EXPO_ACCESS_TOKEN: z.string().optional(),
 
+    /** Claude API. Empty = AI features are switched off and hidden. */
+    ANTHROPIC_API_KEY: z.preprocess((v) => (v === '' ? undefined : v), z.string().optional()),
+
     // Object storage (Cloudflare R2, S3 API). `memory` = in-process fake for dev/tests.
     STORAGE_DRIVER: z.enum(['memory', 'r2']).default('memory'),
     R2_ACCOUNT_ID: z.string().optional(),

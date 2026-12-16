@@ -21,6 +21,18 @@ const { app, sms } = await buildTestApp({
     WEB_PROXY_SECRET: process.env.E2E_WEB_PROXY_SECRET,
     CORS_ORIGINS: process.env.E2E_WEB_ORIGIN,
   },
+  // Stands in for Claude: no real calls from tests.
+  ai: {
+    write: async ({ text }) => ({
+      text: `Suggested for: ${text.replace(/\s+/g, ' ')}`,
+      outcome: 'ok',
+      model: 'e2e',
+      inputTokens: 1,
+      outputTokens: 1,
+      costMicrosUsd: 1,
+      durationMs: 1,
+    }),
+  },
   uploadBase: `http://127.0.0.1:${PORT}${DEV_UPLOADS_PATH}`,
 });
 await app.listen({ host: '127.0.0.1', port: PORT });

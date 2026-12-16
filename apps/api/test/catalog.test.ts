@@ -269,6 +269,36 @@ describe('products', () => {
       .expect(400);
   });
 
+  it('takes opening stock on update only for what was not counted before', async () => {
+    const s = await store();
+    const patch = async (body: Record<string, unknown>, status = 200) =>
+      (
+        await api()
+          .patch(`${s.base}/products/${p.id}`)
+          .set(auth(s.owner))
+          .send({ version: p.version, ...body })
+          .expect(status)
+      ).body as Product;
+    let p = await createProduct(s, { name: 'Turon', basePriceCentavos: 1500 });
+    await patch({ initialStock: 5 }, 400);
+    p = await patch({ trackInventory: true, isKey: true, initialStock: 12 });
+    expect(p.stock?.quantity).toBe(12);
+    expect((await merchantOf(s.merchantId)).autoPausedReason).toBeNull();
+    await patch({ initialStock: 99 }, 400);
+
+    // It gets sizes: each starts with its own stock, and the store stays open.
+    p = await patch({ variants: [{ name: 'Small', priceCentavos: 1500, initialStock: 4 }] });
+    const small = p.variants[0];
+    expect(small?.stock?.quantity).toBe(4);
+    const keep = { id: small?.id, name: 'Small', priceCentavos: 1500 };
+    await patch({ variants: [{ ...keep, initialStock: 9 }] }, 400);
+    p = await patch({
+      variants: [keep, { name: 'Large', priceCentavos: 2500, initialStock: 7 }],
+    });
+    expect(p.variants.map((v) => v.stock?.quantity)).toEqual([4, 7]);
+    expect((await merchantOf(s.merchantId)).autoPausedReason).toBeNull();
+  });
+
   it('allows wholesale tiers only for suppliers and wholesalers', async () => {
     const retail = await store('restaurant');
     const body = {

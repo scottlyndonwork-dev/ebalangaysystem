@@ -5,6 +5,7 @@ import {
   cursorPageSchema,
   dateKeySchema,
   idSchema,
+  localeSchema,
   nonNegativeCentavosSchema,
   partialUpdate,
   timeOfDaySchema,
@@ -243,6 +244,7 @@ export const productImageSchema = z.object({
 });
 export type ProductImage = z.infer<typeof productImageSchema>;
 export const MAX_PRODUCT_IMAGES = 10;
+export const MAX_PRODUCT_DESCRIPTION = 2000;
 
 export const variantSchema = z.object({
   id: idSchema,
@@ -292,7 +294,7 @@ export const productSchema = z.object({
   merchantId: idSchema,
   categoryId: idSchema.nullable(),
   name: z.string().min(1).max(120),
-  description: z.string().max(2000).nullable(),
+  description: z.string().max(MAX_PRODUCT_DESCRIPTION).nullable(),
   images: z.array(productImageSchema).max(MAX_PRODUCT_IMAGES),
   basePriceCentavos: nonNegativeCentavosSchema,
   compareAtPriceCentavos: nonNegativeCentavosSchema.nullable(),
@@ -349,7 +351,7 @@ const variantInputSchema = z.object({
   priceCentavos: nonNegativeCentavosSchema,
   sku: z.string().trim().max(64).nullable().default(null),
   isAvailable: z.boolean().default(true),
-  /** Opening stock; only on create and only when trackInventory is on. */
+  /** Opening stock; only while trackInventory is on and this variant was not counted before. */
   initialStock: z.number().int().nonnegative().max(1_000_000).optional(),
 });
 
@@ -363,7 +365,7 @@ const wholesaleTierInputSchema = z.object({
 const productFieldsSchema = z.object({
   categoryId: idSchema.nullable().default(null),
   name: z.string().trim().min(1).max(120),
-  description: z.string().trim().max(2000).nullable().default(null),
+  description: z.string().trim().max(MAX_PRODUCT_DESCRIPTION).nullable().default(null),
   basePriceCentavos: nonNegativeCentavosSchema,
   compareAtPriceCentavos: nonNegativeCentavosSchema.nullable().default(null),
   sku: z.string().trim().max(64).nullable().default(null),
@@ -393,14 +395,13 @@ export type CreateProductInput = z.input<typeof createProductInputSchema>;
 /**
  * Partial update. `variants`, `modifierGroups` and `wholesaleTiers`, when sent, replace the
  * whole list: items with an `id` are updated, items without are created, missing ones removed.
- * Stock changes go through the inventory endpoint, never here.
+ * Stock that is already counted changes through the inventory endpoint, never here.
  */
 export const updateProductInputSchema = partialUpdate(productFieldsSchema)
   .extend({
-    variants: z
-      .array(variantInputSchema.omit({ initialStock: true }))
-      .max(50)
-      .optional(),
+    variants: z.array(variantInputSchema).max(50).optional(),
+    /** Opening stock when a product without variants starts being counted. */
+    initialStock: z.number().int().nonnegative().max(1_000_000).optional(),
     /** Optimistic concurrency: must match the current product version. */
     version: z.number().int().nonnegative(),
   })
@@ -445,6 +446,28 @@ export const bulkProductsResultSchema = z.object({ updated: z.number().int().non
 export type BulkProductsResult = z.infer<typeof bulkProductsResultSchema>;
 
 export const reorderImagesInputSchema = reorderInputSchema;
+
+// ------------------------------------------------------------------ AI help
+
+/** AI features this server offers; buttons for the others stay hidden. */
+export const aiFeaturesSchema = z.object({ productDescription: z.boolean() });
+export type AiFeatures = z.infer<typeof aiFeaturesSchema>;
+
+/** Per store, counted from midnight in Manila. */
+export const MAX_DESCRIPTIONS_PER_DAY = 50;
+export const describeProductInputSchema = z.object({
+  name: z.string().trim().min(1).max(120),
+  /** What the store wants mentioned. */
+  notes: z.string().trim().max(500).default(''),
+  locale: localeSchema,
+  /** A saved product, whose first photo is looked at too. */
+  productId: idSchema.nullable().default(null),
+});
+export type DescribeProductInput = z.input<typeof describeProductInputSchema>;
+export const productDescriptionSchema = z.object({
+  description: z.string().max(MAX_PRODUCT_DESCRIPTION),
+});
+export type ProductDescription = z.infer<typeof productDescriptionSchema>;
 
 // ------------------------------------------------------------------ menu schedules
 

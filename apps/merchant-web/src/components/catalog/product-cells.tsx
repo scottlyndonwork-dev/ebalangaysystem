@@ -5,8 +5,9 @@ import { type Centavos, formatCentavos, type Product } from '@ebalangay/shared';
 import { Button, Checkbox, cn, MoneyInput, Switch } from '@ebalangay/ui-web';
 import { useMutation } from '@tanstack/react-query';
 import { Package } from 'lucide-react';
+import Link from 'next/link';
 import { createContext, useContext, useRef, useState } from 'react';
-import { priceRange, stockOf } from '@/lib/catalog';
+import { priceRange, productPath, stockOf } from '@/lib/catalog';
 
 /**
  * What the cells need from the table. It comes through context because a cell that is redefined
@@ -85,7 +86,12 @@ export function NameCell({ product: p }: { product: Product }) {
         </span>
       )}
       <div className="min-w-0">
-        <p className="break-words font-medium">{p.name}</p>
+        <Link
+          href={productPath(p.merchantId, p.id)}
+          className="break-words font-medium hover:underline"
+        >
+          {p.name}
+        </Link>
         {p.sku || marks.length ? (
           <p className="text-xs text-muted-foreground">
             {[p.sku, ...marks].filter(Boolean).join(' · ')}

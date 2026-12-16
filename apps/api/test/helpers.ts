@@ -6,6 +6,7 @@ import request from 'supertest';
 import { buildApp } from '../src/app.js';
 import { createDb, type Db } from '../src/db.js';
 import { type Env, type EnvInput, loadEnv } from '../src/env.js';
+import type { Ai } from '../src/lib/ai.js';
 import { MemorySms } from '../src/lib/sms.js';
 import { MemoryStorage } from '../src/lib/storage.js';
 import { attachRealtime } from '../src/plugins/socket.js';
@@ -43,6 +44,8 @@ export async function buildTestApp(
     realtime?: boolean;
     queues?: Queues;
     uploadBase?: string;
+    /** Off unless given: tests never call the real one. */
+    ai?: Ai;
   } = {},
 ): Promise<{
   app: FastifyInstance;
@@ -63,7 +66,15 @@ export async function buildTestApp(
   }
   const sms = new MemorySms();
   const storage = new MemoryStorage(undefined, opts.uploadBase);
-  const app = await buildApp({ env, db, redis, sms, storage, queues: opts.queues });
+  const app = await buildApp({
+    env,
+    db,
+    redis,
+    sms,
+    storage,
+    ai: opts.ai ?? null,
+    queues: opts.queues,
+  });
   const io = opts.realtime ? attachRealtime(app) : null;
   await app.ready();
   return {
@@ -79,12 +90,14 @@ export async function buildTestApp(
   };
 }
 
-let seq = 0;
-/** Unique +639 number per call, so tests never collide with each other or earlier runs. */
+let nextPhone = randomInt(0, 1_000_000_000);
+/**
+ * A +639 number no other test uses. Each test file counts up from a random start: earlier runs leave
+ * their people in the test database, and a fresh random number per call would meet one sooner.
+ */
 export function randomPhone(): string {
-  seq = (seq + 1) % 1000;
-  const n = randomInt(0, 1_000_000) * 1000 + seq;
-  return `+639${String(n).padStart(9, '0')}`;
+  nextPhone = (nextPhone + 1) % 1_000_000_000;
+  return `+639${String(nextPhone).padStart(9, '0')}`;
 }
 
 /** Unique client IP (sent as X-Forwarded-For) so per-IP limits don't leak between tests. */

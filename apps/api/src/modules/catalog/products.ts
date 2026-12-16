@@ -34,7 +34,7 @@ const productParams = params.extend({ productId: z.uuid() });
 
 type CreateInput = z.output<typeof createProductInputSchema>;
 type UpdateInput = z.output<typeof updateProductInputSchema>;
-type VariantInput = NonNullable<UpdateInput['variants']>[number] & { initialStock?: number };
+type VariantInput = NonNullable<UpdateInput['variants']>[number];
 type GroupInput = CreateInput['modifierGroups'][number];
 type TierInput = CreateInput['wholesaleTiers'][number];
 
@@ -168,6 +168,44 @@ export async function ensureLevels(tx: Tx, merchantId: string, productId: string
   if (missing.length) {
     await tx.inventoryLevel.createMany({
       data: missing.map((variantId) => ({ merchantId, productId, variantId, quantity: 0 })),
+    });
+  }
+}
+
+/** Stock an item starts with. Items that were counted before change through inventory instead. */
+async function setOpeningStock(
+  tx: Tx,
+  item: { merchantId: string; productId: string; actorUserId: string },
+  opening: { variantId: string | null; quantity: number | undefined }[],
+) {
+  for (const { variantId, quantity } of opening) {
+    if (quantity === undefined) continue;
+    await changeStock(tx, {
+      ...item,
+      variantId,
+      mode: 'set',
+      quantity,
+      reason: 'restock',
+      note: 'Opening stock',
+    });
+  }
+}
+
+/** Opening stock must match what is counted: per variant when there are any. */
+function assertOpeningStock(
+  input: { initialStock?: number; variants?: VariantInput[] },
+  counted: boolean,
+  variantCount: number,
+) {
+  const given =
+    input.initialStock !== undefined ||
+    (input.variants ?? []).some((v) => v.initialStock !== undefined);
+  if (given && !counted) {
+    throw new AppError('VALIDATION_FAILED', 'Turn on stock tracking to set opening stock');
+  }
+  if (variantCount && input.initialStock !== undefined) {
+    throw new AppError('VALIDATION_FAILED', 'Set opening stock per variant', {
+      field: 'initialStock',
     });
   }
 }
@@ -334,17 +372,7 @@ export async function productRoutes(app: FastifyInstance): Promise<void> {
     async (req, reply) => {
       const { merchantId } = req.params;
       const { variants, modifierGroups, wholesaleTiers, initialStock, ...fields } = req.body;
-      if (
-        !fields.trackInventory &&
-        (initialStock !== undefined || variants.some((v) => v.initialStock !== undefined))
-      ) {
-        throw new AppError('VALIDATION_FAILED', 'Turn on stock tracking to set opening stock');
-      }
-      if (variants.length && initialStock !== undefined) {
-        throw new AppError('VALIDATION_FAILED', 'Set opening stock per variant', {
-          field: 'initialStock',
-        });
-      }
+      assertOpeningStock({ initialStock, variants }, fields.trackInventory, variants.length);
       assertTierIndexes(wholesaleTiers, variants.length);
       const actorUserId = authOf(req).userId;
 
@@ -380,22 +408,16 @@ export async function productRoutes(app: FastifyInstance): Promise<void> {
         await replaceTiers(tx, p.id, wholesaleTiers, variantIds);
         await ensureLevels(tx, merchantId, p.id);
 
-        const opening = variants.length
-          ? variants.map((v, i) => ({ variantId: variantIds[i] ?? null, qty: v.initialStock }))
-          : [{ variantId: null, qty: initialStock }];
-        for (const { variantId, qty } of opening) {
-          if (!qty) continue;
-          await changeStock(tx, {
-            merchantId,
-            productId: p.id,
-            variantId,
-            mode: 'set',
-            quantity: qty,
-            reason: 'restock',
-            note: 'Opening stock',
-            actorUserId,
-          });
-        }
+        await setOpeningStock(
+          tx,
+          { merchantId, productId: p.id, actorUserId },
+          variants.length
+            ? variants.map((v, i) => ({
+                variantId: variantIds[i] ?? null,
+                quantity: v.initialStock,
+              }))
+            : [{ variantId: null, quantity: initialStock }],
+        );
         await productsChanged(tx, merchantId, [p.id]);
         await syncKeyProductAutoPause(tx, merchantId);
         return toProduct(await loadProduct(tx, merchantId, p.id));
@@ -417,7 +439,8 @@ export async function productRoutes(app: FastifyInstance): Promise<void> {
     },
     async (req) => {
       const { merchantId, productId } = req.params;
-      const { version, variants, modifierGroups, wholesaleTiers, ...fields } = req.body;
+      const { version, variants, modifierGroups, wholesaleTiers, initialStock, ...fields } =
+        req.body;
 
       return withMerchantContext(app.db, merchantId, async (tx) => {
         const current = await loadProduct(tx, merchantId, productId);
@@ -438,6 +461,23 @@ export async function productRoutes(app: FastifyInstance): Promise<void> {
           },
         );
         assertTierIndexes(wholesaleTiers, variants?.length ?? current.variants.length);
+        const had = current.variants.length;
+        const has = variants?.length ?? had;
+        assertOpeningStock(
+          { initialStock, variants },
+          fields.trackInventory ?? current.trackInventory,
+          has,
+        );
+        // Someone may have sold or restocked since: counted stock is never overwritten from here.
+        if (
+          current.trackInventory &&
+          (variants?.some((v) => v.id && v.initialStock !== undefined) ||
+            (!had && initialStock !== undefined))
+        ) {
+          throw new AppError('VALIDATION_FAILED', 'Change stock through inventory', {
+            field: 'initialStock',
+          });
+        }
 
         await lockStock(tx, [productId]);
         const { count } = await tx.product.updateMany({
@@ -469,6 +509,16 @@ export async function productRoutes(app: FastifyInstance): Promise<void> {
         if (modifierGroups) await syncModifierGroups(tx, productId, modifierGroups);
         if (wholesaleTiers) await replaceTiers(tx, productId, wholesaleTiers, variantIds);
         await ensureLevels(tx, merchantId, productId);
+        await setOpeningStock(
+          tx,
+          { merchantId, productId, actorUserId: authOf(req).userId },
+          has
+            ? (variants ?? []).map((v, i) => ({
+                variantId: variantIds[i] ?? null,
+                quantity: v.initialStock,
+              }))
+            : [{ variantId: null, quantity: initialStock }],
+        );
         await productsChanged(tx, merchantId, [productId]);
         await syncKeyProductAutoPause(tx, merchantId);
         return toProduct(await loadProduct(tx, merchantId, productId));

@@ -1,4 +1,5 @@
 import type { FastifyInstance } from 'fastify';
+import { catalogAiRoutes } from './ai.js';
 import { categoryRoutes } from './categories.js';
 import { inventoryRoutes } from './inventory.js';
 import { catalogMediaRoutes } from './media.js';
@@ -10,4 +11,5 @@ export async function catalogRoutes(app: FastifyInstance): Promise<void> {
   await app.register(productRoutes);
   await app.register(inventoryRoutes);
   await app.register(catalogMediaRoutes);
+  await app.register(catalogAiRoutes);
 }

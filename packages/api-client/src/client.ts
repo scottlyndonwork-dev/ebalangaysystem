@@ -45,7 +45,13 @@ import {
   bulkProductsResultSchema,
   type CookieSession,
   cookieSessionSchema,
+  type AiFeatures,
+  aiFeaturesSchema,
   type CreateCategoryInput,
+  type CreateProductInput,
+  type DescribeProductInput,
+  type ProductDescription,
+  productDescriptionSchema,
   type ListProductsQuery,
   type ProductCategory,
   productCategorySchema,
@@ -110,6 +116,8 @@ export type ProductFilters = Omit<
 };
 const categoryPageSchema = cursorPageSchema(productCategorySchema);
 const merchantPath = (id: string) => `/v1/merchants/${encodeURIComponent(id)}`;
+const productPath = (merchantId: string, productId: string) =>
+  `${merchantPath(merchantId)}/products/${encodeURIComponent(productId)}`;
 const merchantDocumentsSchema = z.object({ items: z.array(merchantDocumentSchema) });
 const storeTagsSchema = z.object({ items: z.array(storeTagSchema) });
 const staffListSchema = z.object({ items: z.array(merchantStaffSchema) });
@@ -158,6 +166,7 @@ export interface ApiClientOptions {
 
 export interface RequestOptions<S extends z.ZodType | undefined = undefined> {
   query?: Record<string, QueryValue>;
+  /** FormData goes out as it is, anything else as JSON. */
   body?: unknown;
   schema?: S;
   /** Default true: attach token and refresh on 401. */
@@ -221,7 +230,9 @@ export function createApiClient(options: ApiClientOptions) {
     token: string | null,
   ) {
     const headers: Record<string, string> = { accept: 'application/json' };
-    if (opts.body !== undefined) headers['content-type'] = 'application/json';
+    // The browser adds multipart's own content type, with its boundary.
+    const isForm = opts.body instanceof FormData;
+    if (opts.body !== undefined && !isForm) headers['content-type'] = 'application/json';
     if (token) headers.authorization = `Bearer ${token}`;
     if (options.appVersion) headers[Headers.APP_VERSION] = options.appVersion;
     if (options.platform) headers[Headers.APP_PLATFORM] = options.platform;
@@ -238,7 +249,12 @@ export function createApiClient(options: ApiClientOptions) {
       return await doFetch(url, {
         method,
         headers,
-        body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
+        body:
+          opts.body === undefined
+            ? undefined
+            : isForm
+              ? (opts.body as FormData)
+              : JSON.stringify(opts.body),
         credentials: options.credentials,
         signal: controller.signal,
       });
@@ -406,6 +422,9 @@ export function createApiClient(options: ApiClientOptions) {
         post(`${merchantPath(id)}/pause`, input, { schema: merchantProfileSchema }),
       resume: (id: string): Promise<MerchantProfile> =>
         post(`${merchantPath(id)}/resume`, undefined, { schema: merchantProfileSchema }),
+      /** Which AI buttons to show. */
+      aiFeatures: (id: string): Promise<AiFeatures> =>
+        get(`${merchantPath(id)}/ai`, { schema: aiFeaturesSchema }),
       /** Starts an application; the caller becomes the owner. */
       create: (input: z.input<typeof createMerchantInputSchema>): Promise<MerchantProfile> =>
         post('/v1/merchants', input, { schema: merchantProfileSchema }),
@@ -507,9 +526,41 @@ export function createApiClient(options: ApiClientOptions) {
         productId: string,
         input: UpdateProductInput,
       ): Promise<Product> =>
-        request('PATCH', `${merchantPath(merchantId)}/products/${encodeURIComponent(productId)}`, {
+        request('PATCH', productPath(merchantId, productId), {
           body: input,
           schema: productSchema,
+        }),
+      get: (merchantId: string, productId: string, signal?: AbortSignal): Promise<Product> =>
+        get(productPath(merchantId, productId), { schema: productSchema, signal }),
+      create: (merchantId: string, input: CreateProductInput): Promise<Product> =>
+        post(`${merchantPath(merchantId)}/products`, input, { schema: productSchema }),
+      /** Goes last; the API makes the smaller sizes. */
+      addImage: (merchantId: string, productId: string, file: Blob): Promise<Product> => {
+        const form = new FormData();
+        form.append('file', file, 'photo');
+        return post(`${productPath(merchantId, productId)}/images`, form, {
+          schema: productSchema,
+        });
+      },
+      removeImage: (merchantId: string, productId: string, imageId: string): Promise<Product> =>
+        request(
+          'DELETE',
+          `${productPath(merchantId, productId)}/images/${encodeURIComponent(imageId)}`,
+          { schema: productSchema },
+        ),
+      reorderImages: (
+        merchantId: string,
+        productId: string,
+        input: ReorderInput,
+      ): Promise<Product> =>
+        request('PUT', `${productPath(merchantId, productId)}/images/order`, {
+          body: input,
+          schema: productSchema,
+        }),
+      /** A suggested text from AI; saves nothing. */
+      describe: (merchantId: string, input: DescribeProductInput): Promise<ProductDescription> =>
+        post(`${merchantPath(merchantId)}/products/describe`, input, {
+          schema: productDescriptionSchema,
         }),
       /** The same change to many products, all or nothing. */
       bulk: (merchantId: string, input: BulkProductsInput): Promise<BulkProductsResult> =>

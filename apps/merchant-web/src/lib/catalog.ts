@@ -6,6 +6,10 @@ export type CatalogTab = (typeof CATALOG_TABS)[number];
 export const catalogPath = (storeId: string, tab: CatalogTab): string =>
   `/s/${storeId}/catalog${tab === 'products' ? '' : `/${tab}`}`;
 
+export const newProductPath = (storeId: string): string => `/s/${storeId}/catalog/new`;
+export const productPath = (storeId: string, productId: string): string =>
+  `/s/${storeId}/catalog/products/${productId}`;
+
 export const PRODUCTS_PER_PAGE = 25;
 
 export interface CategoryGroup {

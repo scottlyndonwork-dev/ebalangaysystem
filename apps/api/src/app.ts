@@ -3,6 +3,7 @@ import { Headers } from '@ebalangay/shared';
 import Fastify, { type FastifyInstance } from 'fastify';
 import type { Db } from './db.js';
 import type { Env } from './env.js';
+import { type Ai, createAi } from './lib/ai.js';
 import { createSmsSender, type SmsSender } from './lib/sms.js';
 import { createStorage, DEV_UPLOADS_PATH, MemoryStorage, type Storage } from './lib/storage.js';
 import { devUploadRoutes } from './modules/dev-uploads.js';
@@ -78,6 +79,8 @@ export interface AppDeps {
   sms?: SmsSender;
   /** Defaults to the driver selected by STORAGE_DRIVER. Tests pass a MemoryStorage. */
   storage?: Storage;
+  /** Defaults to Claude when ANTHROPIC_API_KEY is set; null switches AI features off. */
+  ai?: Ai | null;
   /** BullMQ queues; when given, Bull Board is mounted at /v1/admin/queues. */
   queues?: Queues;
 }
@@ -106,6 +109,7 @@ export async function buildApp({
   redis,
   sms,
   storage,
+  ai,
   queues,
 }: AppDeps): Promise<FastifyInstance> {
   const app = Fastify({
@@ -139,6 +143,7 @@ export async function buildApp({
     redis,
     sms: sms ?? createSmsSender(env),
     storage: storage ?? createStorage(env),
+    ai: ai === undefined ? createAi(env) : ai,
   });
   registerWebProxyIp(app, env.WEB_PROXY_SECRET);
   await app.register(securityPlugin);

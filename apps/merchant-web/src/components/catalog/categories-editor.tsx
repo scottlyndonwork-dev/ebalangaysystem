@@ -1,32 +1,17 @@
 'use client';
-import {
-  type Announcements,
-  type CollisionDetection,
-  DndContext,
-  type DragEndEvent,
-  KeyboardSensor,
-  PointerSensor,
-  useSensor,
-  useSensors,
-} from '@dnd-kit/core';
-import {
-  SortableContext,
-  sortableKeyboardCoordinates,
-  useSortable,
-  verticalListSortingStrategy,
-} from '@dnd-kit/sortable';
-import { CSS } from '@dnd-kit/utilities';
+import type { CollisionDetection } from '@dnd-kit/core';
+import { verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { queryKeys, useApiClient } from '@ebalangay/api-client';
 import { useTranslation } from '@ebalangay/i18n/react';
 import type { ProductCategory } from '@ebalangay/shared';
 import { Button, cn, ConfirmDialog, Dialog } from '@ebalangay/ui-web';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { GripVertical } from 'lucide-react';
-import { type ReactNode, useId, useRef, useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { FormError } from '@/components/code-form';
 import { categoryTree, moveCategory, withOrder } from '@/lib/catalog';
 import { useErrorText } from '@/lib/use-error-text';
 import { CategoryForm } from './category-form';
+import { SortableArea, SortableItem } from './sortable';
 
 export function CategoriesEditor({
   storeId,
@@ -151,7 +136,7 @@ const closestEdge: CollisionDetection = ({ collisionRect, droppableRects, droppa
     })
     .sort((a, b) => a.data.value - b.data.value);
 
-/** One level of categories that can be dragged, by mouse, touch or keyboard, among themselves. */
+/** One level of categories that can be dragged among themselves. */
 function SortableList({
   label,
   items,
@@ -165,113 +150,29 @@ function SortableList({
   onMove: (id: string, overId: string) => void;
   render: (category: ProductCategory) => ReactNode;
 }) {
-  const { t } = useTranslation('merchant');
-  // Without a fixed id the server and the browser would number the hints differently.
-  const id = useId();
-  const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
-    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
-  );
-  const name = (x: string | number) => items.find((c) => c.id === x)?.name ?? '';
-  const position = (x: string | number) => items.findIndex((c) => c.id === x) + 1;
-  // Picking up also counts as being over its own place, which would drown out "picked up".
-  const moved = useRef(false);
-  const announcements: Announcements = {
-    onDragStart: ({ active }) => {
-      moved.current = false;
-      return t('catalog.drag.start', { name: name(active.id) });
-    },
-    onDragOver: ({ active, over }) => {
-      if (!moved.current && over?.id === active.id) return undefined;
-      moved.current = true;
-      return over
-        ? t('catalog.drag.over', {
-            name: name(active.id),
-            position: position(over.id),
-            total: items.length,
-          })
-        : undefined;
-    },
-    onDragEnd: ({ active, over }) =>
-      over
-        ? t('catalog.drag.end', {
-            name: name(active.id),
-            position: position(over.id),
-            total: items.length,
-          })
-        : t('catalog.drag.cancel', { name: name(active.id) }),
-    onDragCancel: ({ active }) => t('catalog.drag.cancel', { name: name(active.id) }),
-  };
-  const onDragEnd = ({ active, over }: DragEndEvent) => {
-    if (over) onMove(String(active.id), String(over.id));
-  };
   return (
-    <DndContext
-      id={id}
-      sensors={sensors}
+    <SortableArea
+      items={items}
+      disabled={disabled}
+      strategy={verticalListSortingStrategy}
       collisionDetection={closestEdge}
-      onDragEnd={onDragEnd}
-      accessibility={{
-        announcements,
-        screenReaderInstructions: { draggable: t('catalog.drag.help') },
-      }}
+      onMove={onMove}
     >
-      <SortableContext
-        items={items.map((c) => c.id)}
-        strategy={verticalListSortingStrategy}
-        disabled={disabled}
-      >
-        <ul aria-label={label} className="flex flex-col gap-2">
-          {items.map((c) => (
-            <SortableItem key={c.id} category={c} disabled={disabled || items.length < 2}>
-              {render(c)}
-            </SortableItem>
-          ))}
-        </ul>
-      </SortableContext>
-    </DndContext>
-  );
-}
-
-function SortableItem({
-  category: c,
-  disabled,
-  children,
-}: {
-  category: ProductCategory;
-  disabled: boolean;
-  children: ReactNode;
-}) {
-  const { t } = useTranslation('merchant');
-  const {
-    attributes,
-    listeners,
-    setNodeRef,
-    setActivatorNodeRef,
-    transform,
-    transition,
-    isDragging,
-  } = useSortable({ id: c.id });
-  return (
-    <li
-      ref={setNodeRef}
-      style={{ transform: CSS.Translate.toString(transform), transition }}
-      className={cn('flex items-start gap-1', isDragging && 'relative z-10 opacity-80')}
-    >
-      <button
-        type="button"
-        ref={setActivatorNodeRef}
-        {...attributes}
-        {...listeners}
-        aria-label={t('catalog.drag.handle', { name: c.name })}
-        aria-disabled={disabled}
-        // Touch on the handle drags; elsewhere it still scrolls the page.
-        className="mt-1.5 flex size-9 shrink-0 cursor-grab touch-none items-center justify-center rounded-md text-muted-foreground hover:bg-muted aria-disabled:opacity-40"
-      >
-        <GripVertical aria-hidden className="size-4" />
-      </button>
-      <div className="min-w-0 flex-1">{children}</div>
-    </li>
+      <ul aria-label={label} className="flex flex-col gap-2">
+        {items.map((c) => (
+          <SortableItem
+            key={c.id}
+            id={c.id}
+            name={c.name}
+            disabled={disabled || items.length < 2}
+            className="flex items-start gap-1"
+            handleClassName="mt-1.5"
+          >
+            <div className="min-w-0 flex-1">{render(c)}</div>
+          </SortableItem>
+        ))}
+      </ul>
+    </SortableArea>
   );
 }
 

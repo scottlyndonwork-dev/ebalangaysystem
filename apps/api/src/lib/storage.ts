@@ -43,6 +43,8 @@ export interface Storage {
   /** Null when the object doesn't exist (e.g. the client never finished uploading). */
   head(bucket: BucketKind, key: string): Promise<StoredObject | null>;
   put(bucket: BucketKind, key: string, body: Buffer, contentType: string): Promise<void>;
+  /** Null when the object doesn't exist. */
+  get(bucket: BucketKind, key: string): Promise<Buffer | null>;
   /** Best-effort removal; missing keys are ignored. */
   remove(bucket: BucketKind, keys: string[]): Promise<void>;
   publicUrl(key: string): string;
@@ -139,6 +141,18 @@ class R2Storage implements Storage {
     );
   }
 
+  async get(bucket: BucketKind, key: string): Promise<Buffer | null> {
+    try {
+      const res = await this.s3.send(
+        new GetObjectCommand({ Bucket: this.buckets[bucket], Key: key }),
+      );
+      return res.Body ? Buffer.from(await res.Body.transformToByteArray()) : null;
+    } catch (err) {
+      if ((err as { name?: string }).name === 'NoSuchKey') return null;
+      throw err;
+    }
+  }
+
   async remove(bucket: BucketKind, keys: string[]): Promise<void> {
     if (!keys.length) return;
     await this.s3.send(
@@ -196,6 +210,10 @@ export class MemoryStorage implements Storage {
 
   async put(bucket: BucketKind, key: string, body: Buffer, contentType: string): Promise<void> {
     this.objects.set(`${bucket}/${key}`, { body, contentType });
+  }
+
+  async get(bucket: BucketKind, key: string): Promise<Buffer | null> {
+    return this.objects.get(`${bucket}/${key}`)?.body ?? null;
   }
 
   async remove(bucket: BucketKind, keys: string[]): Promise<void> {
