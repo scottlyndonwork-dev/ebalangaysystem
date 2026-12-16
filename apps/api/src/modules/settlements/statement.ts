@@ -1,8 +1,8 @@
 import { getServerT } from '@ebalangay/i18n/server';
-import { formatCentavos, formatManila, manilaWallTimeToUtc } from '@ebalangay/shared';
-import PDFDocument from 'pdfkit';
+import { manilaWallTimeToUtc } from '@ebalangay/shared';
 import type { Tx } from '../../db.js';
 import { AppError } from '../../lib/errors.js';
+import { latin, newPdf, PDF_BOTTOM, pdfDay as day, pdfMoney as money } from '../../lib/pdf.js';
 import type { Storage } from '../../lib/storage.js';
 import { dateColumnKey } from './service.js';
 
@@ -30,11 +30,6 @@ export interface StatementData {
   lines: StatementLine[];
 }
 
-/** The built-in PDF fonts only have Latin-1 letters: no peso sign, no emoji. */
-const latin = (s: string) => s.normalize('NFC').replace(/[^\x20-\x7e\xa0-\xff]/gu, '?');
-const money = (centavos: number) => formatCentavos(centavos, { symbol: false });
-const day = (d: Date) => formatManila(d, 'en-PH', { dateStyle: 'medium' });
-
 const COLUMNS = [
   { x: 50, width: 95, align: 'left' },
   { x: 145, width: 80, align: 'left' },
@@ -44,18 +39,11 @@ const COLUMNS = [
   { x: 465, width: 80, align: 'right' },
 ] as const;
 const ROW = 16;
-const BOTTOM = 770;
 
 /** A4, in English. It shows no payout details, which can still change, so one copy is enough. */
 export function renderStatement(s: StatementData): Promise<Buffer> {
   const t = getServerT('en');
-  const doc = new PDFDocument({ size: 'A4', margin: 50, bufferPages: true });
-  const chunks: Buffer[] = [];
-  const done = new Promise<Buffer>((resolve, reject) => {
-    doc.on('data', (c: Buffer) => chunks.push(c));
-    doc.on('end', () => resolve(Buffer.concat(chunks)));
-    doc.on('error', reject);
-  });
+  const { doc, finish } = newPdf();
 
   doc.font('Helvetica-Bold').fontSize(18).text(t('common:statement.title'));
   doc.moveDown(0.5).fontSize(12).text(latin(s.store.name));
@@ -112,7 +100,7 @@ export function renderStatement(s: StatementData): Promise<Buffer> {
   y += 14;
   header();
   for (const l of s.lines) {
-    if (y + ROW > BOTTOM) {
+    if (y + ROW > PDF_BOTTOM) {
       doc.addPage();
       y = 50;
       header();
@@ -127,21 +115,7 @@ export function renderStatement(s: StatementData): Promise<Buffer> {
     ]);
   }
 
-  const { count } = doc.bufferedPageRange();
-  for (let i = 0; i < count; i++) {
-    doc.switchToPage(i);
-    // Writing inside the bottom margin would otherwise start a new page.
-    doc.page.margins.bottom = 0;
-    doc
-      .font('Helvetica')
-      .fontSize(8)
-      .text(t('common:statement.page', { page: i + 1, pages: count }), 50, 800, {
-        width: 495,
-        align: 'center',
-      });
-  }
-  doc.end();
-  return done;
+  return finish((page, pages) => t('common:statement.page', { page, pages }));
 }
 
 /** One line per order; entries without an order share an "Other" line. */

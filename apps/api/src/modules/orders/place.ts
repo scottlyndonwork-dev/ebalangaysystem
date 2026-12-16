@@ -198,6 +198,8 @@ async function createOrder(
   if (type === 'wholesale' && !q.quote.isWholesale) {
     throw new AppError('VALIDATION_FAILED', 'This cart does not qualify for wholesale prices');
   }
+  // Wholesale prices make it a wholesale order, whatever the app asked for.
+  if (q.quote.isWholesale && (type === 'regular' || type === 'scheduled')) type = 'wholesale';
   const order = await placeFromLines(tx, {
     userId,
     merchant,

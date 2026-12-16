@@ -22,6 +22,7 @@ import { AppError } from '../../lib/errors.js';
 import type { ZodTypeProvider } from '../../lib/zod-provider.js';
 import { authOf, requireMerchantPermission } from '../../plugins/auth.js';
 import { cursorArgs, pageOf } from '../catalog/service.js';
+import { assertReceiptAllowed, renderDeliveryReceipt } from './delivery-receipt.js';
 import { prepSuggestion } from './place.js';
 import { proposeReplacement } from './replacements.js';
 import { listWhere } from './routes.js';
@@ -97,6 +98,38 @@ export async function merchantOrderRoutes(app: FastifyInstance): Promise<void> {
       preHandler: canManage,
     },
     async (req) => render(app.db, await own(req.params.merchantId, req.params.orderId)),
+  );
+
+  /** PDF to print and send along with a wholesale order. */
+  r.get(
+    '/:merchantId/orders/:orderId/delivery-receipt',
+    { schema: { tags, params: orderParams }, preHandler: canManage },
+    async (req, reply) => {
+      const { merchantId, orderId } = req.params;
+      const o = await render(app.db, await own(merchantId, orderId));
+      assertReceiptAllowed(o);
+      const m = await app.db.merchant.findUniqueOrThrow({
+        where: { id: merchantId },
+        select: {
+          name: true,
+          phone: true,
+          addressLine: true,
+          barangay: true,
+          city: true,
+          province: true,
+        },
+      });
+      const pdf = await renderDeliveryReceipt(o, {
+        name: m.name,
+        phone: m.phone,
+        address: [m.addressLine, m.barangay, m.city, m.province].join(', '),
+      });
+      return reply
+        .header('content-type', 'application/pdf')
+        .header('content-disposition', `inline; filename="delivery-receipt-${o.code}.pdf"`)
+        .header('cache-control', 'no-store')
+        .send(pdf);
+    },
   );
 
   r.get(

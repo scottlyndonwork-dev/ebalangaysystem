@@ -5,6 +5,7 @@ import type { PushSender } from '../lib/push.js';
 import type { SmsSender } from '../lib/sms.js';
 import type { Storage } from '../lib/storage.js';
 import { refreshAnalyticsViews } from '../modules/analytics/refresh.js';
+import { rebuildForecasts } from '../modules/catalog/forecast.js';
 import { menuBoundaryTick } from '../modules/catalog/menu-cache.js';
 import { dispatchTick } from '../modules/dispatch/engine.js';
 import { flashSaleTick } from '../modules/flash-sales/service.js';
@@ -57,6 +58,7 @@ export const ScheduledJob = {
   TRUST_SCORES: 'trust-scores',
   MERCHANT_SETTLEMENTS: 'merchant-settlements',
   LEDGER_CHECK: 'ledger-check',
+  INVENTORY_FORECASTS: 'inventory-forecasts',
 } as const;
 export type ScheduledJob = (typeof ScheduledJob)[keyof typeof ScheduledJob];
 
@@ -80,6 +82,7 @@ export const SCHEDULED_CRON: Partial<Record<ScheduledJob, { pattern: string; ret
   [ScheduledJob.MENU_BOUNDARIES]: { pattern: '* * * * *', retry: false },
   [ScheduledJob.REFRESH_ANALYTICS]: { pattern: '0 0 * * *', retry: true },
   [ScheduledJob.EXPIRE_POINTS]: { pattern: '15 0 * * *', retry: true },
+  [ScheduledJob.INVENTORY_FORECASTS]: { pattern: '30 0 * * *', retry: true },
   [ScheduledJob.VERIFIED_BADGES]: { pattern: '0 3 * * 1', retry: true },
   [ScheduledJob.TRUST_SCORES]: { pattern: '30 3 * * *', retry: true },
   [ScheduledJob.LEDGER_CHECK]: { pattern: '0 4 * * *', retry: true },
@@ -202,6 +205,8 @@ export async function startWorkers(deps: WorkerDeps): Promise<WorkerRuntime> {
           return recomputeTrustScores({ db, log });
         case ScheduledJob.MERCHANT_SETTLEMENTS:
           return settleMerchants({ db, log });
+        case ScheduledJob.INVENTORY_FORECASTS:
+          return rebuildForecasts(db);
         case ScheduledJob.LEDGER_CHECK:
           return checkLedger({ db, log });
         default:

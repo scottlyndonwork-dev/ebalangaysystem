@@ -249,6 +249,7 @@ export const listOrdersQuerySchema = cursorPageQuerySchema.extend({
     .union([orderStatusSchema, z.array(orderStatusSchema)])
     .transform((v) => (Array.isArray(v) ? v : [v]))
     .optional(),
+  type: orderTypeSchema.optional(),
   merchantId: idSchema.optional(),
   from: timestampSchema.optional(),
   to: timestampSchema.optional(),

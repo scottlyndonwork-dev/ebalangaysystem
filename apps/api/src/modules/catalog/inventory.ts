@@ -1,5 +1,7 @@
 import {
   cursorPageSchema,
+  inventoryReportQuerySchema,
+  inventoryReportSchema,
   inventoryItemSchema,
   listInventoryQuerySchema,
   listStockMovementsQuerySchema,
@@ -24,6 +26,8 @@ import {
   toProduct,
 } from './service.js';
 import { productsChanged } from './events.js';
+import { forecastTomorrow } from './forecast.js';
+import { inventoryReport } from './inventory-report.js';
 
 const tags = ['inventory'];
 const params = z.object({ merchantId: z.uuid() });
@@ -95,12 +99,21 @@ export async function inventoryRoutes(app: FastifyInstance): Promise<void> {
     },
     async (req) => {
       const { merchantId } = req.params;
-      const { cursor, limit, low } = req.query;
+      const { cursor, limit, low, q } = req.query;
       return withMerchantContext(app.db, merchantId, async (tx) => {
         const rows = await tx.inventoryLevel.findMany({
           where: {
             merchantId,
             product: { deletedAt: null, archivedAt: null, trackInventory: true },
+            ...(q
+              ? {
+                  OR: [
+                    { product: { name: { contains: q, mode: 'insensitive' } } },
+                    { product: { sku: { contains: q, mode: 'insensitive' } } },
+                    { variant: { sku: { contains: q, mode: 'insensitive' } } },
+                  ],
+                }
+              : {}),
             ...(low ? { quantity: { lte: tx.inventoryLevel.fields.lowStockThreshold } } : {}),
           },
           include: {
@@ -112,6 +125,10 @@ export async function inventoryRoutes(app: FastifyInstance): Promise<void> {
           ...cursorArgs(cursor),
         });
         const page = pageOf(rows, limit);
+        const forecasts = await forecastTomorrow(
+          tx,
+          page.items.map((l) => l.productId),
+        );
         return {
           items: page.items.map((l) => ({
             productId: l.productId,
@@ -121,11 +138,31 @@ export async function inventoryRoutes(app: FastifyInstance): Promise<void> {
             sku: l.variant?.sku ?? l.product.sku,
             isKey: l.product.isKey,
             stock: levelOf(l),
+            forecastTomorrow: forecasts.get(l.productId) ?? null,
             updatedAt: l.updatedAt.toISOString(),
           })),
           nextCursor: page.nextCursor,
         };
       });
+    },
+  );
+
+  r.get(
+    '/:merchantId/inventory/report',
+    {
+      schema: {
+        tags,
+        params,
+        querystring: inventoryReportQuerySchema,
+        response: { 200: inventoryReportSchema },
+      },
+      preHandler: requireMerchantPermission(),
+    },
+    async (req) => {
+      const { merchantId } = req.params;
+      return withMerchantContext(app.db, merchantId, (tx) =>
+        inventoryReport(tx, merchantId, req.query),
+      );
     },
   );
 
@@ -147,20 +184,35 @@ export async function inventoryRoutes(app: FastifyInstance): Promise<void> {
       return withMerchantContext(app.db, merchantId, async (tx) => {
         const rows = await tx.inventoryMovement.findMany({
           where: { merchantId, ...(productId ? { productId } : {}) },
+          include: {
+            product: { select: { name: true } },
+            variant: { select: { name: true } },
+            order: { select: { code: true } },
+          },
           orderBy: { id: 'desc' },
           take: limit + 1,
           ...cursorArgs(cursor),
         });
         const page = pageOf(rows, limit);
+        const actors = page.items.flatMap((m) => (m.actorUserId ? [m.actorUserId] : []));
+        const staff = await tx.merchantStaff.findMany({
+          where: { merchantId, userId: { in: [...new Set(actors)] } },
+          select: { userId: true, displayName: true },
+        });
+        const names = new Map(staff.map((s) => [s.userId, s.displayName]));
         return {
           items: page.items.map((m): StockMovement => ({
             id: m.id,
             productId: m.productId,
+            productName: m.product.name,
             variantId: m.variantId,
+            variantName: m.variant?.name ?? null,
             delta: m.delta,
             reason: m.reason as StockMovement['reason'],
             orderId: m.orderId,
+            orderCode: m.order?.code ?? null,
             actorUserId: m.actorUserId,
+            actorName: (m.actorUserId && names.get(m.actorUserId)) || null,
             note: m.note,
             createdAt: m.createdAt.toISOString(),
           })),

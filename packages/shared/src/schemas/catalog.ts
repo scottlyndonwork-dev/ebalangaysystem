@@ -2,6 +2,8 @@ import { z } from 'zod';
 import {
   centavosSchema,
   cursorPageQuerySchema,
+  cursorPageSchema,
+  dateKeySchema,
   idSchema,
   nonNegativeCentavosSchema,
   partialUpdate,
@@ -85,6 +87,8 @@ export type StockLevel = z.infer<typeof stockLevelSchema>;
 
 export const StockMovementReason = {
   SALE: 'sale',
+  /** Sold at the counter, outside the app. */
+  WALK_IN: 'walk_in',
   RESTOCK: 'restock',
   ADJUSTMENT: 'adjustment',
   WASTE: 'waste',
@@ -92,9 +96,16 @@ export const StockMovementReason = {
   CANCEL: 'cancel',
 } as const;
 /** Reasons a merchant may record by hand (sale/cancel come from orders). */
-export const manualStockReasonSchema = z.enum(['restock', 'adjustment', 'waste', 'return']);
+export const manualStockReasonSchema = z.enum([
+  'walk_in',
+  'restock',
+  'adjustment',
+  'waste',
+  'return',
+]);
 export const stockMovementReasonSchema = z.enum([
   'sale',
+  'walk_in',
   'restock',
   'adjustment',
   'waste',
@@ -117,6 +128,10 @@ export const updateStockInputSchema = z
     path: ['quantity'],
     message: 'Quantity must be >= 0',
   })
+  .refine((v) => v.reason !== 'walk_in' || (v.mode === 'adjust' && v.quantity < 0), {
+    path: ['quantity'],
+    message: 'A walk-in sale takes items out: use adjust with a negative quantity',
+  })
   .refine((v) => v.mode === 'set' || v.quantity !== 0, {
     path: ['quantity'],
     message: 'Adjustment cannot be 0',
@@ -131,6 +146,13 @@ export const inventoryItemSchema = z.object({
   sku: z.string().nullable(),
   isKey: z.boolean(),
   stock: stockLevelSchema,
+  /**
+   * Likely sales tomorrow: the average of the last 4 weeks on that weekday, rounded up. It covers
+   * the whole product, so every variant of it carries the same number. Null = not enough sales.
+   */
+  forecastTomorrow: z
+    .object({ quantity: z.number().int().positive(), weeks: z.number().int().min(1).max(4) })
+    .nullable(),
   updatedAt: timestampSchema,
 });
 export type InventoryItem = z.infer<typeof inventoryItemSchema>;
@@ -138,17 +160,24 @@ export type InventoryItem = z.infer<typeof inventoryItemSchema>;
 export const listInventoryQuerySchema = cursorPageQuerySchema.extend({
   /** Only items at or below their low-stock threshold (sold out included). */
   low: z.stringbool().optional(),
+  /** Part of the product's name or SKU. */
+  q: z.string().trim().min(1).max(80).optional(),
 });
 export type ListInventoryQuery = z.input<typeof listInventoryQuerySchema>;
 
 export const stockMovementSchema = z.object({
   id: idSchema,
   productId: idSchema,
+  productName: z.string(),
   variantId: idSchema.nullable(),
+  variantName: z.string().nullable(),
   delta: z.number().int(),
   reason: stockMovementReasonSchema,
   orderId: idSchema.nullable(),
+  orderCode: z.string().nullable(),
   actorUserId: idSchema.nullable(),
+  /** Staff member's name in this store; null for customers and the system. */
+  actorName: z.string().nullable(),
   note: z.string().nullable(),
   createdAt: timestampSchema,
 });
@@ -158,6 +187,47 @@ export const listStockMovementsQuerySchema = cursorPageQuerySchema.extend({
   productId: idSchema.optional(),
 });
 export type ListStockMovementsQuery = z.input<typeof listStockMovementsQuerySchema>;
+
+/** Units moved on one day. closing = opening + net of everything below. */
+const movementTotals = {
+  sold: z.number().int(),
+  /** Put back by cancelled orders, of this or an earlier day. */
+  cancelled: z.number().int(),
+  walkIn: z.number().int(),
+  wasted: z.number().int(),
+  restocked: z.number().int(),
+  returned: z.number().int(),
+  /** Signed: corrections up or down. */
+  adjusted: z.number().int(),
+};
+
+export const inventoryReportQuerySchema = cursorPageQuerySchema.extend({
+  cursor: idSchema.optional(),
+  /** Manila calendar day; today when left out. */
+  date: dateKeySchema.optional(),
+});
+export type InventoryReportQuery = z.input<typeof inventoryReportQuerySchema>;
+
+export const inventoryReportItemSchema = z.object({
+  productId: idSchema,
+  productName: z.string(),
+  variantId: idSchema.nullable(),
+  variantName: z.string().nullable(),
+  sku: z.string().nullable(),
+  /** Null when this stock is no longer counted (e.g. the product got variants since). */
+  opening: z.number().int().nullable(),
+  /** End of the day, or now for today. */
+  closing: z.number().int().nullable(),
+  ...movementTotals,
+});
+export type InventoryReportItem = z.infer<typeof inventoryReportItemSchema>;
+
+/** Only items that moved that day. `totals` covers the whole day, not just this page. */
+export const inventoryReportSchema = cursorPageSchema(inventoryReportItemSchema).extend({
+  date: dateKeySchema,
+  totals: z.object(movementTotals),
+});
+export type InventoryReport = z.infer<typeof inventoryReportSchema>;
 
 // ------------------------------------------------------------------ products
 

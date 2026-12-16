@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto';
-import { inflateSync } from 'node:zlib';
 import type {
   AdminPayout,
   MerchantBalance,
@@ -18,6 +17,7 @@ import { renderStatement } from '../src/modules/settlements/statement.js';
 import { dispatchKit, proofPhoto } from './dispatch-kit.js';
 import { bearer, fixtures, must } from './fixtures.js';
 import { buildTestApp, randomPhone } from './helpers.js';
+import { pdfText } from './pdf-text.js';
 
 type Ctx = Awaited<ReturnType<typeof buildTestApp>>;
 let ctx: Ctx;
@@ -406,24 +406,6 @@ describe('settlement', () => {
     expect(check.driftedWallets).toEqual([]);
   });
 });
-
-/** Text drawn in a PDF: its compressed streams, with the hex strings decoded. */
-function pdfText(pdf: Buffer): string {
-  let text = '';
-  for (let at = pdf.indexOf('stream\n'); at >= 0; at = pdf.indexOf('stream\n', at + 1)) {
-    const end = pdf.indexOf('endstream', at);
-    try {
-      const page = inflateSync(pdf.subarray(at + 7, end)).toString('latin1');
-      for (const line of page.split('\n')) {
-        const hex = [...line.matchAll(/<([0-9a-f]+)>/g)].map((m) => m[1]).join('');
-        if (hex) text += `${Buffer.from(hex, 'hex').toString('latin1')}\n`;
-      }
-    } catch {
-      // "endstream\n" also matches, and fonts aren't text.
-    }
-  }
-  return text;
-}
 
 describe('statement PDF', () => {
   it('lists every order across pages, with names the font cannot draw replaced', async () => {

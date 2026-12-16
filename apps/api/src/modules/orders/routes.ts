@@ -31,6 +31,7 @@ export const idempotencyHeaders = z.looseObject({
 export function listWhere(q: z.output<typeof listOrdersQuerySchema>): Prisma.OrderWhereInput {
   return {
     ...(q.status ? { status: { in: q.status } } : {}),
+    ...(q.type ? { type: q.type } : {}),
     ...(q.from || q.to
       ? {
           createdAt: {
