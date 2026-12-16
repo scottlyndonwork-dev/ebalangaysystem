@@ -202,3 +202,29 @@ model Donation {
   @@index([causeSlug, createdAt])
   @@map("donations")
 }
+
+/// What a customer usually orders on a weekday around an hour; rebuilt nightly.
+model CustomerHabit {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  userId         String    @map("user_id") @db.Uuid
+  merchantId     String    @map("merchant_id") @db.Uuid
+  /// Manila weekday, 0 = Sunday.
+  weekday        Int
+  hour           Int
+  /// Usual order time, minutes after Manila midnight.
+  minuteOfDay    Int       @map("minute_of_day")
+  /// Latest order of the habit; "order again" copies its items.
+  orderId        String    @map("order_id") @db.Uuid
+  orderCount     Int       @map("order_count")
+  /// The customer closed the card: hidden until then.
+  dismissedUntil DateTime? @map("dismissed_until") @db.Timestamptz(3)
+  computedAt     DateTime  @map("computed_at") @db.Timestamptz(3)
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  merchant       Merchant  @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  order          Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, weekday, hour])
+  @@index([merchantId])
+  @@index([orderId])
+  @@map("customer_habits")
+}

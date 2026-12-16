@@ -46,6 +46,7 @@ model Product {
   cartItems       CartItem[]
   orderItems      OrderItem[]
   stories         Story[]
+  forecasts       InventoryForecast[]
 
   @@index([merchantId, isAvailable])
   @@index([categoryId])
@@ -166,6 +167,24 @@ model InventoryLevel {
   @@index([merchantId])
   @@index([variantId])
   @@map("inventory_levels")
+}
+
+/// Average units sold per weekday over the last 4 weeks; rebuilt nightly.
+model InventoryForecast {
+  productId   String   @map("product_id") @db.Uuid
+  /// Manila weekday, 0 = Sunday.
+  weekday     Int
+  merchantId  String   @map("merchant_id") @db.Uuid
+  avgQuantity Decimal  @map("avg_quantity") @db.Decimal(10, 2)
+  /// Weeks of history behind the average (1 to 4).
+  weeks       Int
+  computedAt  DateTime @map("computed_at") @db.Timestamptz(3)
+  product     Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  merchant    Merchant @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+
+  @@id([productId, weekday])
+  @@index([merchantId, weekday])
+  @@map("inventory_forecasts")
 }
 
 model InventoryMovement {

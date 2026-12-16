@@ -172,20 +172,34 @@ model Invoice {
   @@map("invoices")
 }
 
+/// A store's ad. Each valid tap is paid from the store's balance; views are free.
 model AdCampaign {
   id             String         @id @default(uuid(7)) @db.Uuid
   merchantId     String         @map("merchant_id") @db.Uuid
   name           String
+  /// Short line shown with the store.
+  headline       String?
   /// home_banner | search_top | category_top | store_list
   placement      String
   budgetCentavos BigInt         @map("budget_centavos")
   spentCentavos  BigInt         @default(0) @map("spent_centavos")
+  /// Price per tap.
   bidCentavos    BigInt         @map("bid_centavos")
-  /// draft | active | paused | ended
+  /// Empty = the store's own zone.
+  zoneIds        String[]       @default([]) @map("zone_ids") @db.Uuid
+  /// Barangay names inside those zones. Empty = all of them.
+  barangays      String[]       @default([])
+  /// draft | active | paused | ended | stopped (by an admin)
   status         String         @default("draft")
+  /// Why it is paused: store | budget | balance.
+  pausedReason   String?        @map("paused_reason")
+  /// Admin's reason for stopping it, shown to the store.
+  adminNote      String?        @map("admin_note")
+  createdById    String?        @map("created_by_id") @db.Uuid
   startsAt       DateTime       @map("starts_at") @db.Timestamptz(3)
   endsAt         DateTime       @map("ends_at") @db.Timestamptz(3)
   createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
   merchant       Merchant       @relation(fields: [merchantId], references: [id], onDelete: Cascade)
   impressions    AdImpression[]
 
@@ -194,17 +208,29 @@ model AdCampaign {
   @@map("ad_campaigns")
 }
 
+/// What happened with an ad: seen, tapped, or followed by an order.
 model AdImpression {
-  id         String     @id @default(uuid(7)) @db.Uuid
-  campaignId String     @map("campaign_id") @db.Uuid
-  userId     String?    @map("user_id") @db.Uuid
+  id              String     @id @default(uuid(7)) @db.Uuid
+  campaignId      String     @map("campaign_id") @db.Uuid
+  userId          String?    @map("user_id") @db.Uuid
   /// impression | click | conversion
-  kind       String
-  occurredAt DateTime   @default(now()) @map("occurred_at") @db.Timestamptz(3)
-  campaign   AdCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  kind            String
+  /// Where the customer was.
+  zoneId          String?    @map("zone_id") @db.Uuid
+  barangay        String?
+  /// Taps: what the store paid (0 for repeat taps). Conversions and views: 0.
+  chargedCentavos BigInt     @default(0) @map("charged_centavos")
+  /// Conversions: the order placed after the tap.
+  orderId         String?    @map("order_id") @db.Uuid
+  /// Same key never counts twice, e.g. one paid tap per customer, campaign and day.
+  dedupeKey       String     @unique @map("dedupe_key")
+  occurredAt      DateTime   @default(now()) @map("occurred_at") @db.Timestamptz(3)
+  campaign        AdCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  order           Order?     @relation(fields: [orderId], references: [id], onDelete: Cascade)
 
-  @@index([campaignId, occurredAt])
-  @@index([userId])
+  @@index([campaignId, kind, occurredAt])
+  @@index([userId, kind, occurredAt])
+  @@index([orderId])
   @@map("ad_impressions")
 }
 

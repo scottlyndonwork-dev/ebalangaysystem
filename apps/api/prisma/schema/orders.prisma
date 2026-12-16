@@ -107,12 +107,16 @@ model Order {
   settlementItems    SettlementItem[]
   donations          Donation[]
   dispatchAttempts   DispatchAttempt[]
+  adConversions      AdImpression[]
+  customerHabits     CustomerHabit[]
 
   @@unique([customerId, idempotencyKey])
   @@index([merchantId, status, createdAt])
   @@index([merchantId, placedAt])
   @@index([customerId, createdAt])
   @@index([riderId, status])
+  @@index([riderId, deliveredAt])
+  @@index([status, deliveredAt])
   @@index([status, createdAt])
   @@index([groupCartId])
   @@index([teamAccountId])

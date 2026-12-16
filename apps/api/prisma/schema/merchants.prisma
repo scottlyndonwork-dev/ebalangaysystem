@@ -86,6 +86,8 @@ model Merchant {
   referredBy         Referral[]              @relation("RefereeStore")
   subscriptionOrders SubscriptionOrder[]
   customerBlocks     MerchantCustomerBlock[]
+  customerHabits     CustomerHabit[]
+  forecasts          InventoryForecast[]
 
   @@index([status])
   @@index([status, zoneId])

@@ -21,6 +21,10 @@ model Rider {
   /// Admin override; wins over the computed score while set.
   trustScoreOverride  Int?                                   @map("trust_score_override")
   trustScoreUpdatedAt DateTime?                              @map("trust_score_updated_at") @db.Timestamptz(3)
+  /// Days in a row with enough deliveries, up to and including streak_through (Manila date).
+  streakDays          Int                                    @default(0) @map("streak_days")
+  bestStreakDays      Int                                    @default(0) @map("best_streak_days")
+  streakThrough       DateTime?                              @map("streak_through") @db.Date
   version             Int                                    @default(0)
   createdAt           DateTime                               @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt           DateTime                               @updatedAt @map("updated_at") @db.Timestamptz(3)
@@ -337,18 +341,24 @@ model InsuranceClaim {
   @@map("insurance_claims")
 }
 
+/// Riders reach the target once per period and are paid from platform money.
 model Challenge {
   id             String              @id @default(uuid(7)) @db.Uuid
   title          String
   description    String?
+  /// Null = every zone.
   zoneId         String?             @map("zone_id") @db.Uuid
-  /// deliveries | online_hours | rating | peak_deliveries
+  /// daily | weekly (Monday to Sunday) | once (the whole window)
+  period         String              @default("once")
+  /// deliveries | online_hours | peak_deliveries | five_star_reviews
   metric         String
   target         Int
   rewardCentavos BigInt              @map("reward_centavos")
   startsAt       DateTime            @map("starts_at") @db.Timestamptz(3)
   endsAt         DateTime            @map("ends_at") @db.Timestamptz(3)
   isActive       Boolean             @default(true) @map("is_active")
+  createdById    String?             @map("created_by_id") @db.Uuid
+  createdAt      DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
   zone           Zone?               @relation(fields: [zoneId], references: [id], onDelete: SetNull)
   progress       ChallengeProgress[]
 
@@ -360,14 +370,17 @@ model Challenge {
 model ChallengeProgress {
   challengeId String    @map("challenge_id") @db.Uuid
   riderId     String    @map("rider_id") @db.Uuid
+  /// First Manila day of the period this row counts.
+  periodStart DateTime  @map("period_start") @db.Date
   progress    Int       @default(0)
   completedAt DateTime? @map("completed_at") @db.Timestamptz(3)
   rewardedAt  DateTime? @map("rewarded_at") @db.Timestamptz(3)
+  updatedAt   DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
   challenge   Challenge @relation(fields: [challengeId], references: [id], onDelete: Cascade)
   rider       Rider     @relation(fields: [riderId], references: [id], onDelete: Cascade)
 
-  @@id([challengeId, riderId])
-  @@index([riderId])
+  @@id([challengeId, riderId, periodStart])
+  @@index([riderId, periodStart])
   @@map("challenge_progress")
 }
 
@@ -377,6 +390,10 @@ model Badge {
   name        String
   description String?
   iconUrl     String?      @map("icon_url")
+  /// deliveries | streak_days | five_star_week | rain_deliveries. Null = given by hand.
+  metric      String?
+  threshold   Int          @default(1)
+  sortOrder   Int          @default(0) @map("sort_order")
   riders      RiderBadge[]
 
   @@map("badges")
@@ -459,6 +476,9 @@ model SurgeRule {
   trigger       String
   conditions    Json         @default("{}")
   isActive      Boolean      @default(true) @map("is_active")
+  createdById   String?      @map("created_by_id") @db.Uuid
+  createdAt     DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
   zone          Zone         @relation(fields: [zoneId], references: [id], onDelete: Cascade)
   events        SurgeEvent[]
 
@@ -466,11 +486,14 @@ model SurgeRule {
   @@map("surge_rules")
 }
 
+/// A surge that ran or is running; prices follow the highest open one in the zone.
 model SurgeEvent {
   id            String     @id @default(uuid(7)) @db.Uuid
   zoneId        String     @map("zone_id") @db.Uuid
   ruleId        String?    @map("rule_id") @db.Uuid
   multiplierBps Int        @map("multiplier_bps")
+  /// Estimated extra pay per delivery shown to riders (a typical trip in the zone).
+  bonusCentavos BigInt     @default(0) @map("bonus_centavos")
   reason        String?
   startsAt      DateTime   @map("starts_at") @db.Timestamptz(3)
   endsAt        DateTime?  @map("ends_at") @db.Timestamptz(3)
@@ -478,6 +501,7 @@ model SurgeEvent {
   rule          SurgeRule? @relation(fields: [ruleId], references: [id], onDelete: SetNull)
 
   @@index([zoneId, startsAt])
+  @@index([zoneId, endsAt])
   @@index([ruleId])
   @@map("surge_events")
 }
