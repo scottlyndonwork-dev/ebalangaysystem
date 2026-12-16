@@ -1,3 +1,5 @@
+import { catalogCeb } from './catalog.js';
+
 export const merchantCeb = {
   brand: 'eBalangay Business',
   login: {
@@ -405,6 +407,7 @@ export const merchantCeb = {
       weekly: 'Among susihon kini matag Lunes ug dayon i-update ang badge.',
     },
   },
+  catalog: catalogCeb,
   staff: {
     menu: 'Mga panid sa kawani',
     tabs: { team: 'Team', activity: 'Kalihokan' },

@@ -36,7 +36,9 @@ for (const locale of ['en', 'fil', 'ceb'] as const) {
       await control('activate', { id: open.id });
       const draft = await createStore(page, phone, 'Nena Grocery');
       const paths = [
-        ...['dashboard', 'finance', 'staff', 'staff/activity'].map((p) => `/s/${open.id}/${p}`),
+        ...['dashboard', 'finance', 'staff', 'staff/activity', 'catalog', 'catalog/categories'].map(
+          (p) => `/s/${open.id}/${p}`,
+        ),
         ...['profile', 'hours', 'delivery', 'ordering', 'performance'].map(
           (tab) => `/s/${open.id}/settings/${tab}`,
         ),

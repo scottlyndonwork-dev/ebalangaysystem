@@ -419,7 +419,7 @@ export const listProductsQuerySchema = cursorPageQuerySchema.extend({
   status: z.enum(['active', 'inactive', 'archived']).optional(),
   /** low = at or below the threshold but not sold out; untracked products are never low or out. */
   stock: z.enum(['in', 'low', 'out']).optional(),
-  sort: z.enum(['menu', 'name', 'price_asc', 'price_desc', 'newest']).default('menu'),
+  sort: z.enum(['menu', 'name', 'name_desc', 'price_asc', 'price_desc', 'newest']).default('menu'),
 });
 export type ListProductsQuery = z.input<typeof listProductsQuerySchema>;
 

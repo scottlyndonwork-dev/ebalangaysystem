@@ -198,6 +198,7 @@ const PRODUCT_ORDER: Record<
 > = {
   menu: [{ sortOrder: 'asc' }, { id: 'asc' }],
   name: [{ name: 'asc' }, { id: 'asc' }],
+  name_desc: [{ name: 'desc' }, { id: 'asc' }],
   price_asc: [{ basePriceCentavos: 'asc' }, { id: 'asc' }],
   price_desc: [{ basePriceCentavos: 'desc' }, { id: 'asc' }],
   newest: [{ id: 'desc' }],

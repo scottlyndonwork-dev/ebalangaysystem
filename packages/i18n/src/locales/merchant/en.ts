@@ -1,3 +1,5 @@
+import { catalogEn } from './catalog.js';
+
 /** Merchant web dashboard (business.ebalangay.ph). */
 export const merchantEn = {
   brand: 'eBalangay Business',
@@ -400,6 +402,7 @@ export const merchantEn = {
       weekly: 'We check every Monday and update the badge then.',
     },
   },
+  catalog: catalogEn,
   staff: {
     menu: 'Staff pages',
     tabs: { team: 'Team', activity: 'Activity' },

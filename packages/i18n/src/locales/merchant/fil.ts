@@ -1,3 +1,5 @@
+import { catalogFil } from './catalog.js';
+
 export const merchantFil = {
   brand: 'eBalangay Business',
   login: {
@@ -404,6 +406,7 @@ export const merchantFil = {
       weekly: 'Tinitingnan namin ito tuwing Lunes at saka ina-update ang badge.',
     },
   },
+  catalog: catalogFil,
   staff: {
     menu: 'Mga pahina ng tauhan',
     tabs: { team: 'Team', activity: 'Aktibidad' },

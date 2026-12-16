@@ -40,8 +40,17 @@ import {
   type AppPlatform,
   type AuthTokens,
   authTokensSchema,
+  type BulkProductsInput,
+  type BulkProductsResult,
+  bulkProductsResultSchema,
   type CookieSession,
   cookieSessionSchema,
+  type CreateCategoryInput,
+  type ListProductsQuery,
+  type ProductCategory,
+  productCategorySchema,
+  type ReorderInput,
+  type UpdateCategoryInput,
   type SocketToken,
   socketTokenSchema,
   type Device,
@@ -89,14 +98,17 @@ import { ApiClientError, errorFromResponse, NETWORK_ERROR } from './errors.js';
 
 const notificationPageSchema = cursorPageSchema(notificationSchema);
 /** GET .../products, with real booleans (listProductsQuerySchema reads them from text). */
-export type ProductFilters = {
-  cursor?: string;
+export type ProductFilters = Omit<
+  ListProductsQuery,
+  'limit' | 'available' | 'key' | 'featured' | 'wholesale'
+> & {
   limit?: number;
-  categoryId?: string;
-  q?: string;
   available?: boolean;
   key?: boolean;
+  featured?: boolean;
+  wholesale?: boolean;
 };
+const categoryPageSchema = cursorPageSchema(productCategorySchema);
 const merchantPath = (id: string) => `/v1/merchants/${encodeURIComponent(id)}`;
 const merchantDocumentsSchema = z.object({ items: z.array(merchantDocumentSchema) });
 const storeTagsSchema = z.object({ items: z.array(storeTagSchema) });
@@ -499,6 +511,50 @@ export function createApiClient(options: ApiClientOptions) {
           body: input,
           schema: productSchema,
         }),
+      /** The same change to many products, all or nothing. */
+      bulk: (merchantId: string, input: BulkProductsInput): Promise<BulkProductsResult> =>
+        post(`${merchantPath(merchantId)}/products/bulk`, input, {
+          schema: bulkProductsResultSchema,
+        }),
+    },
+    /** A store's product categories, as its staff see them. */
+    categories: {
+      /** Every page of them: a menu is always shown whole. */
+      all: async (merchantId: string, signal?: AbortSignal): Promise<ProductCategory[]> => {
+        const items: ProductCategory[] = [];
+        let cursor: string | undefined;
+        do {
+          const page = await get(`${merchantPath(merchantId)}/categories`, {
+            query: { limit: 100, cursor },
+            schema: categoryPageSchema,
+            signal,
+          });
+          items.push(...page.items);
+          cursor = page.nextCursor ?? undefined;
+        } while (cursor);
+        return items;
+      },
+      create: (merchantId: string, input: CreateCategoryInput): Promise<ProductCategory> =>
+        post(`${merchantPath(merchantId)}/categories`, input, { schema: productCategorySchema }),
+      update: (
+        merchantId: string,
+        categoryId: string,
+        input: UpdateCategoryInput,
+      ): Promise<ProductCategory> =>
+        request(
+          'PATCH',
+          `${merchantPath(merchantId)}/categories/${encodeURIComponent(categoryId)}`,
+          { body: input, schema: productCategorySchema },
+        ),
+      remove: (merchantId: string, categoryId: string): Promise<void> =>
+        request(
+          'DELETE',
+          `${merchantPath(merchantId)}/categories/${encodeURIComponent(categoryId)}`,
+        ).then(() => undefined),
+      reorder: (merchantId: string, input: ReorderInput): Promise<void> =>
+        request('PUT', `${merchantPath(merchantId)}/categories/order`, { body: input }).then(
+          () => undefined,
+        ),
     },
     devices: {
       /** Call on every app start and whenever the Expo push token changes. */

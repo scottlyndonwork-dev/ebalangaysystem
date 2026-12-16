@@ -794,6 +794,7 @@ describe('filters, bulk changes and archive', () => {
     expect(await list('status=inactive')).toEqual(['D']);
     expect(await list('featured=true')).toEqual(['B']);
     expect(await list('sort=name')).toEqual(['A', 'B', 'C', 'D']);
+    expect(await list('sort=name_desc')).toEqual(['D', 'C', 'B', 'A']);
     expect(await list('sort=price_desc')).toEqual(['D', 'B', 'C', 'A']);
     expect(await list('sort=newest&limit=2')).toEqual(['D', 'A']);
   });
