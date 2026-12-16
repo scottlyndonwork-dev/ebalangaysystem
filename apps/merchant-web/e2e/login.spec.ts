@@ -1,5 +1,4 @@
-import { expect, test } from '@playwright/test';
-import { randomPhone, signIn } from './helpers';
+import { randomPhone, signIn, expect, test } from './helpers';
 
 test('a new merchant signs up by SMS code, keeps the session, and signs out', async ({
   page,
@@ -10,7 +9,7 @@ test('a new merchant signs up by SMS code, keeps the session, and signs out', as
   await expect(page).toHaveURL(/\/login/);
 
   await signIn(page, phone);
-  await expect(page.getByText(phone)).toBeVisible();
+  await expect(page.getByText('You have no store yet.')).toBeVisible();
 
   const cookies = await context.cookies();
   for (const name of ['eb_at', 'eb_rt']) {
@@ -21,9 +20,10 @@ test('a new merchant signs up by SMS code, keeps the session, and signs out', as
   // Expired access token: the next page load renews it without asking to sign in again.
   await context.clearCookies({ name: 'eb_at' });
   await page.reload();
-  await expect(page.getByText(phone)).toBeVisible();
+  await expect(page.getByText('You have no store yet.')).toBeVisible();
   // Same for a call made by the page itself.
   await context.clearCookies({ name: 'eb_at' });
+  await page.getByRole('button', { name: 'Your account' }).click();
   await page.getByRole('combobox').click();
   await page.getByRole('option', { name: 'Filipino' }).click();
   await expect(page.getByText('Wala ka pang tindahan.')).toBeVisible();
@@ -45,7 +45,7 @@ test('wrong details are refused with a clear message', async ({ page }) => {
 
   await page.getByRole('tab', { name: 'Password' }).click();
   await page.getByLabel('Mobile number or email').fill('nobody@example.test');
-  await page.getByLabel('Password', { exact: true }).last().fill('not-the-password');
+  await page.getByRole('textbox', { name: 'Password', exact: true }).fill('not-the-password');
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByText('is not correct')).toBeVisible();
 });

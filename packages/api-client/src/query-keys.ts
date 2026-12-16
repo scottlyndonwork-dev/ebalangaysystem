@@ -38,7 +38,11 @@ export const queryKeys = {
     all: () => [...root, 'wallet'] as const,
     transactions: () => [...root, 'wallet', 'transactions'] as const,
   },
-  notifications: { all: () => [...root, 'notifications'] as const },
+  notifications: {
+    all: () => [...root, 'notifications'] as const,
+    list: () => [...root, 'notifications', 'list'] as const,
+    unread: () => [...root, 'notifications', 'unread'] as const,
+  },
   zones: { all: () => [...root, 'zones'] as const },
   admin: {
     all: () => [...root, 'admin'] as const,

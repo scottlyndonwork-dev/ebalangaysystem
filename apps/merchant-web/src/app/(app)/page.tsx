@@ -1,34 +1,25 @@
-import { Card } from '@ebalangay/ui-web';
-import { Brand } from '@/components/brand';
-import { LanguageSwitcher } from '@/components/language-switcher';
-import { SignOutButton } from '@/components/sign-out-button';
-import { getLocale, getT } from '@/lib/locale';
-import { getMe, getMyMerchants } from '@/lib/server-api';
+import { cookies } from 'next/headers';
+import { redirect } from 'next/navigation';
+import { AccountHeader } from '@/components/account-header';
+import { Notice } from '@/components/notice';
+import { LAST_STORE_COOKIE } from '@/lib/cookie-names';
+import { getT } from '@/lib/locale';
+import { getMyMerchants } from '@/lib/server-api';
 
+/** Opens the store used last, or the first one. */
 export default async function HomePage() {
-  const [t, locale, me, stores] = await Promise.all([
-    getT(),
-    getLocale(),
-    getMe(),
-    getMyMerchants(),
-  ]);
+  const stores = await getMyMerchants();
+  const last = (await cookies()).get(LAST_STORE_COOKIE)?.value;
+  const store = stores.find((s) => s.id === last) ?? stores[0];
+  if (store) redirect(`/s/${store.id}/dashboard`);
+
+  const t = await getT();
   return (
-    <main className="mx-auto flex min-h-dvh max-w-2xl flex-col gap-6 p-4">
-      <div className="flex items-center justify-between">
-        <Brand name={t('merchant:brand')} />
-        <div className="flex items-center gap-2">
-          <LanguageSwitcher locale={locale} signedIn />
-          <SignOutButton />
-        </div>
-      </div>
-      <Card className="p-6">
-        <p className="text-sm text-muted-foreground">{me.phone}</p>
-        <h1 className="text-lg font-semibold">
-          {stores.length
-            ? t('merchant:home.storeCount', { count: stores.length })
-            : t('merchant:home.noStores')}
-        </h1>
-      </Card>
-    </main>
+    <div className="mx-auto flex min-h-dvh max-w-2xl flex-col gap-6 p-4">
+      <AccountHeader />
+      <main>
+        <Notice title={t('merchant:home.noStores')} />
+      </main>
+    </div>
   );
 }

@@ -1,13 +1,13 @@
 /**
  * API for browser tests (apps/merchant-web/e2e): the real app on the TEST database, with SMS kept
- * in memory. A second, loopback-only port hands out the last code. Never used outside tests.
+ * in memory. A second, loopback-only port hands out codes and test set-up. Never used outside tests.
  */
 import { createServer } from 'node:http';
 import './setup.js';
 import { buildTestApp, testEnv } from './helpers.js';
 
 const PORT = Number(process.env.E2E_API_PORT ?? 4100);
-const SMS_PORT = PORT + 1;
+const CONTROL_PORT = PORT + 1;
 
 const dbName = new URL(testEnv().DATABASE_URL).pathname.slice(1);
 if (!dbName.endsWith('_test')) throw new Error(`Refusing to run on database "${dbName}"`);
@@ -17,8 +17,26 @@ const { app, sms } = await buildTestApp({
 });
 await app.listen({ host: '127.0.0.1', port: PORT });
 
+/** Things only an admin or a background job could do, for tests that need them. */
+const actions: Record<string, (q: URLSearchParams) => Promise<string | null | undefined>> = {
+  '/sms': async (q) => sms.lastCodeFor(q.get('phone') ?? ''),
+  '/activate': async (q) => {
+    await app.db.merchant.update({ where: { id: q.get('id') ?? '' }, data: { status: 'active' } });
+    return 'ok';
+  },
+  '/notify': async (q) => {
+    const user = await app.db.user.findFirstOrThrow({ where: { phone: q.get('phone') } });
+    await app.db.notification.create({
+      data: { userId: user.id, type: 'system', title: q.get('title') ?? '', body: 'E2E', data: {} },
+    });
+    return 'ok';
+  },
+};
+
 createServer((req, res) => {
-  const phone = new URL(req.url ?? '/', 'http://localhost').searchParams.get('phone') ?? '';
-  const code = sms.lastCodeFor(phone);
-  res.writeHead(code ? 200 : 404, { 'content-type': 'text/plain' }).end(code ?? '');
-}).listen(SMS_PORT, '127.0.0.1');
+  const url = new URL(req.url ?? '/', 'http://localhost');
+  Promise.resolve(actions[url.pathname]?.(url.searchParams)).then(
+    (out) => res.writeHead(out ? 200 : 404, { 'content-type': 'text/plain' }).end(out ?? ''),
+    (err: unknown) => res.writeHead(500).end(String(err)),
+  );
+}).listen(CONTROL_PORT, '127.0.0.1');

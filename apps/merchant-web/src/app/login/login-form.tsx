@@ -1,12 +1,7 @@
 'use client';
 import { isApiClientError, useApiClient } from '@ebalangay/api-client';
 import { useTranslation } from '@ebalangay/i18n/react';
-import {
-  type LoginResponse,
-  normalizePhPhone,
-  otpCodeSchema,
-  phPhoneTextSchema,
-} from '@ebalangay/shared';
+import { type LoginResponse, normalizePhPhone, phPhoneTextSchema } from '@ebalangay/shared';
 import {
   Button,
   FormControl,
@@ -21,9 +16,10 @@ import {
   TabsTrigger,
   useZodForm,
 } from '@ebalangay/ui-web';
-import { type ReactNode, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { z } from 'zod';
 import { AppForm } from '@/components/app-form';
+import { CodeForm, FormError } from '@/components/code-form';
 import { useErrorText } from '@/lib/use-error-text';
 
 type Step =
@@ -32,7 +28,6 @@ type Step =
   | { name: 'totp'; mfaToken: string };
 
 const phoneForm = z.object({ phone: phPhoneTextSchema });
-const codeForm = z.object({ code: otpCodeSchema });
 const passwordForm = z.object({
   identifier: z
     .string()
@@ -83,15 +78,6 @@ export function LoginForm({ next }: { next: string }) {
         <PasswordStep onResult={onResult} />
       </TabsContent>
     </Tabs>
-  );
-}
-
-function FormError({ children }: { children: ReactNode }) {
-  if (!children) return null;
-  return (
-    <p role="alert" className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">
-      {children}
-    </p>
   );
 }
 
@@ -267,68 +253,6 @@ function TotpStep({
         {t('login.startOver')}
       </Button>
     </CodeForm>
-  );
-}
-
-function CodeForm({
-  title,
-  hint,
-  submitLabel,
-  onCode,
-  onFailed,
-  error,
-  children,
-}: {
-  title: string;
-  hint: string;
-  submitLabel: string;
-  onCode: (code: string) => Promise<void>;
-  onFailed: (err: unknown) => void;
-  error: string | null;
-  children: ReactNode;
-}) {
-  const { t } = useTranslation(['merchant', 'auth']);
-  const form = useZodForm(codeForm, { defaultValues: { code: '' } });
-  const submit = async ({ code }: z.output<typeof codeForm>) => {
-    try {
-      await onCode(code);
-    } catch (err) {
-      form.reset();
-      onFailed(err);
-    }
-  };
-  return (
-    <AppForm form={form} onSubmit={submit} className="flex flex-col gap-4">
-      <div>
-        <h2 className="font-semibold">{title}</h2>
-        <p className="text-sm text-muted-foreground">{hint}</p>
-      </div>
-      <FormField
-        control={form.control}
-        name="code"
-        render={({ field }) => (
-          <FormItem>
-            <FormLabel>{t('auth:otpLabel')}</FormLabel>
-            <FormControl>
-              <Input
-                {...field}
-                autoFocus
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                maxLength={6}
-                className="text-center text-lg tracking-[0.5em] tabular-nums"
-              />
-            </FormControl>
-            <FormMessage translate={() => t('login.codeInvalid')} />
-          </FormItem>
-        )}
-      />
-      <FormError>{error}</FormError>
-      <Button type="submit" disabled={form.formState.isSubmitting}>
-        {submitLabel}
-      </Button>
-      {children}
-    </AppForm>
   );
 }
 

@@ -2,10 +2,10 @@
 import { useApiClient } from '@ebalangay/api-client';
 import type { Locale } from '@ebalangay/i18n';
 import { useTranslation } from '@ebalangay/i18n/react';
-import { Select } from '@ebalangay/ui-web';
+import { cn, Select } from '@ebalangay/ui-web';
 import { useRouter } from 'next/navigation';
 import { useTransition } from 'react';
-import { LOCALE_COOKIE } from '@/lib/locale-cookie';
+import { LOCALE_COOKIE, rememberChoice } from '@/lib/cookie-names';
 
 const OPTIONS: readonly { value: Locale; label: string }[] = [
   { value: 'en', label: 'English' },
@@ -14,14 +14,22 @@ const OPTIONS: readonly { value: Locale; label: string }[] = [
 ];
 
 /** `signedIn` also saves the choice to the account, so texts and alerts use it. */
-export function LanguageSwitcher({ locale, signedIn }: { locale: Locale; signedIn?: boolean }) {
+export function LanguageSwitcher({
+  locale,
+  signedIn,
+  className,
+}: {
+  locale: Locale;
+  signedIn?: boolean;
+  className?: string;
+}) {
   const { t } = useTranslation('merchant');
   const api = useApiClient();
   const router = useRouter();
   const [pending, startTransition] = useTransition();
 
   const change = (value: string) => {
-    document.cookie = `${LOCALE_COOKIE}=${value}; path=/; max-age=31536000; samesite=lax`;
+    rememberChoice(LOCALE_COOKIE, value);
     if (signedIn) void api.me.update({ locale: value as Locale }).catch(() => undefined);
     startTransition(() => router.refresh());
   };
@@ -32,7 +40,7 @@ export function LanguageSwitcher({ locale, signedIn }: { locale: Locale; signedI
       onValueChange={change}
       options={OPTIONS}
       disabled={pending}
-      className="w-32"
+      className={cn('w-32', className)}
     />
   );
 }

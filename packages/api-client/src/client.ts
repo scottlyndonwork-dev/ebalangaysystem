@@ -22,7 +22,18 @@ import {
   type LogoutInput,
   type MyMerchant,
   myMerchantSchema,
+  cursorPageSchema,
+  type CursorPage,
+  type MarkNotificationsReadInput,
+  type MerchantAccess,
+  merchantAccessSchema,
+  type MerchantProfile,
+  merchantProfileSchema,
+  type Notification,
+  notificationSchema,
   type OtpWebLoginInput,
+  type PauseStoreInput,
+  unreadNotificationsSchema,
   type RefreshTokenInput,
   type SetPasswordInput,
   type UpdateMeInput,
@@ -38,6 +49,8 @@ import {
 import { z } from 'zod';
 import { ApiClientError, errorFromResponse, NETWORK_ERROR } from './errors.js';
 
+const notificationPageSchema = cursorPageSchema(notificationSchema);
+const merchantPath = (id: string) => `/v1/merchants/${encodeURIComponent(id)}`;
 const myMerchantsSchema = z.object({ items: z.array(myMerchantSchema) });
 
 type MaybePromise<T> = T | Promise<T>;
@@ -304,6 +317,28 @@ export function createApiClient(options: ApiClientOptions) {
         get('/v1/me/security', { schema: accountSecuritySchema, signal }),
       setPassword: (input: SetPasswordInput): Promise<void> =>
         request('PUT', '/v1/me/password', { body: input }).then(() => undefined),
+    },
+    notifications: {
+      list: (
+        query: { cursor?: string; limit?: number; unreadOnly?: boolean } = {},
+        signal?: AbortSignal,
+      ): Promise<CursorPage<Notification>> =>
+        get('/v1/me/notifications', { query, schema: notificationPageSchema, signal }),
+      unreadCount: (signal?: AbortSignal): Promise<{ count: number }> =>
+        get('/v1/me/notifications/unread-count', { schema: unreadNotificationsSchema, signal }),
+      markRead: (input: MarkNotificationsReadInput): Promise<void> =>
+        post('/v1/me/notifications/read', input).then(() => undefined),
+    },
+    /** Store management for merchant staff; every call is permission-checked by the API. */
+    merchants: {
+      access: (id: string, signal?: AbortSignal): Promise<MerchantAccess> =>
+        get(`${merchantPath(id)}/access`, { schema: merchantAccessSchema, signal }),
+      get: (id: string, signal?: AbortSignal): Promise<MerchantProfile> =>
+        get(merchantPath(id), { schema: merchantProfileSchema, signal }),
+      pause: (id: string, input: PauseStoreInput): Promise<MerchantProfile> =>
+        post(`${merchantPath(id)}/pause`, input, { schema: merchantProfileSchema }),
+      resume: (id: string): Promise<MerchantProfile> =>
+        post(`${merchantPath(id)}/resume`, undefined, { schema: merchantProfileSchema }),
     },
     devices: {
       /** Call on every app start and whenever the Expo push token changes. */
