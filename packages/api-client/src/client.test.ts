@@ -86,6 +86,37 @@ describe('createApiClient', () => {
     expect(headersOf(1).authorization).toBe('Bearer new-token');
   });
 
+  it('downloads the catalog CSV as a file, refreshing on 401', async () => {
+    const csv = 'name,price\r\nAdobo,120.00\r\n';
+    const { client, refreshToken } = setup([
+      apiError(401, 'TOKEN_EXPIRED'),
+      new Response(csv, { status: 200, headers: { 'content-type': 'text/csv' } }),
+    ]);
+    const blob = await client.catalog.exportCsv(id);
+    await expect(blob.text()).resolves.toBe(csv);
+    expect(refreshToken).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends the import as a file with its options in the query', async () => {
+    const report = {
+      applied: false,
+      rowCount: 1,
+      invalidRows: 0,
+      created: 1,
+      updated: 0,
+      categoriesCreated: 0,
+      errors: [],
+    };
+    const { client, fetch } = setup([json(200, report)]);
+    await expect(
+      client.catalog.importCsv(id, new Blob(['name,price']), { dryRun: true }),
+    ).resolves.toEqual(report);
+    expect(fetch.mock.calls[0]?.[0]).toBe(
+      `https://api.test/v1/merchants/${id}/catalog/import?dryRun=true`,
+    );
+    expect(fetch.mock.calls[0]?.[1]?.body).toBeInstanceOf(FormData);
+  });
+
   it('queues concurrent 401s behind a single refresh', async () => {
     const { client, refreshToken } = setup([
       apiError(401, 'TOKEN_EXPIRED'),

@@ -2,6 +2,7 @@ import {
   CATALOG_IMPORT_COLUMNS,
   MAX_IMPORT_ROWS,
   type DietaryTag,
+  type ImportErrorCode,
   type ImportRowError,
   dietaryTagSchema,
   pesosToCentavos,
@@ -49,6 +50,8 @@ export interface ImportPlan {
   };
 }
 
+type Params = NonNullable<ImportRowError['params']>;
+
 const BOOL: Record<string, boolean> = {
   true: true,
   false: false,
@@ -78,13 +81,14 @@ const LIMITS: Partial<Record<Column, number>> = {
 
 function parseRow(record: Record<string, string>, line: number, errors: ImportRowError[]) {
   const row: ImportRow = { line };
-  const fail = (column: Column, message: string) => errors.push({ line, column, message });
+  const fail = (column: Column, code: ImportErrorCode, message: string, params?: Params) =>
+    errors.push({ line, column, code, message, ...(params ? { params } : {}) });
   const cell = (c: Column) => {
     const v = unquote(record[c]?.trim() ?? '');
     if (!v) return undefined;
     const max = LIMITS[c];
     if (max && v.length > max) {
-      fail(c, `Too long (max ${max} characters)`);
+      fail(c, 'too_long', `Too long (max ${max} characters)`, { max });
       return undefined;
     }
     return v;
@@ -97,7 +101,7 @@ function parseRow(record: Record<string, string>, line: number, errors: ImportRo
       if (n < 0) throw new Error();
       return n;
     } catch {
-      fail(c, 'Use a peso amount like 120 or 120.50');
+      fail(c, 'not_money', 'Use a peso amount like 120 or 120.50');
       return undefined;
     }
   };
@@ -105,7 +109,7 @@ function parseRow(record: Record<string, string>, line: number, errors: ImportRo
     const v = cell(c);
     if (v === undefined) return undefined;
     const b = BOOL[v.toLowerCase()];
-    if (b === undefined) fail(c, 'Use true or false');
+    if (b === undefined) fail(c, 'not_boolean', 'Use true or false');
     return b;
   };
 
@@ -116,7 +120,12 @@ function parseRow(record: Record<string, string>, line: number, errors: ImportRo
   if (row.category !== undefined) {
     const path = categoryPath(row.category);
     if (path.length > 2 || path.some((part) => !part || part.length > 80)) {
-      fail('category', 'Use "Meals" or "Meals > Rice meals" (max 80 characters each)');
+      fail(
+        'category',
+        'bad_category',
+        'Use "Meals" or "Meals > Rice meals" (max 80 characters each)',
+        { max: 80 },
+      );
       row.category = undefined;
     }
   }
@@ -138,12 +147,15 @@ function parseRow(record: Record<string, string>, line: number, errors: ImportRo
       ),
     ];
     const bad = parts.filter((t) => !dietaryTagSchema.safeParse(t).success);
-    if (bad.length) fail('dietary_tags', `Unknown tag(s): ${bad.join(', ')}`);
-    else row.dietaryTags = parts as DietaryTag[];
+    if (bad.length) {
+      fail('dietary_tags', 'unknown_tags', `Unknown tag(s): ${bad.join(', ')}`, {
+        tags: bad.join(', '),
+      });
+    } else row.dietaryTags = parts as DietaryTag[];
   }
   const stock = cell('stock');
   if (stock !== undefined) {
-    if (!/^\d{1,7}$/.test(stock)) fail('stock', 'Use a whole number 0 or more');
+    if (!/^\d{1,7}$/.test(stock)) fail('stock', 'not_whole_number', 'Use a whole number 0 or more');
     else row.stock = Number(stock);
   }
   return row;
@@ -200,20 +212,42 @@ export async function parseImport(tx: Tx, merchantId: string, csv: Buffer): Prom
     }) as unknown as ParsedRecord[];
   } catch (err) {
     const line = (err as { lines?: number }).lines ?? 1;
-    errors.push({ line, column: null, message: `Unreadable CSV: ${(err as Error).message}` });
+    errors.push({
+      line,
+      column: null,
+      code: 'unreadable',
+      message: `Unreadable CSV: ${(err as Error).message}`,
+    });
     return empty;
   }
 
   const header = Object.keys(records[0]?.record ?? {});
   const unknown = header.filter((h) => !KNOWN.has(h));
   if (unknown.length) {
-    errors.push({ line: 1, column: null, message: `Unknown column(s): ${unknown.join(', ')}` });
+    errors.push({
+      line: 1,
+      column: null,
+      code: 'unknown_columns',
+      params: { columns: unknown.join(', ') },
+      message: `Unknown column(s): ${unknown.join(', ')}`,
+    });
   }
   if (records.length === 0) {
-    errors.push({ line: 1, column: null, message: 'The file has no product rows' });
+    errors.push({
+      line: 1,
+      column: null,
+      code: 'no_rows',
+      message: 'The file has no product rows',
+    });
   }
   if (records.length > MAX_IMPORT_ROWS) {
-    errors.push({ line: 1, column: null, message: `At most ${MAX_IMPORT_ROWS} rows per file` });
+    errors.push({
+      line: 1,
+      column: null,
+      code: 'too_many_rows',
+      params: { max: MAX_IMPORT_ROWS },
+      message: `At most ${MAX_IMPORT_ROWS} rows per file`,
+    });
   }
   if (errors.length) return empty;
 
@@ -222,6 +256,7 @@ export async function parseImport(tx: Tx, merchantId: string, csv: Buffer): Prom
       errors.push({
         line: info.lines,
         column: null,
+        code: 'too_many_cells',
         message: 'Too many columns. Put text that has a comma inside "quotes"',
       });
     }
@@ -253,32 +288,59 @@ export async function parseImport(tx: Tx, merchantId: string, csv: Buffer): Prom
     if (row.sku) {
       const first = seen.get(row.sku);
       if (first !== undefined) {
-        errors.push({ line, column: 'sku', message: `Duplicate SKU (also on line ${first})` });
+        errors.push({
+          line,
+          column: 'sku',
+          code: 'duplicate_sku',
+          params: { line: first },
+          message: `Duplicate SKU (also on line ${first})`,
+        });
       } else seen.set(row.sku, line);
       if (match && match.length > 1) {
-        errors.push({ line, column: 'sku', message: 'SKU matches more than one product' });
+        errors.push({
+          line,
+          column: 'sku',
+          code: 'sku_ambiguous',
+          message: 'SKU matches more than one product',
+        });
       }
     }
     const product = match?.length === 1 ? match[0] : undefined;
     row.existingId = product?.id;
     if (product?.archivedAt) {
-      errors.push({ line, column: 'sku', message: 'This product is archived; restore it first' });
+      errors.push({
+        line,
+        column: 'sku',
+        code: 'archived',
+        message: 'This product is archived; restore it first',
+      });
     }
     if (!product) {
-      if (row.name === undefined) errors.push({ line, column: 'name', message: 'Required' });
-      if (row.priceCentavos === undefined) {
-        errors.push({ line, column: 'price', message: 'Required' });
+      // A cell already reported as wrong (a bad price, a name too long) is not also "required".
+      const reported = (column: Column) =>
+        errors.some((e) => e.line === line && e.column === column);
+      if (row.name === undefined && !reported('name')) {
+        errors.push({ line, column: 'name', code: 'required', message: 'Required' });
+      }
+      if (row.priceCentavos === undefined && !reported('price')) {
+        errors.push({ line, column: 'price', code: 'required', message: 'Required' });
       }
     }
     if (row.stock !== undefined) {
       const tracked = row.trackInventory ?? product?.trackInventory ?? false;
       if (!tracked) {
-        errors.push({ line, column: 'stock', message: 'Set track_inventory to true to set stock' });
+        errors.push({
+          line,
+          column: 'stock',
+          code: 'stock_not_tracked',
+          message: 'Set track_inventory to true to set stock',
+        });
       }
       if (product && product._count.variants > 0) {
         errors.push({
           line,
           column: 'stock',
+          code: 'stock_has_variants',
           message: 'This product has variants; set stock per variant in the app',
         });
       }

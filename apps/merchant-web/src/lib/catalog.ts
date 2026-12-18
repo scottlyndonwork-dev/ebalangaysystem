@@ -1,6 +1,6 @@
 import type { ListProductsQuery, Product, ProductCategory } from '@ebalangay/shared';
 
-export const CATALOG_TABS = ['products', 'categories'] as const;
+export const CATALOG_TABS = ['products', 'categories', 'import'] as const;
 export type CatalogTab = (typeof CATALOG_TABS)[number];
 
 export const catalogPath = (storeId: string, tab: CatalogTab): string =>

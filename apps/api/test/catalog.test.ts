@@ -613,13 +613,25 @@ describe('CSV import', () => {
     expect(report.applied).toBe(false);
     expect(report.errors).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ line: 3, column: 'name' }),
-        expect.objectContaining({ line: 3, column: 'price' }),
-        expect.objectContaining({ line: 4, column: 'sku' }),
-        expect.objectContaining({ line: 4, column: 'stock' }),
-        expect.objectContaining({ line: 4, column: 'dietary_tags' }),
+        expect.objectContaining({ line: 3, column: 'name', code: 'required' }),
+        expect.objectContaining({ line: 3, column: 'price', code: 'not_money' }),
+        expect.objectContaining({
+          line: 4,
+          column: 'sku',
+          code: 'duplicate_sku',
+          params: { line: 2 },
+        }),
+        expect.objectContaining({ line: 4, column: 'stock', code: 'stock_not_tracked' }),
+        expect.objectContaining({
+          line: 4,
+          column: 'dietary_tags',
+          code: 'unknown_tags',
+          params: { tags: 'keto' },
+        }),
       ]),
     );
+    // A bad price is not also reported as missing.
+    expect(report.errors.filter((e) => e.line === 3 && e.column === 'price')).toHaveLength(1);
     expect(await ctx.app.db.product.count({ where: { merchantId: s.merchantId } })).toBe(0);
     expect(await ctx.app.db.category.count({ where: { merchantId: s.merchantId } })).toBe(0);
   });
@@ -628,7 +640,12 @@ describe('CSV import', () => {
     const s = await store();
     const report = (await upload(s, 'name,price,colour\nA,1,red').expect(200))
       .body as CatalogImportReport;
-    expect(report.errors[0]).toMatchObject({ line: 1, message: expect.stringContaining('colour') });
+    expect(report.errors[0]).toMatchObject({
+      line: 1,
+      code: 'unknown_columns',
+      params: { columns: 'colour' },
+      message: expect.stringContaining('colour'),
+    });
   });
 
   it('dry-runs, then creates and updates by SKU in one go', async () => {

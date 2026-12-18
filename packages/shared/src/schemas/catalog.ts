@@ -527,10 +527,35 @@ export const CATALOG_IMPORT_COLUMNS = [
 export const MAX_IMPORT_ROWS = 2000;
 export const MAX_IMPORT_BYTES = 2 * 1024 * 1024;
 
+/** What is wrong, for apps to say in the owner's language. `message` is the English text. */
+export const importErrorCodeSchema = z.enum([
+  'unreadable',
+  'unknown_columns',
+  'no_rows',
+  'too_many_rows',
+  'too_many_cells',
+  'too_long',
+  'not_money',
+  'not_boolean',
+  'bad_category',
+  'unknown_tags',
+  'not_whole_number',
+  'required',
+  'duplicate_sku',
+  'sku_ambiguous',
+  'archived',
+  'stock_not_tracked',
+  'stock_has_variants',
+]);
+export type ImportErrorCode = z.infer<typeof importErrorCodeSchema>;
+
 export const importRowErrorSchema = z.object({
   /** 1-based line number in the file (the header is line 1). */
   line: z.number().int().positive(),
   column: z.string().nullable(),
+  code: importErrorCodeSchema,
+  /** Values for the sentence: `max`, `tags`, `columns`, `line`. */
+  params: z.record(z.string(), z.union([z.string(), z.number()])).optional(),
   message: z.string(),
 });
 export type ImportRowError = z.infer<typeof importRowErrorSchema>;

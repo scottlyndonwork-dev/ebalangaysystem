@@ -18,6 +18,9 @@ const MAX_BODY_BYTES = 1024 * 1024;
 const FILE_PATH = /^\/v1\/merchants\/[^/]+\/(products\/[^/]+\/images|catalog\/import)$/;
 /** The hosting refuses bodies over 4.5 MB. */
 const MAX_FILE_BODY_BYTES = 4 * 1024 * 1024;
+/** A large CSV import is written in one go and can take a while. */
+const SLOW_PATH = /^\/v1\/merchants\/[^/]+\/catalog\/import$/;
+export const maxDuration = 130;
 const REQUEST_HEADERS = ['accept', 'content-type', H.IDEMPOTENCY_KEY];
 const RESPONSE_HEADERS = ['content-type', 'content-disposition', 'retry-after', 'x-request-id'];
 
@@ -65,7 +68,7 @@ async function handle(req: NextRequest): Promise<Response> {
       body: body?.byteLength ? body : undefined,
       cache: 'no-store',
       redirect: 'manual',
-      signal: AbortSignal.timeout(30_000),
+      signal: AbortSignal.timeout(SLOW_PATH.test(path) ? 125_000 : 30_000),
     });
   } catch {
     // Answered below.

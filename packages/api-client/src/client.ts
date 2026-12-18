@@ -43,6 +43,8 @@ import {
   type BulkProductsInput,
   type BulkProductsResult,
   bulkProductsResultSchema,
+  type CatalogImportReport,
+  catalogImportReportSchema,
   type CookieSession,
   cookieSessionSchema,
   type AiFeatures,
@@ -288,11 +290,12 @@ export function createApiClient(options: ApiClientOptions) {
     }
   }
 
-  async function request<S extends z.ZodType | undefined = undefined>(
+  /** Sends with auth and refresh; resolves only for a 2xx response. */
+  async function fetchOk(
     method: Method,
     path: string,
-    opts: RequestOptions<S> = {},
-  ): Promise<Result<S>> {
+    opts: RequestOptions<z.ZodType | undefined>,
+  ): Promise<Response> {
     const url = buildUrl(options.baseUrl, path, opts.query);
     const useAuth = opts.auth !== false;
     let token = useAuth ? await options.getToken() : null;
@@ -317,7 +320,15 @@ export function createApiClient(options: ApiClientOptions) {
       }
       throw err;
     }
+    return res;
+  }
 
+  async function request<S extends z.ZodType | undefined = undefined>(
+    method: Method,
+    path: string,
+    opts: RequestOptions<S> = {},
+  ): Promise<Result<S>> {
+    const res = await fetchOk(method, path, opts);
     if (res.status === 204) return undefined as Result<S>;
     const json: unknown = await res.json();
     if (!opts.schema || !validate) return json as Result<S>;
@@ -567,6 +578,28 @@ export function createApiClient(options: ApiClientOptions) {
         post(`${merchantPath(merchantId)}/products/bulk`, input, {
           schema: bulkProductsResultSchema,
         }),
+    },
+    /** Products in and out as CSV files. */
+    catalog: {
+      /**
+       * Checks every row. Writes nothing on a dry run, or when a row has errors unless
+       * skipInvalid: then only the good rows are written.
+       */
+      importCsv: (
+        merchantId: string,
+        file: Blob,
+        query: { dryRun?: boolean; skipInvalid?: boolean } = {},
+      ): Promise<CatalogImportReport> => {
+        const form = new FormData();
+        form.append('file', file, 'catalog.csv');
+        return post(`${merchantPath(merchantId)}/catalog/import`, form, {
+          query,
+          schema: catalogImportReportSchema,
+        });
+      },
+      /** The whole catalog in the import's columns (no options or variants). */
+      exportCsv: async (merchantId: string, signal?: AbortSignal): Promise<Blob> =>
+        (await fetchOk('GET', `${merchantPath(merchantId)}/catalog/export`, { signal })).blob(),
     },
     /** A store's product categories, as its staff see them. */
     categories: {

@@ -1,7 +1,7 @@
 /** Products and categories screens of the merchant web. */
 export const catalogEn = {
   menu: 'Catalog pages',
-  tabs: { products: 'Products', categories: 'Categories' },
+  tabs: { products: 'Products', categories: 'Categories', import: 'Import and export' },
   products: {
     search: 'Search by name or SKU',
     name: 'Product',
@@ -203,6 +203,105 @@ export const catalogEn = {
     failed: 'No description could be written right now. Try again, or write your own.',
     limit: 'Your store has used its {{max}} AI descriptions for today. Try again tomorrow.',
   },
+  importer: {
+    exportTitle: 'Download your catalog',
+    exportHint:
+      'A CSV file of every product that is not archived. Open it in Excel or Google Sheets.',
+    exportOptions:
+      'Sizes, flavors and add-ons are not in the file. Products that have them show only their base price.',
+    exportSku:
+      'You can edit the file and upload it below. Rows are matched to products by SKU: a row without a SKU is added as a new product.',
+    exportButton: 'Download catalog',
+    exporting: 'Preparing the file…',
+    importTitle: 'Add or update products from a file',
+    importHint:
+      'Upload a CSV file. Every row is checked first, and you see what will change before anything is saved.',
+    template: 'Download template',
+    guide: 'What goes in each column',
+    needed: 'Needed for new products',
+    columns: {
+      name: 'Product name, up to 120 characters.',
+      price: 'Price in pesos, like 120 or 120.50.',
+      sku: 'Your own product code. A row whose SKU matches a product updates that product.',
+      category:
+        'Category name. Write a subcategory as "Meals > Rice meals". New categories are made for you.',
+      description: 'Up to 2000 characters.',
+      compare_at_price: 'Old price, shown crossed out.',
+      available: 'true if on sale, false if not.',
+      is_key: 'true to close the store when this item sells out.',
+      featured: 'true to mark the product as featured.',
+      dietary_tags:
+        'Separate with |, like halal|no_pork. Allowed: vegetarian, vegan, halal, no_pork, gluten_free, dairy_free, nut_free, spicy.',
+      track_inventory: 'true to count stock.',
+      stock: 'Number in stock. Only when track_inventory is true and the product has no sizes.',
+    },
+    emptyCellHint:
+      'Leave a cell empty to keep what the product already has. Text with a comma needs "quotes"; spreadsheets do this for you.',
+    choose: 'Choose CSV file',
+    fileHint: 'CSV only, up to {{size}} and {{rows}} rows.',
+    checking: 'Checking {{name}}…',
+    fileProblem: {
+      notCsv:
+        'Choose a .csv file. In Excel use Save As → CSV UTF-8; in Google Sheets use Download → CSV.',
+      empty: 'This file is empty.',
+      tooBig: 'This file is bigger than {{size}}. Split it into smaller files.',
+    },
+    checkOf: 'Check of {{name}}',
+    toCreate: 'New products',
+    toUpdate: 'Products to update',
+    newCategories: 'New categories',
+    badRows: 'Rows with problems',
+    fileErrors: 'This file can’t be imported',
+    errorsTitle: 'Rows with problems',
+    errorsHint:
+      'These rows will be skipped. Fix them in the file and upload it again, or import the other rows now.',
+    line: 'Line',
+    column: 'Column',
+    problem: 'Problem',
+    wholeRow: 'Whole row',
+    moreErrors: 'Showing the first {{shown}} of {{total}} rows with problems.',
+    importAll_one: 'Import {{count}} product',
+    importAll_other: 'Import {{count}} products',
+    importGood_one: 'Import {{count}} good row, skip the rest',
+    importGood_other: 'Import {{count}} good rows, skip the rest',
+    fixFile: 'No row can be imported. Fix the file and upload it again.',
+    another: 'Choose another file',
+    importing: 'Importing… Keep this page open.',
+    notApplied: 'Nothing was saved: the catalog changed after the check. Here is the new check.',
+    done: 'Import finished',
+    doneCreated: 'Products added',
+    doneUpdated: 'Products updated',
+    doneCategories: 'Categories added',
+    doneSkipped: 'Rows skipped',
+    viewProducts: 'See products',
+    errors: {
+      unreadable: 'The file can’t be read as CSV. Save it again as CSV UTF-8.',
+      unknown_columns: 'Unknown column(s): {{columns}}. Use the column names from the template.',
+      no_rows: 'The file has no product rows.',
+      too_many_rows: 'At most {{max}} rows per file. Split it into smaller files.',
+      too_many_cells: 'Too many cells. Put text that has a comma inside "quotes".',
+      too_long: 'Too long: at most {{max}} characters.',
+      not_money: 'Use a peso amount like 120 or 120.50.',
+      not_boolean: 'Use true or false.',
+      bad_category: 'Use "Meals" or "Meals > Rice meals", at most {{max}} characters each.',
+      unknown_tags: 'Unknown tag(s): {{tags}}.',
+      not_whole_number: 'Use a whole number, 0 or more.',
+      required: 'Needed for a new product.',
+      duplicate_sku: 'This SKU is also on line {{line}}.',
+      sku_ambiguous: 'More than one product has this SKU.',
+      archived: 'This product is archived. Restore it first.',
+      stock_not_tracked: 'Set track_inventory to true to set stock.',
+      stock_has_variants:
+        'This product has sizes or flavors. Set their stock on the Inventory page.',
+    },
+    sample: {
+      mealName: 'Chicken adobo with rice',
+      mealCategory: 'Meals > Rice meals',
+      mealDescription: 'Chicken braised in soy sauce and vinegar, with garlic rice.',
+      drinkName: 'Calamansi juice',
+      drinkCategory: 'Drinks',
+    },
+  },
   drag: {
     handle: 'Move {{name}}',
     help: 'Press space to pick it up, move it with the arrow keys, and press space again to drop it. Press escape to cancel.',
@@ -215,7 +314,7 @@ export const catalogEn = {
 
 export const catalogFil = {
   menu: 'Mga pahina ng catalog',
-  tabs: { products: 'Mga produkto', categories: 'Mga kategorya' },
+  tabs: { products: 'Mga produkto', categories: 'Mga kategorya', import: 'Import at export' },
   products: {
     search: 'Maghanap ayon sa pangalan o SKU',
     name: 'Produkto',
@@ -422,6 +521,108 @@ export const catalogFil = {
     limit:
       'Nagamit na ng tindahan mo ang {{max}} AI na paglalarawan para sa araw na ito. Subukan ulit bukas.',
   },
+  importer: {
+    exportTitle: 'I-download ang catalog mo',
+    exportHint:
+      'Isang CSV file ng bawat produktong hindi naka-archive. Buksan ito sa Excel o Google Sheets.',
+    exportOptions:
+      'Wala sa file ang mga size, flavor at add-on. Ang mga produktong may ganito ay base price lang ang makikita.',
+    exportSku:
+      'Puwede mong i-edit ang file at i-upload sa ibaba. Itinutugma ang mga row sa produkto ayon sa SKU: ang row na walang SKU ay idadagdag bilang bagong produkto.',
+    exportButton: 'I-download ang catalog',
+    exporting: 'Inihahanda ang file…',
+    importTitle: 'Magdagdag o mag-update ng mga produkto mula sa file',
+    importHint:
+      'Mag-upload ng CSV file. Sinusuri muna ang bawat row, at makikita mo kung ano ang magbabago bago may ma-save.',
+    template: 'I-download ang template',
+    guide: 'Ano ang ilalagay sa bawat column',
+    needed: 'Kailangan para sa bagong produkto',
+    columns: {
+      name: 'Pangalan ng produkto, hanggang 120 character.',
+      price: 'Presyo sa piso, gaya ng 120 o 120.50.',
+      sku: 'Sariling code ng produkto. Ang row na tugma ang SKU sa isang produkto ay mag-a-update dito.',
+      category:
+        'Pangalan ng kategorya. Isulat ang subcategory bilang "Meals > Rice meals". Kusang gagawin ang mga bagong kategorya.',
+      description: 'Hanggang 2000 character.',
+      compare_at_price: 'Lumang presyo, ipinapakitang may guhit.',
+      available: 'true kung ibinebenta, false kung hindi.',
+      is_key: 'true para isara ang tindahan kapag naubos ito.',
+      featured: 'true para markahan bilang featured.',
+      dietary_tags:
+        'Paghiwalayin gamit ang |, gaya ng halal|no_pork. Puwede: vegetarian, vegan, halal, no_pork, gluten_free, dairy_free, nut_free, spicy.',
+      track_inventory: 'true para bilangin ang stock.',
+      stock: 'Bilang ng stock. Kapag true lang ang track_inventory at walang size ang produkto.',
+    },
+    emptyCellHint:
+      'Iwanang walang laman ang cell para manatili ang dating value. Ang text na may kuwit ay kailangang naka-"quotes"; ginagawa ito ng spreadsheet para sa iyo.',
+    choose: 'Pumili ng CSV file',
+    fileHint: 'CSV lang, hanggang {{size}} at {{rows}} row.',
+    checking: 'Sinusuri ang {{name}}…',
+    fileProblem: {
+      notCsv:
+        'Pumili ng .csv file. Sa Excel, gamitin ang Save As → CSV UTF-8; sa Google Sheets, Download → CSV.',
+      empty: 'Walang laman ang file na ito.',
+      tooBig: 'Lampas sa {{size}} ang file na ito. Hatiin ito sa mas maliliit na file.',
+    },
+    checkOf: 'Resulta ng pagsusuri sa {{name}}',
+    toCreate: 'Mga bagong produkto',
+    toUpdate: 'Mga produktong ia-update',
+    newCategories: 'Mga bagong kategorya',
+    badRows: 'Mga row na may problema',
+    fileErrors: 'Hindi ma-import ang file na ito',
+    errorsTitle: 'Mga row na may problema',
+    errorsHint:
+      'Lalaktawan ang mga row na ito. Ayusin sa file at i-upload ulit, o i-import na ngayon ang ibang row.',
+    line: 'Linya',
+    column: 'Column',
+    problem: 'Problema',
+    wholeRow: 'Buong row',
+    moreErrors: 'Ipinapakita ang unang {{shown}} sa {{total}} row na may problema.',
+    importAll_one: 'I-import ang {{count}} produkto',
+    importAll_other: 'I-import ang {{count}} produkto',
+    importGood_one: 'I-import ang {{count}} maayos na row, laktawan ang iba',
+    importGood_other: 'I-import ang {{count}} maayos na row, laktawan ang iba',
+    fixFile: 'Walang row na ma-i-import. Ayusin ang file at i-upload ulit.',
+    another: 'Pumili ng ibang file',
+    importing: 'Ini-import… Huwag isara ang page na ito.',
+    notApplied:
+      'Walang na-save: nagbago ang catalog pagkatapos ng pagsusuri. Narito ang bagong resulta.',
+    done: 'Tapos na ang import',
+    doneCreated: 'Naidagdag na produkto',
+    doneUpdated: 'Na-update na produkto',
+    doneCategories: 'Naidagdag na kategorya',
+    doneSkipped: 'Nilaktawang row',
+    viewProducts: 'Tingnan ang mga produkto',
+    errors: {
+      unreadable: 'Hindi mabasa ang file bilang CSV. I-save ulit bilang CSV UTF-8.',
+      unknown_columns:
+        'Hindi kilalang column: {{columns}}. Gamitin ang mga pangalan ng column sa template.',
+      no_rows: 'Walang row ng produkto ang file.',
+      too_many_rows: 'Hanggang {{max}} row lang bawat file. Hatiin ito sa mas maliliit na file.',
+      too_many_cells: 'Sobra ang cell. Ilagay sa "quotes" ang text na may kuwit.',
+      too_long: 'Masyadong mahaba: hanggang {{max}} character lang.',
+      not_money: 'Gumamit ng halaga sa piso gaya ng 120 o 120.50.',
+      not_boolean: 'Gumamit ng true o false.',
+      bad_category:
+        'Gamitin ang "Meals" o "Meals > Rice meals", hanggang {{max}} character bawat isa.',
+      unknown_tags: 'Hindi kilalang tag: {{tags}}.',
+      not_whole_number: 'Gumamit ng buong numero, 0 pataas.',
+      required: 'Kailangan para sa bagong produkto.',
+      duplicate_sku: 'Nasa linya {{line}} din ang SKU na ito.',
+      sku_ambiguous: 'Higit sa isang produkto ang may ganitong SKU.',
+      archived: 'Naka-archive ang produktong ito. I-restore muna.',
+      stock_not_tracked: 'Gawing true ang track_inventory para makapaglagay ng stock.',
+      stock_has_variants:
+        'May mga size o flavor ang produktong ito. Ilagay ang stock nila sa page na Inventory.',
+    },
+    sample: {
+      mealName: 'Chicken adobo na may kanin',
+      mealCategory: 'Meals > Rice meals',
+      mealDescription: 'Manok na niluto sa toyo at suka, may sinangag.',
+      drinkName: 'Calamansi juice',
+      drinkCategory: 'Drinks',
+    },
+  },
   drag: {
     handle: 'Ilipat ang {{name}}',
     help: 'Pindutin ang space para buhatin, gamitin ang mga arrow key para ilipat, at pindutin ulit ang space para ibaba. Pindutin ang escape para kanselahin.',
@@ -434,7 +635,7 @@ export const catalogFil = {
 
 export const catalogCeb = {
   menu: 'Mga panid sa catalog',
-  tabs: { products: 'Mga produkto', categories: 'Mga kategorya' },
+  tabs: { products: 'Mga produkto', categories: 'Mga kategorya', import: 'Import ug export' },
   products: {
     search: 'Pangita pinaagi sa ngalan o SKU',
     name: 'Produkto',
@@ -643,6 +844,107 @@ export const catalogCeb = {
     failed: 'Walay masulat nga deskripsyon karon. Sulayi pag-usab, o ikaw na lang ang mosulat.',
     limit:
       'Nagamit na sa imong tindahan ang {{max}} ka AI nga deskripsyon para karong adlawa. Sulayi pag-usab ugma.',
+  },
+  importer: {
+    exportTitle: 'I-download ang imong catalog',
+    exportHint:
+      'Usa ka CSV file sa matag produkto nga wala ma-archive. Ablihi kini sa Excel o Google Sheets.',
+    exportOptions:
+      'Wala sa file ang mga size, flavor ug add-on. Ang mga produkto nga naa niini base price ra ang makita.',
+    exportSku:
+      'Mahimo nimong usbon ang file ug i-upload sa ubos. Gitugma ang mga row sa produkto pinaagi sa SKU: ang row nga walay SKU idugang isip bag-ong produkto.',
+    exportButton: 'I-download ang catalog',
+    exporting: 'Giandam ang file…',
+    importTitle: 'Pagdugang o pag-update sa mga produkto gikan sa file',
+    importHint:
+      'Pag-upload og CSV file. Susihon una ang matag row, ug makita nimo kung unsay mausab sa dili pa ma-save.',
+    template: 'I-download ang template',
+    guide: 'Unsay ibutang sa matag column',
+    needed: 'Kinahanglan sa bag-ong produkto',
+    columns: {
+      name: 'Ngalan sa produkto, hangtod 120 ka character.',
+      price: 'Presyo sa piso, sama sa 120 o 120.50.',
+      sku: 'Imong kaugalingong code sa produkto. Ang row nga motugma ang SKU sa usa ka produkto mo-update niini.',
+      category:
+        'Ngalan sa kategorya. Isulat ang subcategory isip "Meals > Rice meals". Kusang himoon ang bag-ong mga kategorya.',
+      description: 'Hangtod 2000 ka character.',
+      compare_at_price: 'Daan nga presyo, gipakita nga may linya.',
+      available: 'true kung gibaligya, false kung dili.',
+      is_key: 'true aron sirad-an ang tindahan kung mahurot kini.',
+      featured: 'true aron markahan isip featured.',
+      dietary_tags:
+        'Bulagon gamit ang |, sama sa halal|no_pork. Pwede: vegetarian, vegan, halal, no_pork, gluten_free, dairy_free, nut_free, spicy.',
+      track_inventory: 'true aron ihapon ang stock.',
+      stock: 'Gidaghanon sa stock. Kung true ra ang track_inventory ug walay size ang produkto.',
+    },
+    emptyCellHint:
+      'Biyai nga walay sulod ang cell aron magpabilin ang daan nga value. Ang text nga may koma kinahanglan naa sa "quotes"; buhaton kini sa spreadsheet para nimo.',
+    choose: 'Pagpili og CSV file',
+    fileHint: 'CSV ra, hangtod {{size}} ug {{rows}} ka row.',
+    checking: 'Gisusi ang {{name}}…',
+    fileProblem: {
+      notCsv:
+        'Pagpili og .csv file. Sa Excel, gamita ang Save As → CSV UTF-8; sa Google Sheets, Download → CSV.',
+      empty: 'Walay sulod kining file.',
+      tooBig: 'Labaw sa {{size}} kining file. Bahina kini sa mas gagmay nga file.',
+    },
+    checkOf: 'Resulta sa pagsusi sa {{name}}',
+    toCreate: 'Bag-ong mga produkto',
+    toUpdate: 'Mga produkto nga i-update',
+    newCategories: 'Bag-ong mga kategorya',
+    badRows: 'Mga row nga may problema',
+    fileErrors: 'Dili ma-import kining file',
+    errorsTitle: 'Mga row nga may problema',
+    errorsHint:
+      'Laktawan kini nga mga row. Ayoha sa file ug i-upload pag-usab, o i-import karon ang ubang mga row.',
+    line: 'Linya',
+    column: 'Column',
+    problem: 'Problema',
+    wholeRow: 'Tibuok row',
+    moreErrors: 'Gipakita ang unang {{shown}} sa {{total}} ka row nga may problema.',
+    importAll_one: 'I-import ang {{count}} ka produkto',
+    importAll_other: 'I-import ang {{count}} ka produkto',
+    importGood_one: 'I-import ang {{count}} ka maayo nga row, laktawi ang uban',
+    importGood_other: 'I-import ang {{count}} ka maayo nga row, laktawi ang uban',
+    fixFile: 'Walay row nga ma-import. Ayoha ang file ug i-upload pag-usab.',
+    another: 'Pagpili og laing file',
+    importing: 'Gi-import… Ayaw isira kini nga panid.',
+    notApplied: 'Walay na-save: nausab ang catalog human sa pagsusi. Ania ang bag-ong resulta.',
+    done: 'Nahuman ang import',
+    doneCreated: 'Nadugang nga produkto',
+    doneUpdated: 'Na-update nga produkto',
+    doneCategories: 'Nadugang nga kategorya',
+    doneSkipped: 'Nalaktawan nga row',
+    viewProducts: 'Tan-awa ang mga produkto',
+    errors: {
+      unreadable: 'Dili mabasa ang file isip CSV. I-save pag-usab isip CSV UTF-8.',
+      unknown_columns:
+        'Wala mailhi nga column: {{columns}}. Gamita ang mga ngalan sa column sa template.',
+      no_rows: 'Walay row sa produkto ang file.',
+      too_many_rows: 'Hangtod {{max}} ka row ra matag file. Bahina kini sa mas gagmay nga file.',
+      too_many_cells: 'Sobra ang cell. Ibutang sa "quotes" ang text nga may koma.',
+      too_long: 'Taas kaayo: hangtod {{max}} ka character ra.',
+      not_money: 'Gamita ang kantidad sa piso sama sa 120 o 120.50.',
+      not_boolean: 'Gamita ang true o false.',
+      bad_category:
+        'Gamita ang "Meals" o "Meals > Rice meals", hangtod {{max}} ka character matag usa.',
+      unknown_tags: 'Wala mailhi nga tag: {{tags}}.',
+      not_whole_number: 'Gamita ang tibuok nga numero, 0 pataas.',
+      required: 'Kinahanglan sa bag-ong produkto.',
+      duplicate_sku: 'Naa usab sa linya {{line}} kini nga SKU.',
+      sku_ambiguous: 'Labaw sa usa ka produkto ang adunay ingon niini nga SKU.',
+      archived: 'Naka-archive kini nga produkto. I-restore una.',
+      stock_not_tracked: 'Himoang true ang track_inventory aron makabutang og stock.',
+      stock_has_variants:
+        'Adunay mga size o flavor kini nga produkto. Ibutang ang ilang stock sa panid nga Inventory.',
+    },
+    sample: {
+      mealName: 'Chicken adobo nga may kan-on',
+      mealCategory: 'Meals > Rice meals',
+      mealDescription: 'Manok nga giluto sa toyo ug suka, may sinangag.',
+      drinkName: 'Calamansi juice',
+      drinkCategory: 'Drinks',
+    },
   },
   drag: {
     handle: 'Ibalhin ang {{name}}',
