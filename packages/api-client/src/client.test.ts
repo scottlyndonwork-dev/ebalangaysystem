@@ -97,6 +97,22 @@ describe('createApiClient', () => {
     expect(refreshToken).toHaveBeenCalledTimes(1);
   });
 
+  it('lists orders of several statuses and downloads a delivery receipt', async () => {
+    const { client, fetch } = setup([
+      json(200, { items: [], nextCursor: null }),
+      new Response('%PDF-1.3', { status: 200, headers: { 'content-type': 'application/pdf' } }),
+    ]);
+    await client.merchantOrders.list(id, { type: 'wholesale', status: ['placed', 'ready'] });
+    expect(fetch.mock.calls[0]?.[0]).toBe(
+      `https://api.test/v1/merchants/${id}/orders?type=wholesale&status=placed&status=ready`,
+    );
+    const pdf = await client.merchantOrders.deliveryReceipt(id, id);
+    await expect(pdf.text()).resolves.toBe('%PDF-1.3');
+    expect(fetch.mock.calls[1]?.[0]).toBe(
+      `https://api.test/v1/merchants/${id}/orders/${id}/delivery-receipt`,
+    );
+  });
+
   it('sends the import as a file with its options in the query', async () => {
     const report = {
       applied: false,

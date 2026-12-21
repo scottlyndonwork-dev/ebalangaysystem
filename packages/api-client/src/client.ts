@@ -1,4 +1,7 @@
 import {
+  type ListOrdersQuery,
+  type MerchantOrder,
+  merchantOrderSchema,
   type MenuPreview,
   type MenuPreviewQuery,
   menuPreviewSchema,
@@ -142,6 +145,8 @@ export type MovementFilters = Omit<ListStockMovementsQuery, 'limit'> & { limit?:
 export type StockReportFilters = Omit<InventoryReportQuery, 'limit'> & { limit?: number };
 const inventoryPageSchema = cursorPageSchema(inventoryItemSchema);
 const movementPageSchema = cursorPageSchema(stockMovementSchema);
+export type OrderFilters = Omit<ListOrdersQuery, 'limit' | 'merchantId'> & { limit?: number };
+const merchantOrderPageSchema = cursorPageSchema(merchantOrderSchema);
 export type MenuPreviewFilters = Omit<MenuPreviewQuery, 'limit'> & { limit?: number };
 const schedulePageSchema = cursorPageSchema(menuScheduleSchema);
 const categoryPageSchema = cursorPageSchema(productCategorySchema);
@@ -644,6 +649,29 @@ export function createApiClient(options: ApiClientOptions) {
           schema: inventoryReportSchema,
           signal,
         }),
+    },
+    /** A store's orders, as its staff see them. */
+    merchantOrders: {
+      /** Newest first. */
+      list: (
+        merchantId: string,
+        query: OrderFilters = {},
+        signal?: AbortSignal,
+      ): Promise<CursorPage<MerchantOrder>> =>
+        get(`${merchantPath(merchantId)}/orders`, {
+          query,
+          schema: merchantOrderPageSchema,
+          signal,
+        }),
+      /** PDF to print and send along; only for orders that pass hasDeliveryReceipt. */
+      deliveryReceipt: async (merchantId: string, orderId: string): Promise<Blob> =>
+        (
+          await fetchOk(
+            'GET',
+            `${merchantPath(merchantId)}/orders/${encodeURIComponent(orderId)}/delivery-receipt`,
+            {},
+          )
+        ).blob(),
     },
     /** Products in and out as CSV files. */
     catalog: {

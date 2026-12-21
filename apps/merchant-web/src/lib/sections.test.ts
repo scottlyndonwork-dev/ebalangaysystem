@@ -5,6 +5,7 @@ import { canOpen, SECTIONS, visibleSections } from './sections';
 const as = (preset: keyof typeof STAFF_ROLE_PRESETS) => ({
   permissions: STAFF_ROLE_PRESETS[preset],
   businessType: 'restaurant' as const,
+  wholesaleEnabled: false,
 });
 
 describe('store menu', () => {
@@ -22,10 +23,13 @@ describe('store menu', () => {
     ).toBe(true);
   });
 
-  it('shows owners everything, and Wholesale only to suppliers and wholesalers', () => {
+  it('shows owners everything, and Wholesale only where it is sold', () => {
     expect(visibleSections(as('owner'))).toHaveLength(SECTIONS.length - 1);
     expect(visibleSections({ ...as('owner'), businessType: 'supplier' })).toHaveLength(
       SECTIONS.length,
     );
+    expect(canOpen('wholesale', { ...as('owner'), wholesaleEnabled: true })).toBe(true);
+    // For the orders; who may change prices is checked on the page.
+    expect(canOpen('wholesale', { ...as('cashier'), wholesaleEnabled: true })).toBe(true);
   });
 });

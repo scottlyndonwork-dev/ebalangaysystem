@@ -2,11 +2,13 @@
  * API for browser tests (apps/merchant-web/e2e): the real app on the TEST database, with SMS kept
  * in memory. A second, loopback-only port hands out codes and test set-up. Never used outside tests.
  */
+import { randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
 import './setup.js';
 import { DEV_UPLOADS_PATH } from '../src/lib/storage.js';
 import { createSocketEmitter } from '../src/workers/emitter.js';
 import { relayOutbox, type RelayDeps } from '../src/workers/outbox-relay.js';
+import { ALWAYS_OPEN, fixtures } from './fixtures.js';
 import { buildTestApp, testEnv } from './helpers.js';
 
 const PORT = Number(process.env.E2E_API_PORT ?? 4100);
@@ -15,7 +17,7 @@ const CONTROL_PORT = PORT + 1;
 const dbName = new URL(testEnv().DATABASE_URL).pathname.slice(1);
 if (!dbName.endsWith('_test')) throw new Error(`Refusing to run on database "${dbName}"`);
 
-const { app, sms } = await buildTestApp({
+const ctx = await buildTestApp({
   realtime: true,
   env: {
     WEB_PROXY_SECRET: process.env.E2E_WEB_PROXY_SECRET,
@@ -35,6 +37,8 @@ const { app, sms } = await buildTestApp({
   },
   uploadBase: `http://127.0.0.1:${PORT}${DEV_UPLOADS_PATH}`,
 });
+const { app, sms } = ctx;
+const fx = fixtures(() => ctx);
 await app.listen({ host: '127.0.0.1', port: PORT });
 
 /** Live updates as the workers send them, without push messages. */
@@ -55,6 +59,36 @@ const relay = () =>
     .catch((err: unknown) => console.error(err))
     .finally(() => setTimeout(() => void relay(), 300));
 void relay();
+
+/** Another store's owner buys `quantity` of a product, through the real cart and checkout. */
+async function wholesaleOrder(q: URLSearchParams): Promise<string> {
+  const merchantId = q.get('id') ?? '';
+  await fx.zone();
+  const buyer = await fx.store({ verified: true });
+  const { lat, lng, zoneId } = buyer.merchant;
+  await app.db.merchant.update({
+    where: { id: merchantId },
+    data: { lat, lng, zoneId, storeHours: { deleteMany: {}, create: ALWAYS_OPEN } },
+  });
+  const { addressId } = await fx.customer();
+  await app.db.address.update({ where: { id: addressId }, data: { userId: buyer.ownerId } });
+  const post = async (url: string, payload: object) => {
+    const res = await app.inject({
+      method: 'POST',
+      url,
+      headers: { authorization: `Bearer ${buyer.ownerAsBuyer}`, 'idempotency-key': randomUUID() },
+      payload,
+    });
+    if (res.statusCode >= 300) throw new Error(`${url}: ${res.body}`);
+    return res.json<{ id: string; code: string }>();
+  };
+  const cart = await post('/v1/carts/items', {
+    merchantId,
+    productId: q.get('product'),
+    quantity: Number(q.get('quantity')),
+  });
+  return (await post('/v1/orders', { cartId: cart.id, addressId, paymentMethod: 'cod' })).code;
+}
 
 /** Things only an admin or a background job could do, for tests that need them. */
 const actions: Record<string, (q: URLSearchParams) => Promise<string | null | undefined>> = {
@@ -77,6 +111,7 @@ const actions: Record<string, (q: URLSearchParams) => Promise<string | null | un
     });
     return 'ok';
   },
+  '/wholesale-order': wholesaleOrder,
   '/tag': async (q) => {
     const slug = q.get('slug') ?? '';
     const name = q.get('name') ?? '';

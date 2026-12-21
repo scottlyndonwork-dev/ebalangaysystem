@@ -71,6 +71,12 @@ export const OrderType = {
 export type OrderType = ValueOf<typeof OrderType>;
 export const orderTypeSchema = zEnum(OrderType);
 
+/** Nothing to deliver yet, or nothing any more. */
+const NOTHING_TO_DELIVER: readonly OrderStatus[] = ['pending_payment', 'placed', 'cancelled'];
+/** Wholesale orders have a delivery receipt PDF from the moment the store accepts them. */
+export const hasDeliveryReceipt = (o: { type: OrderType; status: OrderStatus }): boolean =>
+  o.type === OrderType.WHOLESALE && !NOTHING_TO_DELIVER.includes(o.status);
+
 export const PaymentMethod = {
   GCASH: 'gcash',
   MAYA: 'maya',

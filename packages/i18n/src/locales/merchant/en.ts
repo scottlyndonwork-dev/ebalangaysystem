@@ -1,6 +1,7 @@
 import { catalogEn } from './catalog.js';
 import { inventoryEn } from './inventory.js';
 import { schedulesEn } from './schedules.js';
+import { wholesaleEn } from './wholesale.js';
 
 /** Merchant web dashboard (business.ebalangay.ph). */
 export const merchantEn = {
@@ -357,6 +358,9 @@ export const merchantEn = {
       autoAcceptHint: 'Scheduled orders still wait for you to accept them.',
       freeDelivery: 'Free delivery',
       freeDeliveryHint: 'Customers pay no delivery fee. Your store pays it on every order.',
+      wholesale: 'Sell wholesale',
+      wholesaleHint:
+        'Set lower prices for large quantities on the Wholesale page. Only owners of verified stores get them. When you turn this off, your prices are kept, and wholesale-only products are hidden.',
     },
     autoPause: {
       title: 'Pause when key items sell out',
@@ -407,6 +411,7 @@ export const merchantEn = {
   catalog: catalogEn,
   inventory: inventoryEn,
   schedules: schedulesEn,
+  wholesale: wholesaleEn,
   staff: {
     menu: 'Staff pages',
     tabs: { team: 'Team', activity: 'Activity' },

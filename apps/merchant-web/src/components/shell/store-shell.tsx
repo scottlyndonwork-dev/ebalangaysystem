@@ -77,6 +77,7 @@ export function StoreShell({
   const nav = visibleSections({
     permissions: access.permissions,
     businessType: profile.businessType,
+    wholesaleEnabled: profile.wholesaleEnabled,
   }).map((slug) => {
     const href = `/s/${storeId}/${slug}`;
     return {

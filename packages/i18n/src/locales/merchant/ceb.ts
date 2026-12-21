@@ -1,6 +1,7 @@
 import { catalogCeb } from './catalog.js';
 import { inventoryCeb } from './inventory.js';
 import { schedulesCeb } from './schedules.js';
+import { wholesaleCeb } from './wholesale.js';
 
 export const merchantCeb = {
   brand: 'eBalangay Business',
@@ -362,6 +363,9 @@ export const merchantCeb = {
       freeDelivery: 'Libre nga delivery',
       freeDeliveryHint:
         'Walay bayran nga delivery fee ang mga kustomer. Ang imong tindahan ang mobayad niini sa matag order.',
+      wholesale: 'Magbaligya og pakyawan',
+      wholesaleHint:
+        'Pagbutang og mas ubos nga presyo para sa daghanan sa panid nga Pakyawan. Para lang kini sa mga tag-iya sa verified nga tindahan. Kon imong palongon, magpabilin ang imong mga presyo ug itago ang mga produktong pakyawan lang.',
     },
     autoPause: {
       title: 'I-pause kung mahurot ang mga importanteng item',
@@ -412,6 +416,7 @@ export const merchantCeb = {
   catalog: catalogCeb,
   inventory: inventoryCeb,
   schedules: schedulesCeb,
+  wholesale: wholesaleCeb,
   staff: {
     menu: 'Mga panid sa kawani',
     tabs: { team: 'Team', activity: 'Kalihokan' },

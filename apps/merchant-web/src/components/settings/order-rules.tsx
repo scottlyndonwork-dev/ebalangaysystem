@@ -1,7 +1,11 @@
 'use client';
 import { useApiClient } from '@ebalangay/api-client';
 import { useTranslation } from '@ebalangay/i18n/react';
-import { type MerchantProfile, updateMerchantInputSchema } from '@ebalangay/shared';
+import {
+  isWholesaleBusiness,
+  type MerchantProfile,
+  updateMerchantInputSchema,
+} from '@ebalangay/shared';
 import { Input, Label, MoneyInput, Select, Switch } from '@ebalangay/ui-web';
 import { type ReactNode, useState } from 'react';
 import { SaveRow } from '@/components/save-row';
@@ -75,6 +79,10 @@ export function OrderRules({ store }: { store: MerchantProfile }) {
   const [autoAccept, setAutoAccept] = useState(store.autoAccept);
   const [freeDelivery, setFreeDelivery] = useState(store.freeDelivery);
 
+  const [wholesale, setWholesale] = useState(store.wholesaleEnabled);
+  // Suppliers and wholesalers always sell wholesale; they have nothing to switch.
+  const canSwitch = !isWholesaleBusiness(store.businessType);
+
   const save = () => {
     const prepTime = prepTimeSchema.safeParse(prep.trim() ? Number(prep) : NaN);
     if (!prepTime.success) return saving.fail(t('settings.rules.prepInvalid'));
@@ -87,6 +95,7 @@ export function OrderRules({ store }: { store: MerchantProfile }) {
           advanceOrderHours: advance,
           autoAccept,
           freeDelivery,
+          ...(canSwitch ? { wholesaleEnabled: wholesale } : {}),
         }),
       onSaved,
     );
@@ -153,6 +162,15 @@ export function OrderRules({ store }: { store: MerchantProfile }) {
           checked={freeDelivery}
           onChange={setFreeDelivery}
         />
+        {canSwitch ? (
+          <Toggle
+            id="wholesale"
+            label={t('settings.rules.wholesale')}
+            hint={t('settings.rules.wholesaleHint')}
+            checked={wholesale}
+            onChange={setWholesale}
+          />
+        ) : null}
       </div>
       <SaveRow state={saving} label={t('settings.save')} onClick={save} />
     </>

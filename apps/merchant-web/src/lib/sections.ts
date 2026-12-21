@@ -1,6 +1,6 @@
 import {
   type BusinessType,
-  isWholesaleBusiness,
+  hasWholesale,
   MerchantPermission as P,
   type MerchantPermission,
 } from '@ebalangay/shared';
@@ -15,7 +15,7 @@ export const SECTIONS = [
   { slug: 'catalog', permission: P.CATALOG_EDIT },
   { slug: 'inventory', permission: P.INVENTORY_EDIT },
   { slug: 'menu-schedules', permission: P.CATALOG_EDIT },
-  { slug: 'wholesale', permission: P.CATALOG_EDIT, wholesaleOnly: true },
+  { slug: 'wholesale', permission: [P.CATALOG_EDIT, P.ORDERS_MANAGE], wholesaleOnly: true },
   { slug: 'promotions', permission: P.PROMOS_MANAGE },
   { slug: 'stories', permission: P.PROMOS_MANAGE },
   { slug: 'ads', permission: P.PROMOS_MANAGE },
@@ -28,7 +28,8 @@ export const SECTIONS = [
   { slug: 'support', permission: null },
 ] as const satisfies readonly {
   slug: string;
-  permission: MerchantPermission | null;
+  /** One of these is enough; null = everyone on the team. */
+  permission: MerchantPermission | readonly MerchantPermission[] | null;
   wholesaleOnly?: boolean;
 }[];
 
@@ -37,16 +38,17 @@ export type SectionSlug = (typeof SECTIONS)[number]['slug'];
 export interface SectionAccess {
   permissions: readonly MerchantPermission[];
   businessType: BusinessType;
+  wholesaleEnabled: boolean;
 }
 
 export const isSection = (slug: string): slug is SectionSlug =>
   SECTIONS.some((s) => s.slug === slug);
 
-export function visibleSections({ permissions, businessType }: SectionAccess): SectionSlug[] {
+export function visibleSections({ permissions, ...store }: SectionAccess): SectionSlug[] {
   return SECTIONS.filter(
     (s) =>
-      (!s.permission || permissions.includes(s.permission)) &&
-      (!('wholesaleOnly' in s) || isWholesaleBusiness(businessType)),
+      (!s.permission || [s.permission].flat().some((p) => permissions.includes(p))) &&
+      (!('wholesaleOnly' in s) || hasWholesale(store)),
   ).map((s) => s.slug);
 }
 

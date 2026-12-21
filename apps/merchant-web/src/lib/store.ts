@@ -20,6 +20,7 @@ export async function getStoreFor(storeId: string, section: SectionSlug) {
   const allowed = canOpen(section, {
     permissions: store.access.permissions,
     businessType: store.profile.businessType,
+    wholesaleEnabled: store.profile.wholesaleEnabled,
   });
   return allowed ? store : null;
 }

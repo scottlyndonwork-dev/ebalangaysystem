@@ -1,7 +1,7 @@
 import { getServerT } from '@ebalangay/i18n/server';
 import type { Page } from '@playwright/test';
 import { LOCALE_COOKIE } from '../src/lib/cookie-names';
-import { control, createStore, expect, randomPhone, signIn, test } from './helpers';
+import { callApi, control, createStore, expect, randomPhone, signIn, test } from './helpers';
 
 const SIZES = [
   { name: 'tablet upright', width: 768, height: 1024 },
@@ -34,6 +34,7 @@ for (const locale of ['en', 'fil', 'ceb'] as const) {
       await signIn(page, phone);
       const open = await createStore(page, phone, 'Kusina ni Nena sa J.C. Aquino Avenue');
       await control('activate', { id: open.id });
+      await callApi(page, 'PATCH', `/v1/merchants/${open.id}`, { wholesaleEnabled: true });
       const draft = await createStore(page, phone, 'Nena Grocery');
       const paths = [
         ...[
@@ -49,6 +50,8 @@ for (const locale of ['en', 'fil', 'ceb'] as const) {
           'inventory/movements',
           'inventory/report',
           'menu-schedules',
+          'wholesale',
+          'wholesale/orders',
         ].map((p) => `/s/${open.id}/${p}`),
         ...['profile', 'hours', 'delivery', 'ordering', 'performance'].map(
           (tab) => `/s/${open.id}/settings/${tab}`,

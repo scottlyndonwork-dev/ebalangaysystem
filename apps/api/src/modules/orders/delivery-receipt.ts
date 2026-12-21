@@ -1,5 +1,5 @@
 import { getServerT } from '@ebalangay/i18n/server';
-import type { MerchantOrder, OrderStatus } from '@ebalangay/shared';
+import { hasDeliveryReceipt, type MerchantOrder } from '@ebalangay/shared';
 import { AppError } from '../../lib/errors.js';
 import { latin, newPdf, PDF_BOTTOM, pdfDay, pdfMoney } from '../../lib/pdf.js';
 
@@ -9,14 +9,11 @@ export interface ReceiptStore {
   phone: string;
 }
 
-/** Nothing to deliver yet, or nothing any more. */
-const NO_RECEIPT: readonly OrderStatus[] = ['pending_payment', 'placed', 'cancelled'];
-
 export function assertReceiptAllowed(o: MerchantOrder): void {
   if (o.type !== 'wholesale') {
     throw new AppError('CONFLICT', 'Delivery receipts are for wholesale orders');
   }
-  if (NO_RECEIPT.includes(o.status)) {
+  if (!hasDeliveryReceipt(o)) {
     throw new AppError('CONFLICT', 'This order has nothing to deliver', { status: o.status });
   }
 }

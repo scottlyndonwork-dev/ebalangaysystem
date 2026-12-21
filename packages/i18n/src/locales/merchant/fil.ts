@@ -1,6 +1,7 @@
 import { catalogFil } from './catalog.js';
 import { inventoryFil } from './inventory.js';
 import { schedulesFil } from './schedules.js';
+import { wholesaleFil } from './wholesale.js';
 
 export const merchantFil = {
   brand: 'eBalangay Business',
@@ -361,6 +362,9 @@ export const merchantFil = {
       freeDelivery: 'Libreng delivery',
       freeDeliveryHint:
         'Walang babayarang delivery fee ang mga customer. Ang tindahan mo ang magbabayad nito sa bawat order.',
+      wholesale: 'Magbenta ng pakyawan',
+      wholesaleHint:
+        'Magtakda ng mas mababang presyo para sa maramihan sa pahinang Pakyawan. Para lang ito sa mga may-ari ng verified na tindahan. Kapag pinatay mo ito, mananatili ang mga presyo mo at itatago ang mga produktong pakyawan lang.',
     },
     autoPause: {
       title: 'Mag-pause kapag naubos ang mga pangunahing item',
@@ -411,6 +415,7 @@ export const merchantFil = {
   catalog: catalogFil,
   inventory: inventoryFil,
   schedules: schedulesFil,
+  wholesale: wholesaleFil,
   staff: {
     menu: 'Mga pahina ng tauhan',
     tabs: { team: 'Team', activity: 'Aktibidad' },

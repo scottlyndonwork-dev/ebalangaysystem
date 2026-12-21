@@ -63,6 +63,8 @@ function StoreEvents({ storeId }: { storeId: string }) {
   useSocketEvent(SocketEvent.PRODUCT_UPDATED);
   useSocketEvent(SocketEvent.CATALOG_CHANGED);
   useSocketEvent(SocketEvent.MERCHANT_MENU_CHANGED);
+  useSocketEvent(SocketEvent.MERCHANT_NEW_ORDER);
+  useSocketEvent(SocketEvent.ORDER_UPDATED);
   useSocketEvent(SocketEvent.NOTIFICATION_CREATED);
   return null;
 }
