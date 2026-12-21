@@ -62,6 +62,12 @@ export function manilaWallTimeToUtc(dateKey: string, time = '00:00'): Date {
   return new Date(utc + minutes * 60_000 - OFFSET_MS);
 }
 
+/** Some instant at this Manila day of the week (0 = Sunday) and time; the date means nothing. */
+export function manilaWeekTime(dayOfWeek: number, time: string): Date {
+  // 2026-03-01 is a Sunday.
+  return manilaWallTimeToUtc(`2026-03-${pad(1 + dayOfWeek)}`, time);
+}
+
 /** "HH:mm" (00:00-24:00) -> minutes since midnight. */
 export function parseTimeOfDay(time: string): number {
   const m = /^([01]\d|2[0-4]):([0-5]\d)$/.exec(time);

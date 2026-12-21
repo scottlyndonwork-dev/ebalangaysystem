@@ -16,6 +16,7 @@ import type { Prisma } from '../../generated/prisma/client.js';
 import { AppError } from '../../lib/errors.js';
 import type { ZodTypeProvider } from '../../lib/zod-provider.js';
 import { authOf, requireMerchantPermission } from '../../plugins/auth.js';
+import { invalidateMenuCache, unscheduleProducts } from './menu-cache.js';
 import {
   assertCategory,
   changeStock,
@@ -289,6 +290,7 @@ async function bulkUpdate(
     case 'delete': {
       const count = await set({ isAvailable: false, deletedAt: new Date() });
       await tx.cartItem.deleteMany({ where: { productId: { in: ids } } });
+      await unscheduleProducts(tx, merchantId, ids);
       return count;
     }
   }
@@ -542,9 +544,11 @@ export async function productRoutes(app: FastifyInstance): Promise<void> {
         });
         if (count === 0) throw new AppError('NOT_FOUND', 'Product not found');
         await tx.cartItem.deleteMany({ where: { productId } });
+        await unscheduleProducts(tx, merchantId, [productId]);
         await productsChanged(tx, merchantId, [productId]);
         await syncKeyProductAutoPause(tx, merchantId);
       });
+      await invalidateMenuCache(app.redis, merchantId, req.log);
       return reply.status(204).send(null);
     },
   );
@@ -562,12 +566,14 @@ export async function productRoutes(app: FastifyInstance): Promise<void> {
     },
     async (req) => {
       const { merchantId } = req.params;
-      return withMerchantContext(app.db, merchantId, async (tx) => {
+      const result = await withMerchantContext(app.db, merchantId, async (tx) => {
         const updated = await bulkUpdate(tx, merchantId, req.body);
         if (updated) await productsChanged(tx, merchantId, req.body.ids);
         await syncKeyProductAutoPause(tx, merchantId);
         return { updated };
       });
+      if (req.body.action === 'delete') await invalidateMenuCache(app.redis, merchantId, req.log);
+      return result;
     },
   );
 

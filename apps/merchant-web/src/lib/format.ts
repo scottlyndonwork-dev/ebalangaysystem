@@ -1,5 +1,5 @@
 import type { Locale } from '@ebalangay/i18n';
-import { DISPLAY_TIME_ZONE, manilaWallTimeToUtc } from '@ebalangay/shared';
+import { DISPLAY_TIME_ZONE, manilaWallTimeToUtc, manilaWeekTime } from '@ebalangay/shared';
 
 /** Short date and time in Manila, e.g. "Dec 16, 2:30 PM". */
 export function formatDateTime(iso: string, locale: Locale): string {
@@ -24,4 +24,14 @@ export function formatDate(value: string, locale: Locale): string {
     day: 'numeric',
     timeZone: DISPLAY_TIME_ZONE,
   }).format(date);
+}
+
+/** "HH:mm" as people say it, e.g. "6:00 AM". */
+export function formatTime(time: string, locale: Locale): string {
+  return new Intl.DateTimeFormat(DATE_LOCALE[locale], {
+    hour: 'numeric',
+    minute: '2-digit',
+    hour12: true,
+    timeZone: DISPLAY_TIME_ZONE,
+  }).format(manilaWeekTime(0, time));
 }

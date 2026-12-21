@@ -1,5 +1,6 @@
 import { catalogCeb } from './catalog.js';
 import { inventoryCeb } from './inventory.js';
+import { schedulesCeb } from './schedules.js';
 
 export const merchantCeb = {
   brand: 'eBalangay Business',
@@ -410,6 +411,7 @@ export const merchantCeb = {
   },
   catalog: catalogCeb,
   inventory: inventoryCeb,
+  schedules: schedulesCeb,
   staff: {
     menu: 'Mga panid sa kawani',
     tabs: { team: 'Team', activity: 'Kalihokan' },

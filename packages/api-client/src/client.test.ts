@@ -130,6 +130,23 @@ describe('createApiClient', () => {
     ]);
   });
 
+  it('reads every page of menu schedules and previews a time', async () => {
+    const id = '0198b7a4-1111-7000-8000-000000000001';
+    const { client, fetch } = setup([
+      json(200, { items: [], nextCursor: 'next' }),
+      json(200, { items: [], nextCursor: null }),
+      json(200, { isStoreOpen: true, items: [], nextCursor: null }),
+    ]);
+    await client.menuSchedules.all(id);
+    await client.menuSchedules.preview(id, { dayOfWeek: 0, time: '08:00' });
+    const base = `https://api.test/v1/merchants/${id}/menu-schedules`;
+    expect(fetch.mock.calls.map((c) => c[0])).toEqual([
+      `${base}?limit=100`,
+      `${base}?limit=100&cursor=next`,
+      `${base}/preview?dayOfWeek=0&time=08%3A00`,
+    ]);
+  });
+
   it('queues concurrent 401s behind a single refresh', async () => {
     const { client, refreshToken } = setup([
       apiError(401, 'TOKEN_EXPIRED'),

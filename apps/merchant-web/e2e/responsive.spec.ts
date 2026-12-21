@@ -48,6 +48,7 @@ for (const locale of ['en', 'fil', 'ceb'] as const) {
           'inventory',
           'inventory/movements',
           'inventory/report',
+          'menu-schedules',
         ].map((p) => `/s/${open.id}/${p}`),
         ...['profile', 'hours', 'delivery', 'ordering', 'performance'].map(
           (tab) => `/s/${open.id}/settings/${tab}`,

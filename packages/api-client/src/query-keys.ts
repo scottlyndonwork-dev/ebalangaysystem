@@ -32,6 +32,9 @@ export const queryKeys = {
     detail: (id: string) => [...root, 'products', 'detail', id] as const,
     /** Under products, so every product change also refetches the counts. */
     categories: (merchantId: string) => [...root, 'products', 'categories', merchantId] as const,
+    schedules: (merchantId: string) => [...root, 'products', 'schedules', merchantId] as const,
+    menuPreview: (merchantId: string, filters: Filters = {}) =>
+      [...root, 'products', 'menu-preview', merchantId, filters] as const,
     /** Also under products: whatever changes stock announces a product change. */
     inventory: (merchantId: string, filters: Filters = {}) =>
       [...root, 'products', 'inventory', merchantId, filters] as const,

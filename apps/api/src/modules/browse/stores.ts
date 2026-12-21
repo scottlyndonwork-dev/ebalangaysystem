@@ -47,6 +47,7 @@ import {
   hasProductFilters,
   loadStores,
   notPaused,
+  onSaleWhere,
   productConditions,
   scanPage,
   storeInclude,
@@ -91,13 +92,7 @@ async function liveProductWhere(
   const userId = sessionUserId(req);
   const isBuyer = userId !== null && (await isWholesaleBuyer(db, userId));
   return {
-    merchantId,
-    deletedAt: null,
-    isAvailable: true,
-    OR: [
-      { categoryId: null },
-      { category: { isActive: true, OR: [{ parentId: null }, { parent: { isActive: true } }] } },
-    ],
+    ...onSaleWhere(merchantId),
     NOT: {
       isWholesaleOnly: true,
       ...(isBuyer

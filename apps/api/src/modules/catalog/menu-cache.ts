@@ -110,6 +110,24 @@ export async function invalidateMenuCache(
   });
 }
 
+/**
+ * Takes deleted products out of the schedules; invalidate the cache after commit. A schedule with
+ * nothing left in it would mean "the whole menu": it is turned off instead.
+ */
+export async function unscheduleProducts(tx: Tx, merchantId: string, ids: readonly string[]) {
+  await tx.$executeRaw`
+    UPDATE menu_schedules s SET product_ids = l.ids,
+      is_active = s.is_active AND (cardinality(l.ids) > 0 OR cardinality(s.category_ids) > 0)
+    FROM (
+      SELECT id, ARRAY(
+        SELECT p FROM unnest(product_ids) p WHERE p <> ALL(${[...ids]}::uuid[])
+      ) AS ids
+      FROM menu_schedules
+      WHERE merchant_id = ${merchantId}::uuid AND product_ids && ${[...ids]}::uuid[]
+    ) l
+    WHERE s.id = l.id`;
+}
+
 export interface ScheduleBoundary {
   scheduleId: string;
   merchantId: string;

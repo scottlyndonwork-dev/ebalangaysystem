@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { type MenuScheduleRule, isVisibleOnMenu } from './menu-visibility.js';
+import { manilaWeekTime, toManilaParts } from './time.js';
 
 // 2026-03-02 is a Monday (dayOfWeek 1) in Manila.
 const at = (manila: string) => new Date(`${manila}+08:00`);
@@ -12,6 +13,16 @@ const rule = (r: Partial<MenuScheduleRule>): MenuScheduleRule => ({
   categoryIds: [],
   isActive: true,
   ...r,
+});
+
+it('finds an instant for every day of the week', () => {
+  for (const day of [0, 1, 2, 3, 4, 5, 6]) {
+    expect(toManilaParts(manilaWeekTime(day, '06:30'))).toMatchObject({
+      dayOfWeek: day,
+      hour: 6,
+      minute: 30,
+    });
+  }
 });
 
 describe('isVisibleOnMenu', () => {

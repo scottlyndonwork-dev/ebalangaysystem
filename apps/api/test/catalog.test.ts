@@ -4,6 +4,7 @@ import {
   type CatalogImportReport,
   type CursorPage,
   type InventoryItem,
+  type MenuPreview,
   type MenuSchedule,
   type Product,
   type ProductCategory,
@@ -598,6 +599,94 @@ describe('menu schedules', () => {
     const list = (await api().get(`${s.base}/menu-schedules`).set(auth(s.owner)).expect(200))
       .body as CursorPage<MenuSchedule>;
     expect(list.items).toHaveLength(0);
+  });
+
+  it('saves one window over several days, or nothing at all', async () => {
+    const s = await store();
+    const other = await store();
+    const pancit = await createProduct(s, { name: 'Pancit', basePriceCentavos: 9000 });
+    const save = (body: object, status = 200, by = s) =>
+      api().put(`${by.base}/menu-schedules/window`).set(auth(by.owner)).send(body).expect(status);
+    const items = async () =>
+      (
+        (await api().get(`${s.base}/menu-schedules`).set(auth(s.owner)).expect(200))
+          .body as CursorPage<MenuSchedule>
+      ).items;
+    const window = {
+      name: 'Lunch',
+      days: [1, 2, 3],
+      startTime: '10:00',
+      endTime: '15:00',
+      productIds: [pancit.id],
+    };
+    const made = (await save({ window })).body as { items: MenuSchedule[] };
+    expect(made.items.map((i) => i.dayOfWeek)).toEqual([1, 2, 3]);
+    expect(made.items[0]?.products).toEqual([{ id: pancit.id, name: 'Pancit' }]);
+    const replaces = made.items.map((i) => i.id);
+
+    // A mistake keeps what was there.
+    await save({ replaces, window: { ...window, categoryIds: [randomUUID()] } }, 400);
+    await save({ replaces, window: { ...window, days: [] } }, 400);
+    await save({ replaces, window: { ...window, days: [1, 1] } }, 400);
+    await save({ replaces: [], window: null }, 400);
+    await save({ replaces, window: null }, 409, other);
+    expect((await items()).map((i) => i.id).sort()).toEqual([...replaces].sort());
+
+    await save({ replaces, window: { ...window, days: [2, 6] } });
+    expect((await items()).map((i) => i.dayOfWeek)).toEqual([2, 6]);
+    // The same edit from an old page would add the window a second time.
+    await save({ replaces, window }, 409);
+    await api()
+      .put(`${s.base}/menu-schedules/window`)
+      .set(auth(s.cashier))
+      .send({ window })
+      .expect(403);
+
+    // Without its only product it would hold the whole menu, so it goes off.
+    await api().delete(`${s.base}/products/${pancit.id}`).set(auth(s.owner)).expect(204);
+    expect(await items()).toEqual([
+      expect.objectContaining({ productIds: [], products: [], isActive: false }),
+      expect.objectContaining({ productIds: [], products: [], isActive: false }),
+    ]);
+    await save({ replaces: (await items()).map((i) => i.id), window: null });
+    expect(await items()).toEqual([]);
+  });
+
+  it('previews the menu of any day and time', async () => {
+    const s = await store();
+    const category = async (body: object) =>
+      (await api().post(`${s.base}/categories`).set(auth(s.owner)).send(body).expect(201))
+        .body as ProductCategory;
+    const meals = await category({ name: 'Meals' });
+    const rice = await category({ name: 'Rice', parentId: meals.id });
+    await createProduct(s, { name: 'Adobo', basePriceCentavos: 9000, categoryId: rice.id });
+    await createProduct(s, { name: 'Kape', basePriceCentavos: 3000 });
+    await createProduct(s, { name: 'Off', basePriceCentavos: 3000, isAvailable: false });
+    await ctx.app.db.storeHours.create({
+      data: { merchantId: s.merchantId, dayOfWeek: 1, opensAt: '07:00', closesAt: '20:00' },
+    });
+    const window = { name: 'Lunch', startTime: '10:00', endTime: '15:00', days: [1] };
+    await api()
+      .put(`${s.base}/menu-schedules/window`)
+      .set(auth(s.owner))
+      .send({ window: { ...window, categoryIds: [meals.id] } })
+      .expect(200);
+    const at = async (qs: string) => {
+      const res = await api()
+        .get(`${s.base}/menu-schedules/preview?${qs}`)
+        .set(auth(s.owner))
+        .expect(200);
+      const body = res.body as MenuPreview;
+      return [body.isStoreOpen, ...body.items.map((p) => p.name)];
+    };
+    expect(await at('dayOfWeek=1&time=08:00')).toEqual([true, 'Kape']);
+    expect(await at('dayOfWeek=1&time=10:00')).toEqual([true, 'Adobo', 'Kape']);
+    expect(await at('dayOfWeek=1&time=15:00')).toEqual([true, 'Kape']);
+    expect(await at('dayOfWeek=2&time=12:00')).toEqual([false, 'Kape']);
+    await api()
+      .get(`${s.base}/menu-schedules/preview?dayOfWeek=7&time=12:00`)
+      .set(auth(s.owner))
+      .expect(400);
   });
 });
 

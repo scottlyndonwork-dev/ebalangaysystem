@@ -224,6 +224,17 @@ export function toSummary(
 
 // ------------------------------------------------------------------ products
 
+/** What a store sells right now, before menu schedules: a category and its parent must be shown. */
+export const onSaleWhere = (merchantId: string): Prisma.ProductWhereInput => ({
+  merchantId,
+  deletedAt: null,
+  isAvailable: true,
+  OR: [
+    { categoryId: null },
+    { category: { isActive: true, OR: [{ parentId: null }, { parent: { isActive: true } }] } },
+  ],
+});
+
 /** Active menu schedules per merchant. */
 export async function loadSchedules(db: Db | Tx, merchantIds: string[]) {
   const rows = merchantIds.length

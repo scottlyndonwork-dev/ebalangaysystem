@@ -1,4 +1,11 @@
 import {
+  type MenuPreview,
+  type MenuPreviewQuery,
+  menuPreviewSchema,
+  type MenuSchedule,
+  menuScheduleSchema,
+  menuWindowResultSchema,
+  type SaveMenuWindowInput,
   type InventoryItem,
   inventoryItemSchema,
   type InventoryReport,
@@ -135,6 +142,8 @@ export type MovementFilters = Omit<ListStockMovementsQuery, 'limit'> & { limit?:
 export type StockReportFilters = Omit<InventoryReportQuery, 'limit'> & { limit?: number };
 const inventoryPageSchema = cursorPageSchema(inventoryItemSchema);
 const movementPageSchema = cursorPageSchema(stockMovementSchema);
+export type MenuPreviewFilters = Omit<MenuPreviewQuery, 'limit'> & { limit?: number };
+const schedulePageSchema = cursorPageSchema(menuScheduleSchema);
 const categoryPageSchema = cursorPageSchema(productCategorySchema);
 const merchantPath = (id: string) => `/v1/merchants/${encodeURIComponent(id)}`;
 const productPath = (merchantId: string, productId: string) =>
@@ -696,6 +705,40 @@ export function createApiClient(options: ApiClientOptions) {
         request('PUT', `${merchantPath(merchantId)}/categories/order`, { body: input }).then(
           () => undefined,
         ),
+    },
+    menuSchedules: {
+      /** Every page of them: the week is always shown whole. One schedule covers one day. */
+      all: async (merchantId: string, signal?: AbortSignal): Promise<MenuSchedule[]> => {
+        const items: MenuSchedule[] = [];
+        let cursor: string | undefined;
+        do {
+          const page = await get(`${merchantPath(merchantId)}/menu-schedules`, {
+            query: { limit: 100, cursor },
+            schema: schedulePageSchema,
+            signal,
+          });
+          items.push(...page.items);
+          cursor = page.nextCursor ?? undefined;
+        } while (cursor);
+        return items;
+      },
+      /** Adds, changes or removes one window on all its days together. */
+      saveWindow: (merchantId: string, input: SaveMenuWindowInput): Promise<MenuSchedule[]> =>
+        request('PUT', `${merchantPath(merchantId)}/menu-schedules/window`, {
+          body: input,
+          schema: menuWindowResultSchema,
+        }).then((r) => r.items),
+      /** What customers see on the menu at a day and time of the week. */
+      preview: (
+        merchantId: string,
+        query: MenuPreviewFilters,
+        signal?: AbortSignal,
+      ): Promise<MenuPreview> =>
+        get(`${merchantPath(merchantId)}/menu-schedules/preview`, {
+          query,
+          schema: menuPreviewSchema,
+          signal,
+        }),
     },
     devices: {
       /** Call on every app start and whenever the Expo push token changes. */

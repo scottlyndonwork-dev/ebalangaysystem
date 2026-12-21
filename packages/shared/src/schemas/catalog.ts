@@ -483,25 +483,76 @@ export const menuScheduleSchema = z.object({
   endTime: timeOfDaySchema,
   productIds: z.array(idSchema),
   categoryIds: z.array(idSchema),
+  /** Names for productIds, without products deleted since. */
+  products: z.array(z.object({ id: idSchema, name: z.string() })),
   isActive: z.boolean(),
 });
 export type MenuSchedule = z.infer<typeof menuScheduleSchema>;
 
+const dayOfWeekSchema = z.number().int().min(0).max(6);
+const menuWindowFields = {
+  name: z.string().trim().min(1).max(80),
+  startTime: timeOfDaySchema,
+  endTime: timeOfDaySchema,
+  productIds: z.array(idSchema).max(500).default([]),
+  categoryIds: z.array(idSchema).max(100).default([]),
+  isActive: z.boolean().default(true),
+};
+const timesDiffer = (v: { startTime: string; endTime: string }) => v.startTime !== v.endTime;
+const sameTimes = { path: ['endTime'], message: 'End time must differ from start time' };
+
 export const createMenuScheduleInputSchema = z
-  .object({
-    name: z.string().trim().min(1).max(80),
-    dayOfWeek: z.number().int().min(0).max(6),
-    startTime: timeOfDaySchema,
-    endTime: timeOfDaySchema,
-    productIds: z.array(idSchema).max(500).default([]),
-    categoryIds: z.array(idSchema).max(100).default([]),
-    isActive: z.boolean().default(true),
-  })
-  .refine((v) => v.startTime !== v.endTime, {
-    path: ['endTime'],
-    message: 'End time must differ from start time',
-  });
+  .object({ ...menuWindowFields, dayOfWeek: dayOfWeekSchema })
+  .refine(timesDiffer, sameTimes);
 export type CreateMenuScheduleInput = z.input<typeof createMenuScheduleInputSchema>;
+
+/**
+ * One window on several days, saved in one go. `replaces` are the schedules it takes the place
+ * of: none for a new window. `window: null` only removes them.
+ */
+export const saveMenuWindowInputSchema = z
+  .object({
+    replaces: z.array(idSchema).max(100).default([]),
+    window: z
+      .object({
+        ...menuWindowFields,
+        days: z
+          .array(dayOfWeekSchema)
+          .min(1)
+          .max(7)
+          .refine((d) => new Set(d).size === d.length, { message: 'Days must be unique' }),
+      })
+      .refine(timesDiffer, sameTimes)
+      .nullable(),
+  })
+  .refine((v) => v.window !== null || v.replaces.length > 0, {
+    path: ['replaces'],
+    message: 'Nothing to save or remove',
+  });
+export type SaveMenuWindowInput = z.input<typeof saveMenuWindowInputSchema>;
+export const menuWindowResultSchema = z.object({ items: z.array(menuScheduleSchema) });
+
+/** What a customer sees at a day and time of the week, for the store's own staff. */
+export const menuPreviewQuerySchema = cursorPageQuerySchema.extend({
+  dayOfWeek: z.coerce.number().int().min(0).max(6),
+  time: timeOfDaySchema,
+  cursor: idSchema.optional(),
+});
+export type MenuPreviewQuery = z.infer<typeof menuPreviewQuerySchema>;
+export const menuPreviewSchema = z.object({
+  /** By the weekly opening hours; holidays and pauses don't count. */
+  isStoreOpen: z.boolean(),
+  items: z.array(
+    z.object({
+      id: idSchema,
+      name: z.string(),
+      categoryId: idSchema.nullable(),
+      basePriceCentavos: centavosSchema,
+    }),
+  ),
+  nextCursor: z.string().nullable(),
+});
+export type MenuPreview = z.infer<typeof menuPreviewSchema>;
 
 // ------------------------------------------------------------------ CSV import
 

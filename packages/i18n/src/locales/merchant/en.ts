@@ -1,5 +1,6 @@
 import { catalogEn } from './catalog.js';
 import { inventoryEn } from './inventory.js';
+import { schedulesEn } from './schedules.js';
 
 /** Merchant web dashboard (business.ebalangay.ph). */
 export const merchantEn = {
@@ -405,6 +406,7 @@ export const merchantEn = {
   },
   catalog: catalogEn,
   inventory: inventoryEn,
+  schedules: schedulesEn,
   staff: {
     menu: 'Staff pages',
     tabs: { team: 'Team', activity: 'Activity' },
