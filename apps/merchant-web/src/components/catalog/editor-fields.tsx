@@ -13,6 +13,7 @@ import {
 } from '@ebalangay/ui-web';
 import type { ReactNode } from 'react';
 import { type FieldPathByValue, useFormContext } from 'react-hook-form';
+import { CountInput } from '@/components/count-input';
 import type { Problem, ProductFormInput, ProductFormOutput } from '@/lib/product-form';
 
 /** The product editor's form, for the parts of it. */
@@ -90,18 +91,7 @@ export function CountField({ name, label, hint, className }: FieldProps<number |
         <FormItem className={className}>
           <FormLabel>{label}</FormLabel>
           <FormControl>
-            <Input
-              {...field}
-              inputMode="numeric"
-              autoComplete="off"
-              maxLength={7}
-              className="tabular-nums"
-              value={field.value ?? ''}
-              onChange={(e) => {
-                const digits = e.target.value.replace(/\D/g, '');
-                field.onChange(digits ? Number(digits) : null);
-              }}
-            />
+            <CountInput {...field} />
           </FormControl>
           {hint ? <FormDescription>{hint}</FormDescription> : null}
           <ProblemText />

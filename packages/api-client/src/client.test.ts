@@ -117,6 +117,19 @@ describe('createApiClient', () => {
     expect(fetch.mock.calls[0]?.[1]?.body).toBeInstanceOf(FormData);
   });
 
+  it('reads stock with its filters', async () => {
+    const id = '0198b7a4-1111-7000-8000-000000000001';
+    const page = { items: [], nextCursor: null };
+    const { client, fetch } = setup([json(200, page), json(200, page)]);
+    await client.inventory.list(id, { low: true, q: 'egg' });
+    await client.inventory.movements(id, { productId: id });
+    const base = `https://api.test/v1/merchants/${id}/inventory`;
+    expect(fetch.mock.calls.map((c) => c[0])).toEqual([
+      `${base}?low=true&q=egg`,
+      `${base}/movements?productId=${id}`,
+    ]);
+  });
+
   it('queues concurrent 401s behind a single refresh', async () => {
     const { client, refreshToken } = setup([
       apiError(401, 'TOKEN_EXPIRED'),

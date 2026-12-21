@@ -1,4 +1,5 @@
 import { catalogCeb } from './catalog.js';
+import { inventoryCeb } from './inventory.js';
 
 export const merchantCeb = {
   brand: 'eBalangay Business',
@@ -408,6 +409,7 @@ export const merchantCeb = {
     },
   },
   catalog: catalogCeb,
+  inventory: inventoryCeb,
   staff: {
     menu: 'Mga panid sa kawani',
     tabs: { team: 'Team', activity: 'Kalihokan' },

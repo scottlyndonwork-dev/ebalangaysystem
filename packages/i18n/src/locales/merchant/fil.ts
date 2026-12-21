@@ -1,4 +1,5 @@
 import { catalogFil } from './catalog.js';
+import { inventoryFil } from './inventory.js';
 
 export const merchantFil = {
   brand: 'eBalangay Business',
@@ -407,6 +408,7 @@ export const merchantFil = {
     },
   },
   catalog: catalogFil,
+  inventory: inventoryFil,
   staff: {
     menu: 'Mga pahina ng tauhan',
     tabs: { team: 'Team', activity: 'Aktibidad' },

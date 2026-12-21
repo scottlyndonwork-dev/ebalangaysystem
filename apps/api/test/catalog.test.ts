@@ -393,6 +393,13 @@ describe('inventory', () => {
     after = await stock(s, p.id, { mode: 'adjust', quantity: -16, reason: 'waste', note: 'stale' });
     expect(after.stock).toMatchObject({ quantity: 4, isLow: true });
 
+    // The alert level alone: the count stays and nothing is logged.
+    const move = { mode: 'adjust', quantity: 0, reason: 'adjustment' };
+    await stock(s, p.id, move, 400);
+    after = await stock(s, p.id, { ...move, lowStockThreshold: 3 });
+    expect(after.stock).toMatchObject({ quantity: 4, lowStockThreshold: 3, isLow: false });
+    await stock(s, p.id, { ...move, lowStockThreshold: 5 });
+
     const err = await api()
       .post(`${s.base}/products/${p.id}/stock`)
       .set(auth(s.owner))

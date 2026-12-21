@@ -133,7 +133,8 @@ export const updateStockInputSchema = z
     path: ['quantity'],
     message: 'A walk-in sale takes items out: use adjust with a negative quantity',
   })
-  .refine((v) => v.mode === 'set' || v.quantity !== 0, {
+  // 0 with a threshold changes only the threshold, whatever the count is by now.
+  .refine((v) => v.mode === 'set' || v.quantity !== 0 || v.lowStockThreshold !== undefined, {
     path: ['quantity'],
     message: 'Adjustment cannot be 0',
   });

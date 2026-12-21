@@ -1,4 +1,14 @@
 import {
+  type InventoryItem,
+  inventoryItemSchema,
+  type InventoryReport,
+  type InventoryReportQuery,
+  inventoryReportSchema,
+  type ListInventoryQuery,
+  type ListStockMovementsQuery,
+  type StockMovement,
+  stockMovementSchema,
+  type UpdateStockInput,
   type BadgeProgress,
   type InviteStaffInput,
   type MerchantStaff,
@@ -116,6 +126,15 @@ export type ProductFilters = Omit<
   featured?: boolean;
   wholesale?: boolean;
 };
+/** GET .../inventory, with a real boolean. */
+export type InventoryFilters = Omit<ListInventoryQuery, 'limit' | 'low'> & {
+  limit?: number;
+  low?: boolean;
+};
+export type MovementFilters = Omit<ListStockMovementsQuery, 'limit'> & { limit?: number };
+export type StockReportFilters = Omit<InventoryReportQuery, 'limit'> & { limit?: number };
+const inventoryPageSchema = cursorPageSchema(inventoryItemSchema);
+const movementPageSchema = cursorPageSchema(stockMovementSchema);
 const categoryPageSchema = cursorPageSchema(productCategorySchema);
 const merchantPath = (id: string) => `/v1/merchants/${encodeURIComponent(id)}`;
 const productPath = (merchantId: string, productId: string) =>
@@ -577,6 +596,44 @@ export function createApiClient(options: ApiClientOptions) {
       bulk: (merchantId: string, input: BulkProductsInput): Promise<BulkProductsResult> =>
         post(`${merchantPath(merchantId)}/products/bulk`, input, {
           schema: bulkProductsResultSchema,
+        }),
+    },
+    /** Counted stock, as the store's staff see it. */
+    inventory: {
+      list: (
+        merchantId: string,
+        query: InventoryFilters = {},
+        signal?: AbortSignal,
+      ): Promise<CursorPage<InventoryItem>> =>
+        get(`${merchantPath(merchantId)}/inventory`, {
+          query,
+          schema: inventoryPageSchema,
+          signal,
+        }),
+      /** Sets or moves the stock of one product or variant, and its low-stock level. */
+      update: (merchantId: string, productId: string, input: UpdateStockInput): Promise<Product> =>
+        post(`${productPath(merchantId, productId)}/stock`, input, { schema: productSchema }),
+      /** Newest first. */
+      movements: (
+        merchantId: string,
+        query: MovementFilters = {},
+        signal?: AbortSignal,
+      ): Promise<CursorPage<StockMovement>> =>
+        get(`${merchantPath(merchantId)}/inventory/movements`, {
+          query,
+          schema: movementPageSchema,
+          signal,
+        }),
+      /** What moved on one Manila day; today when no date is given. */
+      report: (
+        merchantId: string,
+        query: StockReportFilters = {},
+        signal?: AbortSignal,
+      ): Promise<InventoryReport> =>
+        get(`${merchantPath(merchantId)}/inventory/report`, {
+          query,
+          schema: inventoryReportSchema,
+          signal,
         }),
     },
     /** Products in and out as CSV files. */
