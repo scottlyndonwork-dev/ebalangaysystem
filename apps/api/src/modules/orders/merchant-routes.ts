@@ -1,6 +1,7 @@
 import {
   acceptOrderInputSchema,
   blockCustomerInputSchema,
+  canSendPrepUpdate,
   customerBlockSchema,
   cursorPageQuerySchema,
   cursorPageSchema,
@@ -14,7 +15,6 @@ import {
   storeCustomersQuerySchema,
   MerchantPermission,
   merchantOrderSchema,
-  type OrderStatus,
   prepSuggestionSchema,
   prepUpdateInputSchema,
   proposeReplacementInputSchema,
@@ -55,8 +55,6 @@ import { transitionOrder } from './transitions.js';
 const merchantParams = z.object({ merchantId: z.uuid() });
 const orderParams = merchantParams.extend({ orderId: z.uuid() });
 const blockParams = merchantParams.extend({ userId: z.uuid() });
-
-const PREP_UPDATE_STATUSES: readonly OrderStatus[] = ['confirmed', 'preparing', 'ready'];
 
 const itemCountOf = (o: OrderRow) => activeItems(o).reduce((n, i) => n + i.quantity, 0);
 
@@ -359,7 +357,7 @@ export async function merchantOrderRoutes(app: FastifyInstance): Promise<void> {
       const now = new Date();
       const o = await app.db.$transaction(async (tx) => {
         const current = await own(merchantId, orderId, tx);
-        if (!PREP_UPDATE_STATUSES.includes(current.status)) {
+        if (!canSendPrepUpdate(current)) {
           throw new AppError('CONFLICT', 'Prep updates are for accepted orders', {
             status: current.status,
           });

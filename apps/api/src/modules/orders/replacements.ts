@@ -4,7 +4,7 @@
  * points stay as charged at checkout.
  */
 import { productsChanged } from '../catalog/events.js';
-import { applyBasisPoints, type OrderStatus, SocketEvent } from '@ebalangay/shared';
+import { applyBasisPoints, canOfferReplacement, SocketEvent } from '@ebalangay/shared';
 import type { Tx } from '../../db.js';
 import { AppError } from '../../lib/errors.js';
 import { changeStock, syncKeyProductAutoPause } from '../catalog/service.js';
@@ -17,10 +17,9 @@ import { activeItems, loadOrder, type OrderRow, orderRooms, writeOutbox } from '
 import { STOCK_REASON_ORDER } from './transitions.js';
 
 /** Replacements are possible until the rider has the goods. */
-const OPEN_STATUSES: readonly OrderStatus[] = ['placed', 'confirmed', 'preparing', 'ready'];
 
 function assertOpen(o: OrderRow) {
-  if (!OPEN_STATUSES.includes(o.status)) {
+  if (!canOfferReplacement(o)) {
     throw new AppError('CONFLICT', 'Items can no longer be changed on this order', {
       status: o.status,
     });

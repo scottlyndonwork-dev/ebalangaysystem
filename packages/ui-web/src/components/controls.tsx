@@ -199,3 +199,47 @@ export function Dialog({
     </DialogPrimitive.Root>
   );
 }
+
+export type SheetProps = Omit<DialogProps, 'trigger'>;
+
+/** A panel from the right edge, full width on phones; for details next to a list or board. */
+export function Sheet({
+  open,
+  onOpenChange,
+  title,
+  description,
+  closeLabel,
+  className,
+  children,
+}: SheetProps) {
+  return (
+    <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
+      <DialogPrimitive.Portal>
+        <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/30 data-[state=open]:animate-in data-[state=open]:fade-in-0" />
+        <DialogPrimitive.Content
+          {...(description ? {} : { 'aria-describedby': undefined })}
+          className={cn(
+            'fixed inset-y-0 right-0 z-50 flex w-full max-w-xl flex-col gap-4 overflow-y-auto border-l bg-background p-5 shadow-xl data-[state=open]:animate-in data-[state=open]:slide-in-from-right',
+            className,
+          )}
+        >
+          <div className="flex flex-col gap-1 pr-8">
+            <DialogPrimitive.Title className="text-lg font-semibold">{title}</DialogPrimitive.Title>
+            {description ? (
+              <DialogPrimitive.Description asChild>
+                <div className="text-sm text-muted-foreground">{description}</div>
+              </DialogPrimitive.Description>
+            ) : null}
+          </div>
+          {children}
+          <DialogPrimitive.Close
+            aria-label={closeLabel}
+            className="absolute right-4 top-4 rounded-md p-1 text-muted-foreground hover:bg-muted"
+          >
+            <X className="size-4" />
+          </DialogPrimitive.Close>
+        </DialogPrimitive.Content>
+      </DialogPrimitive.Portal>
+    </DialogPrimitive.Root>
+  );
+}

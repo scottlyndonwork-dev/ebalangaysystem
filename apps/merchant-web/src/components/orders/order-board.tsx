@@ -2,11 +2,16 @@
 import { type OrderFilters, queryKeys, useApiClient } from '@ebalangay/api-client';
 import type { Locale } from '@ebalangay/i18n';
 import { useTranslation } from '@ebalangay/i18n/react';
-import { type CursorPage, type MerchantOrder, startOfManilaDay } from '@ebalangay/shared';
+import {
+  type CursorPage,
+  type LatLng,
+  type MerchantOrder,
+  startOfManilaDay,
+} from '@ebalangay/shared';
 import { cn } from '@ebalangay/ui-web';
 import { useQuery } from '@tanstack/react-query';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { type ReactNode, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useLiveSocket } from '@/components/shell/live-updates';
 import { chime } from '@/lib/order-alert';
 import {
@@ -19,6 +24,7 @@ import {
   RING_AGAIN_MS,
 } from '@/lib/orders';
 import { OrderCard } from './order-card';
+import { OrderPanel } from './order-panel';
 
 /** The minute hand for "x min ago"; ticks every 30 s. */
 function useNow(): number {
@@ -35,14 +41,13 @@ export function OrderBoard({
   locale,
   initialActive,
   initialCompleted,
-  panel,
+  storeLocation,
 }: {
   storeId: string;
   locale: Locale;
   initialActive: CursorPage<MerchantOrder>;
   initialCompleted: CursorPage<MerchantOrder>;
-  /** The open order's panel, given the selected id and a way to close it. */
-  panel?: (orderId: string, close: () => void) => ReactNode;
+  storeLocation: LatLng;
 }) {
   const { t } = useTranslation('merchant');
   const api = useApiClient();
@@ -133,7 +138,16 @@ export function OrderBoard({
           </section>
         ))}
       </div>
-      {selected && panel ? panel(selected, close) : null}
+      {selected ? (
+        <OrderPanel
+          key={selected}
+          storeId={storeId}
+          orderId={selected}
+          storeLocation={storeLocation}
+          locale={locale}
+          onClose={close}
+        />
+      ) : null}
     </div>
   );
 }

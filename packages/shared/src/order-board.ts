@@ -71,3 +71,18 @@ export function canMarkReady(o: {
 /** Whether the store may cancel now (reject is for new orders). */
 export const canStoreCancel = (o: { status: OrderStatus; type: OrderType }): boolean =>
   o.status !== 'placed' && canTransition(o.status, 'cancelled', 'merchant', { orderType: o.type });
+
+/** Items can still be swapped: the food hasn't left the store. */
+export const REPLACEMENT_STATUSES: readonly OrderStatus[] = [
+  'placed',
+  'confirmed',
+  'preparing',
+  'ready',
+];
+export const canOfferReplacement = (o: { status: OrderStatus }): boolean =>
+  REPLACEMENT_STATUSES.includes(o.status);
+
+/** "Being packed", "Almost ready"...: only while the store is working on it. */
+export const PREP_UPDATE_STATUSES: readonly OrderStatus[] = ['confirmed', 'preparing', 'ready'];
+export const canSendPrepUpdate = (o: { status: OrderStatus }): boolean =>
+  PREP_UPDATE_STATUSES.includes(o.status);

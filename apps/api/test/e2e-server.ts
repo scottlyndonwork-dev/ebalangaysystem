@@ -60,10 +60,14 @@ const relay = () =>
     .finally(() => setTimeout(() => void relay(), 300));
 void relay();
 
+/** One fixture zone for the whole run: a second one on the same spot would overlap the first. */
+let fixtureZone: ReturnType<typeof fx.zone> | null = null;
+const zoneOnce = () => (fixtureZone ??= fx.zone());
+
 /** Another store's owner buys `quantity` of a product, through the real cart and checkout. */
 async function wholesaleOrder(q: URLSearchParams): Promise<string> {
   const merchantId = q.get('id') ?? '';
-  await fx.zone();
+  await zoneOnce();
   const buyer = await fx.store({ verified: true });
   const { lat, lng, zoneId } = buyer.merchant;
   await app.db.merchant.update({
@@ -94,7 +98,7 @@ async function wholesaleOrder(q: URLSearchParams): Promise<string> {
 async function customerOrder(q: URLSearchParams): Promise<string> {
   const merchantId = q.get('id') ?? '';
   // Where the fixture customers live, as the fixture stores are.
-  const zone = await fx.zone();
+  const zone = await zoneOnce();
   await app.db.merchant.update({
     where: { id: merchantId },
     data: {

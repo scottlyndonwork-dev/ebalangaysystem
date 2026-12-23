@@ -15,7 +15,8 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function OrdersPage({ params }: PageProps<'/s/[storeId]/orders'>) {
   const { storeId } = await params;
-  if (!(await getStoreFor(storeId, 'orders'))) return <NoAccess />;
+  const store = await getStoreFor(storeId, 'orders');
+  if (!store) return <NoAccess />;
   const from = startOfManilaDay(new Date()).toISOString();
   const [locale, active, completed] = await Promise.all([
     getLocale(),
@@ -31,6 +32,7 @@ export default async function OrdersPage({ params }: PageProps<'/s/[storeId]/ord
         locale={locale}
         initialActive={active}
         initialCompleted={completed}
+        storeLocation={store.profile.location}
       />
     </OrdersFrame>
   );
