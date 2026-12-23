@@ -136,9 +136,34 @@ async function customerOrder(q: URLSearchParams): Promise<string> {
   return JSON.stringify({ ...order, customerToken: c.token });
 }
 
+/** A fixture customer with a delivered order at the store rates it; returns the review. */
+async function customerReview(q: URLSearchParams): Promise<string> {
+  const merchantId = q.get('id') ?? '';
+  const c = await fx.customer();
+  await app.db.user.update({
+    where: { id: c.userId },
+    data: { firstName: q.get('name') ?? 'Ana', lastName: 'Cruz' },
+  });
+  const o = await fx.pastOrder(merchantId, c.userId);
+  const res = await app.inject({
+    method: 'POST',
+    url: '/v1/reviews',
+    headers: { authorization: `Bearer ${c.token}` },
+    payload: {
+      orderId: o.id,
+      target: 'merchant',
+      rating: Number(q.get('rating') ?? 5),
+      ...(q.get('comment') ? { comment: q.get('comment') } : {}),
+    },
+  });
+  if (res.statusCode >= 300) throw new Error(`review: ${res.body}`);
+  return res.body;
+}
+
 /** Things only an admin or a background job could do, for tests that need them. */
 const actions: Record<string, (q: URLSearchParams) => Promise<string | null | undefined>> = {
   '/sms': async (q) => sms.lastCodeFor(q.get('phone') ?? ''),
+  '/review': customerReview,
   '/activate': async (q) => {
     await app.db.merchant.update({ where: { id: q.get('id') ?? '' }, data: { status: 'active' } });
     return 'ok';

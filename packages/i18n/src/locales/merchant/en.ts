@@ -2,6 +2,7 @@ import { catalogEn } from './catalog.js';
 import { inventoryEn } from './inventory.js';
 import { schedulesEn } from './schedules.js';
 import { wholesaleEn } from './wholesale.js';
+import { customersEn, reviewsEn } from './customers.js';
 import { ordersEn } from './orders.js';
 
 /** Merchant web dashboard (business.ebalangay.ph). */
@@ -414,6 +415,8 @@ export const merchantEn = {
   schedules: schedulesEn,
   wholesale: wholesaleEn,
   orders: ordersEn,
+  customers: customersEn,
+  reviews: reviewsEn,
   staff: {
     menu: 'Staff pages',
     tabs: { team: 'Team', activity: 'Activity' },

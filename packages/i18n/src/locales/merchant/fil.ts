@@ -2,6 +2,7 @@ import { catalogFil } from './catalog.js';
 import { inventoryFil } from './inventory.js';
 import { schedulesFil } from './schedules.js';
 import { wholesaleFil } from './wholesale.js';
+import { customersFil, reviewsFil } from './customers.js';
 import { ordersFil } from './orders.js';
 
 export const merchantFil = {
@@ -418,6 +419,8 @@ export const merchantFil = {
   schedules: schedulesFil,
   wholesale: wholesaleFil,
   orders: ordersFil,
+  customers: customersFil,
+  reviews: reviewsFil,
   staff: {
     menu: 'Mga pahina ng tauhan',
     tabs: { team: 'Team', activity: 'Aktibidad' },

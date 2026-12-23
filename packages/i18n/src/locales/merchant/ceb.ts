@@ -2,6 +2,7 @@ import { catalogCeb } from './catalog.js';
 import { inventoryCeb } from './inventory.js';
 import { schedulesCeb } from './schedules.js';
 import { wholesaleCeb } from './wholesale.js';
+import { customersCeb, reviewsCeb } from './customers.js';
 import { ordersCeb } from './orders.js';
 
 export const merchantCeb = {
@@ -419,6 +420,8 @@ export const merchantCeb = {
   schedules: schedulesCeb,
   wholesale: wholesaleCeb,
   orders: ordersCeb,
+  customers: customersCeb,
+  reviews: reviewsCeb,
   staff: {
     menu: 'Mga panid sa kawani',
     tabs: { team: 'Team', activity: 'Kalihokan' },

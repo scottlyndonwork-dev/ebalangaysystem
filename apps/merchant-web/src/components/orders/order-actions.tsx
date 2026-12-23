@@ -12,9 +12,10 @@ import {
   PrepUpdate,
   type PrepUpdate as PrepUpdateValue,
 } from '@ebalangay/shared';
-import { Button, Dialog, downloadBlob, Input, Label, Select, Textarea } from '@ebalangay/ui-web';
+import { Button, downloadBlob, Input, Label, Select, Textarea } from '@ebalangay/ui-web';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { type FormEvent, type ReactNode, useId, useState } from 'react';
+import { useId, useState } from 'react';
+import { ActionDialog } from '@/components/action-dialog';
 import { FormError } from '@/components/code-form';
 import { useErrorText } from '@/lib/use-error-text';
 
@@ -32,52 +33,6 @@ function useOrderSaved() {
     void qc.invalidateQueries({ queryKey: queryKeys.orders.timeline(o.id) });
     void qc.invalidateQueries({ queryKey: queryKeys.orders.lists() });
   };
-}
-
-function ActionDialog({
-  open,
-  onOpenChange,
-  title,
-  submitLabel,
-  destructive,
-  busy,
-  error,
-  onSubmit,
-  children,
-}: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  title: string;
-  submitLabel: string;
-  destructive?: boolean;
-  busy: boolean;
-  error: string | null;
-  onSubmit: () => void;
-  children: ReactNode;
-}) {
-  const { t } = useTranslation('merchant');
-  return (
-    <Dialog
-      open={open}
-      onOpenChange={onOpenChange}
-      title={title}
-      closeLabel={t('orders.panel.close')}
-    >
-      <form
-        className="flex flex-col gap-4"
-        onSubmit={(e: FormEvent) => {
-          e.preventDefault();
-          onSubmit();
-        }}
-      >
-        {children}
-        {error ? <FormError>{error}</FormError> : null}
-        <Button type="submit" variant={destructive ? 'destructive' : 'default'} disabled={busy}>
-          {submitLabel}
-        </Button>
-      </form>
-    </Dialog>
-  );
 }
 
 function ReasonFields({
