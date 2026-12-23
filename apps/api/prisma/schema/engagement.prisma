@@ -146,6 +146,22 @@ model StoryView {
   @@map("story_views")
 }
 
+/// A message a store sent to its followers. Stores get a few per day (platform setting).
+model FollowerPush {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  merchantId     String   @map("merchant_id") @db.Uuid
+  title          String
+  body           String
+  /// Followers when it was sent; those who turned promo messages off are skipped later.
+  recipientCount Int      @map("recipient_count")
+  createdById    String?  @map("created_by_id") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  merchant       Merchant @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+
+  @@index([merchantId, createdAt])
+  @@map("follower_pushes")
+}
+
 model Notification {
   id        String           @id @default(uuid(7)) @db.Uuid
   userId    String           @map("user_id") @db.Uuid

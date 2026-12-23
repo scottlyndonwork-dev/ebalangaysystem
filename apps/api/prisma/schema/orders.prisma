@@ -114,6 +114,8 @@ model Order {
   @@index([merchantId, status, createdAt])
   @@index([merchantId, placedAt])
   @@index([merchantId, type, placedAt])
+  @@index([merchantId, paymentMethod, placedAt])
+  @@index([merchantId, customerId, placedAt])
   @@index([customerId, createdAt])
   @@index([riderId, status])
   @@index([riderId, deliveredAt])
@@ -141,9 +143,11 @@ model OrderItem {
   variantName               String?            @map("variant_name")
   quantity                  Int
   unitPriceCentavos         BigInt             @map("unit_price_centavos")
-  /// Unit price without the flash sale; set only for flash sale items.
+  /// Unit price without the flash sale or store discount; set only when one applied.
   originalUnitPriceCentavos BigInt?            @map("original_unit_price_centavos")
   flashSaleEventId          String?            @map("flash_sale_event_id") @db.Uuid
+  /// The store discount that set the price; never together with a flash sale.
+  discountId                String?            @map("discount_id") @db.Uuid
   /// [{ name, priceDeltaCentavos }]
   modifiers                 Json               @default("[]")
   lineTotalCentavos         BigInt             @map("line_total_centavos")
@@ -154,12 +158,14 @@ model OrderItem {
   product                   Product?           @relation(fields: [productId], references: [id], onDelete: SetNull)
   variant                   Variant?           @relation(fields: [variantId], references: [id], onDelete: SetNull)
   flashSaleEvent            FlashSaleEvent?    @relation(fields: [flashSaleEventId], references: [id], onDelete: SetNull)
+  discount                  Discount?          @relation(fields: [discountId], references: [id], onDelete: SetNull)
   replacements              OrderReplacement[]
 
   @@index([orderId])
   @@index([productId])
   @@index([variantId])
   @@index([flashSaleEventId])
+  @@index([discountId])
   @@map("order_items")
 }
 

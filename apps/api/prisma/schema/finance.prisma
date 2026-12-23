@@ -179,6 +179,8 @@ model AdCampaign {
   name           String
   /// Short line shown with the store.
   headline       String?
+  /// Uploaded picture; null = the store's cover photo.
+  creativeUrl    String?        @map("creative_url")
   /// home_banner | search_top | category_top | store_list
   placement      String
   budgetCentavos BigInt         @map("budget_centavos")
@@ -273,6 +275,35 @@ model FlashSaleMerchant {
   @@id([eventId, merchantId])
   @@index([merchantId])
   @@map("flash_sale_merchants")
+}
+
+/// A store's own price cut. The store pays for it: its items simply sell for less. When an item
+/// also has a flash sale or wholesale price, the customer gets the lowest one, never a sum.
+model Discount {
+  id             String      @id @default(uuid(7)) @db.Uuid
+  merchantId     String      @map("merchant_id") @db.Uuid
+  name           String
+  /// store (every item) | products
+  scope          String
+  /// Only for scope = products.
+  productIds     String[]    @default([]) @map("product_ids") @db.Uuid
+  /// Exactly one of these is set. The amount comes off each unit.
+  percentBps     Int?        @map("percent_bps")
+  amountCentavos BigInt?     @map("amount_centavos")
+  startsAt       DateTime    @map("starts_at") @db.Timestamptz(3)
+  endsAt         DateTime    @map("ends_at") @db.Timestamptz(3)
+  /// scheduled | live | ended | cancelled. Prices follow the times; the worker moves this along.
+  status         String      @default("scheduled")
+  createdById    String?     @map("created_by_id") @db.Uuid
+  createdAt      DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  merchant       Merchant    @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  orderItems     OrderItem[]
+
+  @@index([merchantId, status, startsAt])
+  @@index([status, startsAt])
+  @@index([status, endsAt])
+  @@map("discounts")
 }
 
 /// "Teams": companies paying for employees' orders.
