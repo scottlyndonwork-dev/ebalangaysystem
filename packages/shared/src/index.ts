@@ -2,6 +2,7 @@ export * from './enums.js';
 export * from './errors.js';
 export * from './money.js';
 export * from './order-state-machine.js';
+export * from './order-board.js';
 export * from './permissions.js';
 export * from './socket.js';
 export * from './menu-visibility.js';

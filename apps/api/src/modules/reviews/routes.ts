@@ -4,10 +4,13 @@ import {
   flagReviewInputSchema,
   idParamsSchema,
   listReviewsQuerySchema,
+  merchantReviewSchema,
   merchantReviewsQuerySchema,
   myReviewsQuerySchema,
   orderReviewSchema,
   ratingSummarySchema,
+  ratingTrendQuerySchema,
+  ratingTrendSchema,
   replyReviewInputSchema,
   reviewSchema,
   riderReviewSchema,
@@ -25,6 +28,7 @@ import {
   createReview,
   flagReview,
   ratingSummary,
+  ratingTrend,
   replyToReview,
   reviewInclude,
   reviewPhotoPrefix,
@@ -152,13 +156,18 @@ export async function merchantReviewRoutes(app: FastifyInstance): Promise<void> 
         tags,
         params: merchantParams,
         querystring: merchantReviewsQuerySchema,
-        response: { 200: cursorPageSchema(orderReviewSchema) },
+        response: { 200: cursorPageSchema(merchantReviewSchema) },
       },
       preHandler: requireMerchantPermission(),
     },
     async (req) => {
       const { merchantId } = req.params;
       const { cursor, limit, rating, withPhotos, unanswered } = req.query;
+      // Anyone on the team, past members included: a report stays the store's report.
+      const team = await app.db.merchantStaff.findMany({
+        where: { merchantId },
+        select: { userId: true },
+      });
       const rows = await withMerchantContext(app.db, merchantId, (tx) =>
         tx.review.findMany({
           where: {
@@ -171,12 +180,36 @@ export async function merchantReviewRoutes(app: FastifyInstance): Promise<void> 
           orderBy: { id: 'desc' },
           take: limit + 1,
           ...cursorArgs(cursor),
-          include: reviewInclude,
+          include: {
+            ...reviewInclude,
+            flags: {
+              where: { reporterId: { in: team.map((t) => t.userId) } },
+              select: { id: true },
+              take: 1,
+            },
+          },
         }),
       );
       const page = pageOf(rows, limit);
-      return { items: page.items.map(toOrderReview), nextCursor: page.nextCursor };
+      return {
+        items: page.items.map((r) => ({ ...toOrderReview(r), flagged: r.flags.length > 0 })),
+        nextCursor: page.nextCursor,
+      };
     },
+  );
+
+  r.get(
+    '/:merchantId/reviews/trend',
+    {
+      schema: {
+        tags,
+        params: merchantParams,
+        querystring: ratingTrendQuerySchema,
+        response: { 200: ratingTrendSchema },
+      },
+      preHandler: requireMerchantPermission(),
+    },
+    async (req) => ({ weeks: await ratingTrend(app.db, req.params.merchantId, req.query.weeks) }),
   );
 
   r.put(

@@ -4,7 +4,14 @@ import {
   customerBlockSchema,
   cursorPageQuerySchema,
   cursorPageSchema,
+  exportOrdersQuerySchema,
+  isTerminalStatus,
   listOrdersQuerySchema,
+  markReadyInputSchema,
+  orderRiderLocationSchema,
+  orderTimelineSchema,
+  storeCustomerSchema,
+  storeCustomersQuerySchema,
   MerchantPermission,
   merchantOrderSchema,
   type OrderStatus,
@@ -22,9 +29,18 @@ import { AppError } from '../../lib/errors.js';
 import type { ZodTypeProvider } from '../../lib/zod-provider.js';
 import { authOf, requireMerchantPermission } from '../../plugins/auth.js';
 import { cursorArgs, pageOf } from '../catalog/service.js';
+import { lastSeen } from '../tracking/location.js';
 import { assertReceiptAllowed, renderDeliveryReceipt } from './delivery-receipt.js';
 import { prepSuggestion } from './place.js';
 import { proposeReplacement } from './replacements.js';
+import {
+  exportOrders,
+  markReady,
+  orderTimeline,
+  renderMany,
+  renderOne,
+  storeCustomers,
+} from './merchant-view.js';
 import { listWhere } from './routes.js';
 import {
   activeItems,
@@ -32,7 +48,6 @@ import {
   orderInclude,
   type OrderRow,
   orderRooms,
-  toMerchantOrder,
   writeOutbox,
 } from './service.js';
 import { transitionOrder } from './transitions.js';
@@ -43,20 +58,12 @@ const blockParams = merchantParams.extend({ userId: z.uuid() });
 
 const PREP_UPDATE_STATUSES: readonly OrderStatus[] = ['confirmed', 'preparing', 'ready'];
 
-async function render(db: Db | Tx, o: OrderRow) {
-  const c = o.customerId
-    ? await db.user.findUnique({
-        where: { id: o.customerId },
-        select: { firstName: true, lastName: true },
-      })
-    : null;
-  const name = c ? `${c.firstName} ${c.lastName}`.trim() : '';
-  return toMerchantOrder(o, name || null);
-}
-
 const itemCountOf = (o: OrderRow) => activeItems(o).reduce((n, i) => n + i.quantity, 0);
 
-/** /v1/merchants/:merchantId/orders and customer blocks. Staff need orders.manage. */
+/**
+ * /v1/merchants/:merchantId/orders, customers and customer blocks. Staff need orders.manage
+ * (the customers list: analytics.view).
+ */
 export async function merchantOrderRoutes(app: FastifyInstance): Promise<void> {
   const r = app.withTypeProvider<ZodTypeProvider>();
   const tags = ['merchant-orders'];
@@ -85,9 +92,7 @@ export async function merchantOrderRoutes(app: FastifyInstance): Promise<void> {
         ...cursorArgs(q.cursor),
       });
       const page = pageOf(rows, q.limit);
-      const items = [];
-      for (const o of page.items) items.push(await render(app.db, o));
-      return { items, nextCursor: page.nextCursor };
+      return { items: await renderMany(app.db, page.items), nextCursor: page.nextCursor };
     },
   );
 
@@ -97,7 +102,7 @@ export async function merchantOrderRoutes(app: FastifyInstance): Promise<void> {
       schema: { tags, params: orderParams, response: { 200: merchantOrderSchema } },
       preHandler: canManage,
     },
-    async (req) => render(app.db, await own(req.params.merchantId, req.params.orderId)),
+    async (req) => renderOne(app.db, await own(req.params.merchantId, req.params.orderId)),
   );
 
   /** PDF to print and send along with a wholesale order. */
@@ -106,7 +111,7 @@ export async function merchantOrderRoutes(app: FastifyInstance): Promise<void> {
     { schema: { tags, params: orderParams }, preHandler: canManage },
     async (req, reply) => {
       const { merchantId, orderId } = req.params;
-      const o = await render(app.db, await own(merchantId, orderId));
+      const o = await renderOne(app.db, await own(merchantId, orderId));
       assertReceiptAllowed(o);
       const m = await app.db.merchant.findUniqueOrThrow({
         where: { id: merchantId },
@@ -129,6 +134,84 @@ export async function merchantOrderRoutes(app: FastifyInstance): Promise<void> {
         .header('content-disposition', `inline; filename="delivery-receipt-${o.code}.pdf"`)
         .header('cache-control', 'no-store')
         .send(pdf);
+    },
+  );
+
+  /** The same filters as the list, as a CSV file (last 30 days when no dates are given). */
+  r.get(
+    '/:merchantId/orders/export',
+    {
+      schema: { tags, params: merchantParams, querystring: exportOrdersQuerySchema },
+      preHandler: canManage,
+    },
+    async (req, reply) => {
+      const csv = await exportOrders(app.db, req.params.merchantId, req.query);
+      return reply
+        .header('content-type', 'text/csv; charset=utf-8')
+        .header('content-disposition', 'attachment; filename="orders.csv"')
+        .header('cache-control', 'no-store')
+        .send(csv);
+    },
+  );
+
+  r.get(
+    '/:merchantId/orders/:orderId/timeline',
+    {
+      schema: { tags, params: orderParams, response: { 200: orderTimelineSchema } },
+      preHandler: canManage,
+    },
+    async (req) => ({
+      entries: await orderTimeline(app.db, await own(req.params.merchantId, req.params.orderId)),
+    }),
+  );
+
+  /** Last known position of the order's rider; live moves arrive as rider.location events. */
+  r.get(
+    '/:merchantId/orders/:orderId/rider-location',
+    {
+      schema: { tags, params: orderParams, response: { 200: orderRiderLocationSchema } },
+      preHandler: canManage,
+    },
+    async (req, reply) => {
+      void reply.header('cache-control', 'no-store');
+      const o = await own(req.params.merchantId, req.params.orderId);
+      const seen =
+        o.riderId && !isTerminalStatus(o.status) ? await lastSeen(app.redis, o.riderId) : null;
+      return {
+        location: seen
+          ? {
+              lat: seen.lat,
+              lng: seen.lng,
+              heading: seen.heading,
+              updatedAt: seen.at.toISOString(),
+            }
+          : null,
+        etaAt: o.etaAt?.toISOString() ?? null,
+      };
+    },
+  );
+
+  r.post(
+    '/:merchantId/orders/:orderId/ready',
+    {
+      schema: {
+        tags,
+        params: orderParams,
+        body: markReadyInputSchema,
+        response: { 200: merchantOrderSchema },
+      },
+      preHandler: canManage,
+    },
+    async (req) => {
+      const o = await app.db.$transaction((tx) =>
+        markReady(tx, {
+          merchantId: req.params.merchantId,
+          orderId: req.params.orderId,
+          version: req.body.version,
+          actorUserId: authOf(req).userId,
+        }),
+      );
+      return renderOne(app.db, o);
     },
   );
 
@@ -186,7 +269,7 @@ export async function merchantOrderRoutes(app: FastifyInstance): Promise<void> {
           now,
         });
       });
-      return render(app.db, o);
+      return renderOne(app.db, o);
     },
   );
 
@@ -224,7 +307,7 @@ export async function merchantOrderRoutes(app: FastifyInstance): Promise<void> {
           reason: req.body.reason,
         });
       });
-      return render(app.db, o);
+      return renderOne(app.db, o);
     },
   );
 
@@ -255,7 +338,7 @@ export async function merchantOrderRoutes(app: FastifyInstance): Promise<void> {
           reason: req.body.reason,
         });
       });
-      return render(app.db, o);
+      return renderOne(app.db, o);
     },
   );
 
@@ -306,7 +389,7 @@ export async function merchantOrderRoutes(app: FastifyInstance): Promise<void> {
         });
         return updated;
       });
-      return render(app.db, o);
+      return renderOne(app.db, o);
     },
   );
 
@@ -334,11 +417,25 @@ export async function merchantOrderRoutes(app: FastifyInstance): Promise<void> {
           actorUserId: authOf(req).userId,
         }),
       );
-      return reply.status(201).send(await render(app.db, o));
+      return reply.status(201).send(await renderOne(app.db, o));
     },
   );
 
   // ---------------------------------------------------------------- customer blocks
+
+  r.get(
+    '/:merchantId/customers',
+    {
+      schema: {
+        tags,
+        params: merchantParams,
+        querystring: storeCustomersQuerySchema,
+        response: { 200: cursorPageSchema(storeCustomerSchema) },
+      },
+      preHandler: requireMerchantPermission(MerchantPermission.ANALYTICS_VIEW),
+    },
+    async (req) => storeCustomers(app.db, req.params.merchantId, req.query),
+  );
 
   r.get(
     '/:merchantId/customer-blocks',

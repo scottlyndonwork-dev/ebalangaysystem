@@ -115,10 +115,18 @@ export function toOrder(o: OrderRow): Order {
   };
 }
 
-export function toMerchantOrder(o: OrderRow, customerName: string | null): MerchantOrder {
+/** What only the store's view adds about people; renderMany in merchant-view.ts loads it. */
+export type MerchantOrderPeople = Pick<
+  MerchantOrder,
+  'customerName' | 'customerFirstName' | 'customerOrderCount' | 'rider'
+>;
+
+export function toMerchantOrder(o: OrderRow, people: MerchantOrderPeople): MerchantOrder {
   return {
     ...toOrder(o),
-    customerName,
+    ...people,
+    confirmedAt: iso(o.confirmedAt),
+    readyAt: iso(o.readyAt),
     commissionCentavos: Number(o.commissionCentavos),
     merchantNetCentavos: Number(o.merchantNetCentavos),
     cancellationCompensationCentavos: Number(o.cancellationCompensationCentavos),

@@ -17,6 +17,9 @@ export const queryKeys = {
     list: (filters: Filters = {}) => [...root, 'orders', 'list', filters] as const,
     detail: (id: string) => [...root, 'orders', 'detail', id] as const,
     chat: (id: string) => [...root, 'orders', 'detail', id, 'chat'] as const,
+    /** Under detail, so every order event refetches these too. */
+    timeline: (id: string) => [...root, 'orders', 'detail', id, 'timeline'] as const,
+    riderLocation: (id: string) => [...root, 'orders', 'detail', id, 'rider-location'] as const,
   },
   merchants: {
     all: () => [...root, 'merchants'] as const,
@@ -24,6 +27,10 @@ export const queryKeys = {
     detail: (id: string) => [...root, 'merchants', 'detail', id] as const,
     activity: (id: string, filters: Filters = {}) =>
       [...root, 'merchants', 'detail', id, 'activity', filters] as const,
+    customers: (id: string, filters: Filters = {}) =>
+      [...root, 'merchants', 'detail', id, 'customers', filters] as const,
+    reviews: (id: string, filters: Filters = {}) =>
+      [...root, 'merchants', 'detail', id, 'reviews', filters] as const,
   },
   products: {
     all: () => [...root, 'products'] as const,

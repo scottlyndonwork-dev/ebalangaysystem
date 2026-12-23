@@ -8,6 +8,7 @@ import {
   paymentStatusSchema,
   prepUpdateSchema,
   userRoleSchema,
+  vehicleTypeSchema,
 } from '../enums.js';
 import { orderActorSchema } from '../order-state-machine.js';
 import { addressSnapshotSchema } from './address.js';
@@ -121,6 +122,21 @@ export const merchantOrderSchema = orderSchema.extend({
   merchantNetCentavos: centavosSchema,
   /** Cancellation Protection credit when the customer cancelled after preparation started. */
   cancellationCompensationCentavos: nonNegativeCentavosSchema,
+  /** What the kitchen and the order screen show; the full name stays in customerName. */
+  customerFirstName: z.string().nullable(),
+  /** The customer's orders at this store, this one included (unpaid checkouts not counted). */
+  customerOrderCount: z.number().int().nonnegative(),
+  rider: z
+    .object({
+      id: idSchema,
+      firstName: z.string(),
+      vehicleType: vehicleTypeSchema,
+      plateNumber: z.string().nullable(),
+    })
+    .nullable(),
+  confirmedAt: timestampSchema.nullable(),
+  /** Food is ready. Also set while a rider is already on the way (status stays as it is). */
+  readyAt: timestampSchema.nullable(),
 });
 export type MerchantOrder = z.infer<typeof merchantOrderSchema>;
 
@@ -244,7 +260,7 @@ export const blockCustomerInputSchema = z.object({
 });
 export type BlockCustomerInput = z.input<typeof blockCustomerInputSchema>;
 
-export const listOrdersQuerySchema = cursorPageQuerySchema.extend({
+const orderFilters = {
   status: z
     .union([orderStatusSchema, z.array(orderStatusSchema)])
     .transform((v) => (Array.isArray(v) ? v : [v]))
@@ -253,8 +269,102 @@ export const listOrdersQuerySchema = cursorPageQuerySchema.extend({
   merchantId: idSchema.optional(),
   from: timestampSchema.optional(),
   to: timestampSchema.optional(),
-});
+  paymentMethod: paymentMethodSchema.optional(),
+  /** Start of an order code, e.g. EB-7K2. */
+  code: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .regex(/^[A-Z0-9-]{1,12}$/)
+    .optional(),
+};
+export const listOrdersQuerySchema = cursorPageQuerySchema.extend(orderFilters);
 export type ListOrdersQuery = z.input<typeof listOrdersQuerySchema>;
+
+/** Longest period one order CSV may cover. */
+export const MAX_ORDER_EXPORT_DAYS = 366;
+/** The same filters as the list, without paging. Defaults to the last 30 days. */
+export const exportOrdersQuerySchema = z
+  .object(orderFilters)
+  .omit({ merchantId: true })
+  .refine(
+    (q) =>
+      !q.from ||
+      !q.to ||
+      (Date.parse(q.to) > Date.parse(q.from) &&
+        Date.parse(q.to) - Date.parse(q.from) <= MAX_ORDER_EXPORT_DAYS * 86_400_000),
+    { path: ['to'], message: 'Must be after the start, within a year' },
+  );
+export type ExportOrdersQuery = z.input<typeof exportOrdersQuerySchema>;
+
+/** Food is ready: moves the order on to ready, or marks it while a rider is already coming. */
+export const markReadyInputSchema = z.object({ version: z.number().int().nonnegative() });
+export type MarkReadyInput = z.infer<typeof markReadyInputSchema>;
+
+/** One line in an order's history, oldest first. */
+export const orderTimelineEntrySchema = z.discriminatedUnion('kind', [
+  z.object({
+    kind: z.literal('status'),
+    at: timestampSchema,
+    from: orderStatusSchema.nullable(),
+    to: orderStatusSchema,
+    actor: orderActorSchema,
+    reason: z.string().nullable(),
+  }),
+  z.object({
+    kind: z.literal('prep'),
+    at: timestampSchema,
+    prepUpdate: prepUpdateSchema,
+    etaMinutes: z.number().int().nullable(),
+  }),
+  /** Marked ready while a rider was already assigned. */
+  z.object({ kind: z.literal('ready'), at: timestampSchema }),
+]);
+export type OrderTimelineEntry = z.infer<typeof orderTimelineEntrySchema>;
+export const orderTimelineSchema = z.object({ entries: z.array(orderTimelineEntrySchema) });
+export type OrderTimeline = z.infer<typeof orderTimelineSchema>;
+
+/** Where the order's rider is, for the store. Null location: no recent ping, or the trip ended. */
+export const orderRiderLocationSchema = z.object({
+  location: z
+    .object({
+      lat: z.number(),
+      lng: z.number(),
+      heading: z.number().nullable(),
+      updatedAt: timestampSchema,
+    })
+    .nullable(),
+  etaAt: timestampSchema.nullable(),
+});
+export type OrderRiderLocation = z.infer<typeof orderRiderLocationSchema>;
+
+// ------------------------------------------------------------------ a store's customers
+
+/** Someone who ordered from the store. Name is first name + initial (minimum data). */
+export const storeCustomerSchema = z.object({
+  userId: idSchema,
+  name: z.string(),
+  /** Orders placed here (unpaid checkouts not counted). */
+  orderCount: z.number().int().nonnegative(),
+  /** Item value of delivered orders, before vouchers and fees. */
+  totalSpendCentavos: nonNegativeCentavosSchema,
+  lastOrderAt: timestampSchema,
+  isFollower: z.boolean(),
+  blocked: customerBlockSchema.pick({ reason: true, createdAt: true }).nullable(),
+});
+export type StoreCustomer = z.infer<typeof storeCustomerSchema>;
+
+export const StoreCustomerFilter = {
+  ALL: 'all',
+  FOLLOWERS: 'followers',
+  BLOCKED: 'blocked',
+} as const;
+export type StoreCustomerFilter = ValueOf<typeof StoreCustomerFilter>;
+/** Most recent order first. */
+export const storeCustomersQuerySchema = cursorPageQuerySchema.extend({
+  filter: zEnum(StoreCustomerFilter).default('all'),
+});
+export type StoreCustomersQuery = z.input<typeof storeCustomersQuerySchema>;
 
 /** Order chat has two conversations: customer<->store and customer<->rider. */
 export const ChatChannel = { MERCHANT: 'merchant', RIDER: 'rider' } as const;

@@ -28,10 +28,14 @@ export const idempotencyHeaders = z.looseObject({
   [Headers.IDEMPOTENCY_KEY]: z.string().trim().min(8).max(100),
 });
 
-export function listWhere(q: z.output<typeof listOrdersQuerySchema>): Prisma.OrderWhereInput {
+export function listWhere(
+  q: Omit<z.output<typeof listOrdersQuerySchema>, 'limit' | 'cursor'>,
+): Prisma.OrderWhereInput {
   return {
     ...(q.status ? { status: { in: q.status } } : {}),
     ...(q.type ? { type: q.type } : {}),
+    ...(q.paymentMethod ? { paymentMethod: q.paymentMethod } : {}),
+    ...(q.code ? { code: { startsWith: q.code } } : {}),
     ...(q.from || q.to
       ? {
           createdAt: {

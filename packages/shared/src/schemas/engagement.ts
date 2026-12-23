@@ -77,6 +77,8 @@ export const merchantReviewsQuerySchema = listReviewsQuerySchema.extend({
   unanswered: z.stringbool().optional(),
 });
 
+export type MerchantReviewsQuery = z.input<typeof merchantReviewsQuerySchema>;
+
 export const ratingSummarySchema = z.object({
   average: z.number().min(0).max(5),
   count: z.number().int().nonnegative(),
@@ -90,6 +92,26 @@ export const ratingSummarySchema = z.object({
   }),
 });
 export type RatingSummary = z.infer<typeof ratingSummarySchema>;
+
+/** The store's own view: adds whether its team already reported the review. */
+export const merchantReviewSchema = orderReviewSchema.extend({ flagged: z.boolean() });
+export type MerchantReview = z.infer<typeof merchantReviewSchema>;
+
+export const ratingTrendQuerySchema = z.object({
+  weeks: z.coerce.number().int().min(2).max(52).default(12),
+});
+/** Weekly ratings, oldest week first; weeks start Monday, Manila time. Hidden reviews left out. */
+export const ratingTrendSchema = z.object({
+  weeks: z.array(
+    z.object({
+      weekStart: z.iso.date(),
+      count: z.number().int().nonnegative(),
+      /** Null in a week without reviews. */
+      average: z.number().min(1).max(5).nullable(),
+    }),
+  ),
+});
+export type RatingTrend = z.infer<typeof ratingTrendSchema>;
 
 export const reviewFlagReasonSchema = z.enum([
   'spam',

@@ -3,16 +3,20 @@
  * stores and riders are recomputed under a lock on that store or rider whenever one changes.
  */
 import {
+  addManilaDays,
+  manilaDateKey,
   type OrderReview,
   type RatingSummary,
   type Review,
   type ReviewFlagReason,
   type RiderReview,
   SocketEvent,
+  startOfManilaDay,
+  toManilaParts,
 } from '@ebalangay/shared';
 import type { z } from 'zod';
 import type { createReviewInputSchema } from '@ebalangay/shared';
-import type { Db, Tx } from '../../db.js';
+import { type Db, type Tx, withMerchantContext } from '../../db.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { AppError } from '../../lib/errors.js';
 import { writeEvent } from '../../lib/outbox.js';
@@ -106,6 +110,45 @@ export async function ratingSummary(db: Db, merchantId: string): Promise<RatingS
   const stars = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
   for (const g of groups) stars[g.rating as keyof typeof stars] = g._count._all;
   return { average: Number(m.ratingAverage), count: m.ratingCount, stars };
+}
+
+const WEEK_MS = 7 * 86_400_000;
+
+/**
+ * Store reviews per week for the last `weeks` weeks, this one included. Weeks start Monday in
+ * Manila; weeks without reviews are listed with average null.
+ */
+export async function ratingTrend(
+  db: Db,
+  merchantId: string,
+  weeks: number,
+  now = new Date(),
+): Promise<{ weekStart: string; count: number; average: number | null }[]> {
+  const today = startOfManilaDay(now);
+  // 0 = Monday ... 6 = Sunday
+  const sinceMonday = (toManilaParts(now).dayOfWeek + 6) % 7;
+  const thisWeek = addManilaDays(today, -sinceMonday);
+  const first = new Date(thisWeek.getTime() - (weeks - 1) * WEEK_MS);
+  const rows = await withMerchantContext(
+    db,
+    merchantId,
+    (tx) => tx.$queryRaw<{ week: number; n: number; avg: number }[]>`
+      SELECT floor(extract(epoch FROM created_at - ${first}::timestamptz) / ${WEEK_MS / 1000})::int AS week,
+             count(*)::int AS n, avg(rating)::float8 AS avg
+      FROM reviews
+      WHERE merchant_id = ${merchantId}::uuid AND target = 'merchant' AND NOT is_hidden
+        AND created_at >= ${first}
+      GROUP BY 1`,
+  );
+  const byWeek = new Map(rows.map((r) => [r.week, r]));
+  return Array.from({ length: weeks }, (_, i) => {
+    const r = byWeek.get(i);
+    return {
+      weekStart: manilaDateKey(new Date(first.getTime() + i * WEEK_MS)),
+      count: r?.n ?? 0,
+      average: r ? Math.round(r.avg * 100) / 100 : null,
+    };
+  });
 }
 
 export async function createReview(

@@ -1,4 +1,37 @@
 import {
+  type AcceptOrderInput,
+  type BlockCustomerInput,
+  type ChatQuery,
+  type CustomerBlock,
+  customerBlockSchema,
+  type ExportOrdersQuery,
+  type FlagReviewInput,
+  type MarkReadyInput,
+  type MerchantReview,
+  merchantReviewSchema,
+  type MerchantReviewsQuery,
+  type OrderChatMessage,
+  orderChatMessageSchema,
+  type OrderReview,
+  orderReviewSchema,
+  type OrderRiderLocation,
+  orderRiderLocationSchema,
+  type OrderTimeline,
+  orderTimelineSchema,
+  type PrepSuggestion,
+  prepSuggestionSchema,
+  type PrepUpdateInput,
+  type ProposeReplacementInput,
+  type RatingSummary,
+  ratingSummarySchema,
+  type RatingTrend,
+  ratingTrendSchema,
+  type RejectOrderInput,
+  type SendChatMessageInput,
+  type StoreCustomer,
+  storeCustomerSchema,
+  type StoreCustomersQuery,
+  type TransitionOrderInput,
   type ListOrdersQuery,
   type MerchantOrder,
   merchantOrderSchema,
@@ -147,10 +180,24 @@ const inventoryPageSchema = cursorPageSchema(inventoryItemSchema);
 const movementPageSchema = cursorPageSchema(stockMovementSchema);
 export type OrderFilters = Omit<ListOrdersQuery, 'limit' | 'merchantId'> & { limit?: number };
 const merchantOrderPageSchema = cursorPageSchema(merchantOrderSchema);
+/** GET .../orders/export: the list's filters without paging. */
+export type OrderExportFilters = ExportOrdersQuery;
+export type ChatFilters = Omit<ChatQuery, 'limit'> & { limit?: number };
+const chatPageSchema = cursorPageSchema(orderChatMessageSchema);
+export type CustomerFilters = Omit<StoreCustomersQuery, 'limit'> & { limit?: number };
+const customerPageSchema = cursorPageSchema(storeCustomerSchema);
+/** GET .../reviews, with real booleans. */
+export type ReviewFilters = Omit<
+  MerchantReviewsQuery,
+  'limit' | 'rating' | 'withPhotos' | 'unanswered'
+> & { limit?: number; rating?: number; withPhotos?: boolean; unanswered?: boolean };
+const merchantReviewPageSchema = cursorPageSchema(merchantReviewSchema);
 export type MenuPreviewFilters = Omit<MenuPreviewQuery, 'limit'> & { limit?: number };
 const schedulePageSchema = cursorPageSchema(menuScheduleSchema);
 const categoryPageSchema = cursorPageSchema(productCategorySchema);
 const merchantPath = (id: string) => `/v1/merchants/${encodeURIComponent(id)}`;
+const orderPath = (merchantId: string, orderId: string) =>
+  `${merchantPath(merchantId)}/orders/${encodeURIComponent(orderId)}`;
 const productPath = (merchantId: string, productId: string) =>
   `${merchantPath(merchantId)}/products/${encodeURIComponent(productId)}`;
 const merchantDocumentsSchema = z.object({ items: z.array(merchantDocumentSchema) });
@@ -663,6 +710,64 @@ export function createApiClient(options: ApiClientOptions) {
           schema: merchantOrderPageSchema,
           signal,
         }),
+      get: (merchantId: string, orderId: string, signal?: AbortSignal): Promise<MerchantOrder> =>
+        get(orderPath(merchantId, orderId), { schema: merchantOrderSchema, signal }),
+      /** Status changes and prep updates, oldest first. */
+      timeline: (
+        merchantId: string,
+        orderId: string,
+        signal?: AbortSignal,
+      ): Promise<OrderTimeline> =>
+        get(`${orderPath(merchantId, orderId)}/timeline`, { schema: orderTimelineSchema, signal }),
+      /** Last known rider position; join the order room for rider.location to follow it. */
+      riderLocation: (
+        merchantId: string,
+        orderId: string,
+        signal?: AbortSignal,
+      ): Promise<OrderRiderLocation> =>
+        get(`${orderPath(merchantId, orderId)}/rider-location`, {
+          schema: orderRiderLocationSchema,
+          signal,
+        }),
+      /** Prep time from the store's own history (or its default when there is too little). */
+      prepSuggestion: (
+        merchantId: string,
+        orderId: string,
+        signal?: AbortSignal,
+      ): Promise<PrepSuggestion> =>
+        get(`${orderPath(merchantId, orderId)}/prep-suggestion`, {
+          schema: prepSuggestionSchema,
+          signal,
+        }),
+      accept: (merchantId: string, orderId: string, input: AcceptOrderInput) =>
+        post(`${orderPath(merchantId, orderId)}/accept`, input, { schema: merchantOrderSchema }),
+      /** New orders only; later, cancel through transition. */
+      reject: (merchantId: string, orderId: string, input: RejectOrderInput) =>
+        post(`${orderPath(merchantId, orderId)}/reject`, input, { schema: merchantOrderSchema }),
+      /** Any other status change the state machine allows the store (e.g. cancel). */
+      transition: (merchantId: string, orderId: string, input: TransitionOrderInput) =>
+        post(`${orderPath(merchantId, orderId)}/transition`, input, {
+          schema: merchantOrderSchema,
+        }),
+      /** Food is ready (see canMarkReady). */
+      markReady: (merchantId: string, orderId: string, input: MarkReadyInput) =>
+        post(`${orderPath(merchantId, orderId)}/ready`, input, { schema: merchantOrderSchema }),
+      prepUpdate: (merchantId: string, orderId: string, input: PrepUpdateInput) =>
+        post(`${orderPath(merchantId, orderId)}/prep`, input, { schema: merchantOrderSchema }),
+      /** Offers the customer another item for one that ran out. */
+      proposeReplacement: (merchantId: string, orderId: string, input: ProposeReplacementInput) =>
+        post(`${orderPath(merchantId, orderId)}/replacements`, input, {
+          schema: merchantOrderSchema,
+        }),
+      /** CSV of the orders that match; the last 30 days when no dates are given. */
+      exportCsv: async (
+        merchantId: string,
+        query: OrderExportFilters = {},
+        signal?: AbortSignal,
+      ): Promise<Blob> =>
+        (
+          await fetchOk('GET', `${merchantPath(merchantId)}/orders/export`, { query, signal })
+        ).blob(),
       /** PDF to print and send along; only for orders that pass hasDeliveryReceipt. */
       deliveryReceipt: async (merchantId: string, orderId: string): Promise<Blob> =>
         (
@@ -672,6 +777,89 @@ export function createApiClient(options: ApiClientOptions) {
             {},
           )
         ).blob(),
+    },
+    /** An order's conversations: customer<->store and customer<->rider. */
+    orderChat: {
+      /** Newest first. */
+      list: (
+        orderId: string,
+        query: ChatFilters,
+        signal?: AbortSignal,
+      ): Promise<CursorPage<OrderChatMessage>> =>
+        get(`/v1/orders/${encodeURIComponent(orderId)}/chat`, {
+          query,
+          schema: chatPageSchema,
+          signal,
+        }),
+      send: (orderId: string, input: SendChatMessageInput): Promise<OrderChatMessage> =>
+        post(`/v1/orders/${encodeURIComponent(orderId)}/chat`, input, {
+          schema: orderChatMessageSchema,
+        }),
+    },
+    /** People who ordered from a store, and its blocked list. */
+    storeCustomers: {
+      /** Most recent order first. */
+      list: (
+        merchantId: string,
+        query: CustomerFilters = {},
+        signal?: AbortSignal,
+      ): Promise<CursorPage<StoreCustomer>> =>
+        get(`${merchantPath(merchantId)}/customers`, {
+          query,
+          schema: customerPageSchema,
+          signal,
+        }),
+      /** Blocks someone who ordered here, or changes the reason. */
+      block: (merchantId: string, input: BlockCustomerInput): Promise<CustomerBlock> =>
+        request('PUT', `${merchantPath(merchantId)}/customer-blocks`, {
+          body: input,
+          schema: customerBlockSchema,
+        }),
+      unblock: (merchantId: string, userId: string): Promise<void> =>
+        request(
+          'DELETE',
+          `${merchantPath(merchantId)}/customer-blocks/${encodeURIComponent(userId)}`,
+        ).then(() => undefined),
+    },
+    /** A store's reviews, as its staff see them. */
+    merchantReviews: {
+      /** Newest first. */
+      list: (
+        merchantId: string,
+        query: ReviewFilters = {},
+        signal?: AbortSignal,
+      ): Promise<CursorPage<MerchantReview>> =>
+        get(`${merchantPath(merchantId)}/reviews`, {
+          query,
+          schema: merchantReviewPageSchema,
+          signal,
+        }),
+      /** Public numbers: average and reviews per star. */
+      summary: (merchantId: string, signal?: AbortSignal): Promise<RatingSummary> =>
+        get(`/v1/stores/${encodeURIComponent(merchantId)}/reviews/summary`, {
+          schema: ratingSummarySchema,
+          signal,
+        }),
+      /** Weekly average and count, oldest week first. */
+      trend: (merchantId: string, weeks?: number, signal?: AbortSignal): Promise<RatingTrend> =>
+        get(`${merchantPath(merchantId)}/reviews/trend`, {
+          query: { weeks },
+          schema: ratingTrendSchema,
+          signal,
+        }),
+      /** Writes or replaces the store's public reply. */
+      reply: (merchantId: string, reviewId: string, reply: string): Promise<OrderReview> =>
+        request(
+          'PUT',
+          `${merchantPath(merchantId)}/reviews/${encodeURIComponent(reviewId)}/reply`,
+          {
+            body: { reply },
+            schema: orderReviewSchema,
+          },
+        ),
+      /** Reports a review to the admins. Reporting again changes nothing. */
+      flag: (reviewId: string, input: FlagReviewInput): Promise<void> =>
+        post(`/v1/reviews/${encodeURIComponent(reviewId)}/flag`, input).then(() => undefined),
     },
     /** Products in and out as CSV files. */
     catalog: {

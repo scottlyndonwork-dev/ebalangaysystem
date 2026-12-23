@@ -9,6 +9,7 @@ import {
 } from '@ebalangay/shared';
 import { parse } from 'csv-parse/sync';
 import type { Tx } from '../../db.js';
+import { csvCell, csvFile, pesos, UNSAFE_CELL } from '../../lib/csv.js';
 import { catalogChanged, lockStock } from './events.js';
 import { ensureLevels } from './products.js';
 import { changeStock, syncKeyProductAutoPause } from './service.js';
@@ -68,7 +69,6 @@ const categoryPath = (cell: string) => cell.split('>').map((part) => part.trim()
 const pathKey = (path: readonly string[]) => path.join('>').toLowerCase();
 
 /** Cells that a spreadsheet would run as a formula are exported with a leading quote. */
-const UNSAFE_CELL = /^[=+\-@\t\r]/;
 const unquote = (cell: string) =>
   cell.startsWith("'") && UNSAFE_CELL.test(cell.slice(1)) ? cell.slice(1) : cell;
 
@@ -464,14 +464,6 @@ export async function applyImport(
   await syncKeyProductAutoPause(tx, merchantId);
 }
 
-const csvCell = (v: string | number | boolean | null): string => {
-  if (v === null) return '';
-  const s = typeof v === 'string' && UNSAFE_CELL.test(v) ? `'${v}` : String(v);
-  return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-};
-const pesos = (centavos: bigint | null) =>
-  centavos === null ? null : `${centavos / 100n}.${String(centavos % 100n).padStart(2, '0')}`;
-
 /**
  * The whole catalog in the import's own columns, so an edited export can be imported again
  * (matched by SKU). Archived products are left out. Options and their prices don't fit in this
@@ -517,6 +509,5 @@ export async function exportCatalog(tx: Tx, merchantId: string): Promise<string>
     after = rows.at(-1)?.id;
     if (rows.length < 500) break;
   }
-  // The mark makes Excel read ₱ and ñ correctly.
-  return `\ufeff${lines.join('\r\n')}\r\n`;
+  return csvFile(lines);
 }
