@@ -3,7 +3,12 @@ import {
   type BoardColumn,
   boardColumnOf,
   BoardColumn as Columns,
+  addManilaDays,
+  manilaDateKey,
+  manilaWallTimeToUtc,
+  MAX_ORDER_EXPORT_DAYS,
   type MerchantOrder,
+  type OrderStatus,
 } from '@ebalangay/shared';
 
 export const ORDER_TABS = ['board', 'history'] as const;
@@ -73,4 +78,47 @@ export function isLate(o: MerchantOrder, now: number): boolean {
   if (boardColumnOf(o) !== 'preparing') return false;
   const by = readyBy(o);
   return !!by && by.getTime() < now;
+}
+
+/** Order statuses as a store thinks of them. */
+export const ORDER_GROUPS = {
+  new: ['placed'],
+  active: [
+    'confirmed',
+    'preparing',
+    'ready',
+    'rider_assigned',
+    'rider_at_merchant',
+    'picked_up',
+    'on_the_way',
+    'rider_nearby',
+  ],
+  delivered: ['delivered'],
+  ended: ['cancelled', 'failed'],
+} as const satisfies Record<string, readonly OrderStatus[]>;
+export type OrderGroup = keyof typeof ORDER_GROUPS;
+export const ORDER_GROUP_NAMES = Object.keys(ORDER_GROUPS) as OrderGroup[];
+
+export const HISTORY_ROWS_PER_PAGE = 25;
+/** The history opens on this many days, today included. */
+export const HISTORY_DEFAULT_DAYS = 30;
+
+/** Manila calendar days ("YYYY-MM-DD") the history shows by default. */
+export function defaultHistoryDays(now: Date = new Date()): { from: string; to: string } {
+  return {
+    from: manilaDateKey(addManilaDays(now, -(HISTORY_DEFAULT_DAYS - 1))),
+    to: manilaDateKey(now),
+  };
+}
+
+/**
+ * The API range for whole Manila days, `to` included; null when the days are out of order
+ * or longer than one export may cover.
+ */
+export function historyRange(fromDay: string, toDay: string): { from: string; to: string } | null {
+  const from = manilaWallTimeToUtc(fromDay);
+  const to = addManilaDays(manilaWallTimeToUtc(toDay), 1);
+  const days = (to.getTime() - from.getTime()) / 86_400_000;
+  if (days < 1 || days > MAX_ORDER_EXPORT_DAYS) return null;
+  return { from: from.toISOString(), to: to.toISOString() };
 }

@@ -1,10 +1,4 @@
-import type {
-  Centavos,
-  MerchantPermission,
-  OrderStatus,
-  Product,
-  UpdateProductInput,
-} from '@ebalangay/shared';
+import type { Centavos, MerchantPermission, Product, UpdateProductInput } from '@ebalangay/shared';
 import { z } from 'zod';
 
 export const WHOLESALE_TABS = ['products', 'orders'] as const;
@@ -140,21 +134,4 @@ export function tierGroups(
     .filter((g) => g.tiers.length);
 }
 
-/** Order statuses as a store thinks of them. */
-export const ORDER_GROUPS = {
-  new: ['placed'],
-  active: [
-    'confirmed',
-    'preparing',
-    'ready',
-    'rider_assigned',
-    'rider_at_merchant',
-    'picked_up',
-    'on_the_way',
-    'rider_nearby',
-  ],
-  delivered: ['delivered'],
-  ended: ['cancelled', 'failed'],
-} as const satisfies Record<string, readonly OrderStatus[]>;
-export type OrderGroup = keyof typeof ORDER_GROUPS;
-export const ORDER_GROUP_NAMES = Object.keys(ORDER_GROUPS) as OrderGroup[];
+export { ORDER_GROUP_NAMES, ORDER_GROUPS, type OrderGroup } from './orders';

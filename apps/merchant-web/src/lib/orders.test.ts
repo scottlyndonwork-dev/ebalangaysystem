@@ -1,6 +1,13 @@
 import type { MerchantOrder } from '@ebalangay/shared';
 import { describe, expect, it } from 'vitest';
-import { groupBoard, isLate, minutesSincePlaced, readyBy } from './orders';
+import {
+  defaultHistoryDays,
+  groupBoard,
+  historyRange,
+  isLate,
+  minutesSincePlaced,
+  readyBy,
+} from './orders';
 
 const T0 = Date.parse('2026-12-21T02:00:00Z');
 const at = (min: number) => new Date(T0 + min * 60_000).toISOString();
@@ -59,5 +66,25 @@ describe('timing', () => {
     expect(isLate(o, T0 + 11 * 60_000)).toBe(false);
     expect(isLate(o, T0 + 13 * 60_000)).toBe(true);
     expect(isLate({ ...o, status: 'ready' }, T0 + 13 * 60_000)).toBe(false);
+  });
+});
+
+describe('history days', () => {
+  it('defaults to the last 30 Manila days, today included', () => {
+    // 2026-12-21 23:30 Manila
+    expect(defaultHistoryDays(new Date('2026-12-21T15:30:00Z'))).toEqual({
+      from: '2026-11-22',
+      to: '2026-12-21',
+    });
+  });
+
+  it('turns whole Manila days into an API range with an open end', () => {
+    expect(historyRange('2026-12-01', '2026-12-01')).toEqual({
+      from: '2026-11-30T16:00:00.000Z',
+      to: '2026-12-01T16:00:00.000Z',
+    });
+    expect(historyRange('2026-12-02', '2026-12-01')).toBeNull();
+    expect(historyRange('2026-01-01', '2026-12-31')).not.toBeNull();
+    expect(historyRange('2026-01-01', '2027-01-02')).toBeNull();
   });
 });

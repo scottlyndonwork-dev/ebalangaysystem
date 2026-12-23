@@ -1,4 +1,5 @@
-import type { Product } from '@ebalangay/shared';
+import { readFile } from 'node:fs/promises';
+import { addManilaDays, manilaDateKey, type Product } from '@ebalangay/shared';
 import { callApi, control, createStore, expect, randomPhone, signIn, test } from './helpers';
 
 test('an order placed through the API rings and shows on the board within a second', async ({
@@ -152,4 +153,63 @@ test('the order panel accepts, chats, marks ready, prints, rejects and cancels',
   await cancel.getByLabel('Tell the customer why').fill('Nasunog ang kalan');
   await cancel.getByRole('button', { name: 'Cancel order' }).click();
   await expect(p).toContainText('Cancelled, by your store: Nasunog ang kalan');
+});
+
+test('order history filters, opens an order and exports CSV', async ({ page }) => {
+  test.setTimeout(90_000);
+  const phone = randomPhone();
+  await page.goto('/login');
+  await signIn(page, phone);
+  const store = await createStore(page, phone, 'Tindahan ni Nonoy');
+  await control('activate', { id: store.id });
+  const res = await callApi(page, 'POST', `/v1/merchants/${store.id}/products`, {
+    name: 'Pancit canton',
+    basePriceCentavos: 6_000,
+  });
+  const product = res.json as Product;
+  const place = async (name: string) =>
+    (
+      JSON.parse(
+        await control('order', { id: store.id, product: product.id, quantity: '1', name }),
+      ) as { code: string }
+    ).code;
+  const first = await place('Maria');
+  const second = await place('Juan');
+
+  await page.goto(`/s/${store.id}/orders/history`);
+  const table = page.getByRole('table', { name: 'Orders' });
+  const row = (code: string) => table.getByRole('button', { name: `Open order ${code}` });
+  await expect(row(first)).toBeVisible();
+  await expect(row(second)).toBeVisible();
+  await expect(table).toContainText('Cash on delivery');
+
+  await page.getByLabel('Status').selectOption('delivered');
+  await expect(table).toContainText('No orders match these filters.');
+  await page.getByLabel('Status').selectOption('new');
+  await expect(row(first)).toBeVisible();
+  await page.getByLabel('Type').selectOption('pos');
+  await expect(table).toContainText('No orders match these filters.');
+  await page.getByLabel('Type').selectOption('');
+
+  await page.getByRole('searchbox', { name: 'Search by order code' }).fill(second);
+  await expect(row(first)).toBeHidden();
+  await expect(row(second)).toBeVisible();
+
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('button', { name: 'Export CSV' }).click(),
+  ]);
+  const csv = await readFile(await download.path(), 'utf8');
+  expect(csv).toContain(second);
+  expect(csv).not.toContain(first);
+
+  await row(second).click();
+  const panel = page.getByRole('dialog', { name: `Order ${second}` });
+  await expect(panel).toContainText('Juan');
+  await panel.getByRole('button', { name: 'Close' }).first().click();
+  await expect(panel).toBeHidden();
+
+  const tomorrow = manilaDateKey(addManilaDays(new Date(), 1));
+  await page.getByLabel('From').fill(tomorrow);
+  await expect(page.getByText('Pick an end date on or after the start date')).toBeVisible();
 });
