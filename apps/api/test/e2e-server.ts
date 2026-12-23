@@ -90,6 +90,48 @@ async function wholesaleOrder(q: URLSearchParams): Promise<string> {
   return (await post('/v1/orders', { cartId: cart.id, addressId, paymentMethod: 'cod' })).code;
 }
 
+/** A new customer near the store orders `quantity` of a product (cash on delivery). */
+async function customerOrder(q: URLSearchParams): Promise<string> {
+  const merchantId = q.get('id') ?? '';
+  // Where the fixture customers live, as the fixture stores are.
+  const zone = await fx.zone();
+  await app.db.merchant.update({
+    where: { id: merchantId },
+    data: {
+      zoneId: zone.id,
+      lat: fx.center.lat + 200 / 111_320,
+      lng: fx.center.lng,
+      storeHours: { deleteMany: {}, create: ALWAYS_OPEN },
+    },
+  });
+  const c = await fx.customer();
+  await app.db.user.update({
+    where: { id: c.userId },
+    data: { firstName: q.get('name') ?? 'Ana' },
+  });
+  const post = async (url: string, payload: object) => {
+    const res = await app.inject({
+      method: 'POST',
+      url,
+      headers: { authorization: `Bearer ${c.token}`, 'idempotency-key': randomUUID() },
+      payload,
+    });
+    if (res.statusCode >= 300) throw new Error(`${url}: ${res.body}`);
+    return res.json<{ id: string; code: string }>();
+  };
+  const cart = await post('/v1/carts/items', {
+    merchantId,
+    productId: q.get('product'),
+    quantity: Number(q.get('quantity') ?? 1),
+  });
+  const order = await post('/v1/orders', {
+    cartId: cart.id,
+    addressId: c.addressId,
+    paymentMethod: 'cod',
+  });
+  return JSON.stringify({ ...order, customerToken: c.token });
+}
+
 /** Things only an admin or a background job could do, for tests that need them. */
 const actions: Record<string, (q: URLSearchParams) => Promise<string | null | undefined>> = {
   '/sms': async (q) => sms.lastCodeFor(q.get('phone') ?? ''),
@@ -112,6 +154,7 @@ const actions: Record<string, (q: URLSearchParams) => Promise<string | null | un
     return 'ok';
   },
   '/wholesale-order': wholesaleOrder,
+  '/order': customerOrder,
   '/tag': async (q) => {
     const slug = q.get('slug') ?? '';
     const name = q.get('name') ?? '';

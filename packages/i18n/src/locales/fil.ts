@@ -128,6 +128,15 @@ export const fil: Resources = {
       cancelled: 'Kinansela',
       failed: 'Hindi natuloy',
     },
+    paymentMethod: {
+      gcash: 'GCash',
+      maya: 'Maya',
+      card: 'Card',
+      bancnet: 'BancNet',
+      cod: 'Bayad sa pagdating',
+      wallet: 'eBalangay wallet',
+      points: 'Points',
+    },
     prep: {
       being_packed: 'Iniimpake',
       almost_ready: 'Malapit nang matapos',

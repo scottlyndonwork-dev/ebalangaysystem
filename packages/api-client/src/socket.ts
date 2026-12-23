@@ -70,6 +70,7 @@ export function keysForEvent<E extends SocketEvent>(
       return [queryKeys.orders.chat(id)];
     case SocketEvent.MERCHANT_NEW_ORDER:
     case SocketEvent.MERCHANT_ORDER_CANCELLED:
+    case SocketEvent.MERCHANT_ORDER_RELEASED:
       return [queryKeys.orders.lists()];
     case SocketEvent.RIDER_JOB_OFFER:
     case SocketEvent.RIDER_JOB_CANCELLED:

@@ -58,21 +58,31 @@ export function useSocketConnected(): boolean {
 /**
  * Join a room (e.g. Rooms.order(id)) while mounted. Re-joins after every reconnect and
  * invalidates that room's queries, since events may have been missed. Pass null to skip.
+ * `onJoined` runs after each accepted join (`first` on the first one), e.g. to refetch what
+ * was loaded before the room was joined.
  */
-export function useSocketRoom(room: string | null, onError?: (error: string) => void): void {
+export function useSocketRoom(
+  room: string | null,
+  onError?: (error: string) => void,
+  onJoined?: (info: { first: boolean }) => void,
+): void {
   const socket = useSocket();
   const qc = useQueryClient();
   const onErrorRef = useRef(onError);
+  const onJoinedRef = useRef(onJoined);
   useEffect(() => {
     onErrorRef.current = onError;
+    onJoinedRef.current = onJoined;
   });
 
   useEffect(() => {
     if (!room) return;
     let joinedBefore = false;
     const join = () => {
+      const first = !joinedBefore;
       socket.emit(SocketCommand.JOIN, { room }, (ack: RoomAck | undefined) => {
         if (ack && !ack.ok) onErrorRef.current?.(ack.error ?? 'FORBIDDEN');
+        else if (ack?.ok) onJoinedRef.current?.({ first });
       });
       if (joinedBefore) {
         const parsed = parseRoom(room);

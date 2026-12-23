@@ -2,6 +2,7 @@ import { catalogFil } from './catalog.js';
 import { inventoryFil } from './inventory.js';
 import { schedulesFil } from './schedules.js';
 import { wholesaleFil } from './wholesale.js';
+import { ordersFil } from './orders.js';
 
 export const merchantFil = {
   brand: 'eBalangay Business',
@@ -416,6 +417,7 @@ export const merchantFil = {
   inventory: inventoryFil,
   schedules: schedulesFil,
   wholesale: wholesaleFil,
+  orders: ordersFil,
   staff: {
     menu: 'Mga pahina ng tauhan',
     tabs: { team: 'Team', activity: 'Aktibidad' },

@@ -35,3 +35,13 @@ export function formatTime(time: string, locale: Locale): string {
     timeZone: DISPLAY_TIME_ZONE,
   }).format(manilaWeekTime(0, time));
 }
+
+/** Clock time in Manila of a moment, e.g. "2:30 PM". */
+export function formatClock(value: string | Date, locale: Locale): string {
+  return new Intl.DateTimeFormat(DATE_LOCALE[locale], {
+    hour: 'numeric',
+    minute: '2-digit',
+    hour12: true,
+    timeZone: DISPLAY_TIME_ZONE,
+  }).format(new Date(value));
+}

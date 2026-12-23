@@ -128,6 +128,15 @@ export const ceb: Resources = {
       cancelled: 'Gikansela',
       failed: 'Wala madayon',
     },
+    paymentMethod: {
+      gcash: 'GCash',
+      maya: 'Maya',
+      card: 'Card',
+      bancnet: 'BancNet',
+      cod: 'Bayad inig abot',
+      wallet: 'eBalangay wallet',
+      points: 'Points',
+    },
     prep: {
       being_packed: 'Giputos',
       almost_ready: 'Hapit na mahuman',

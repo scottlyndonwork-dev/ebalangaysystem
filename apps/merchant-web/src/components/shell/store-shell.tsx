@@ -114,8 +114,13 @@ export function StoreShell({
         </>
       }
     >
-      {socketUrl ? <LiveUpdates url={socketUrl} storeId={storeId} /> : null}
-      {children}
+      <LiveUpdates
+        url={socketUrl}
+        storeId={storeId}
+        orderAlerts={access.permissions.includes('orders.manage')}
+      >
+        {children}
+      </LiveUpdates>
     </AppShell>
   );
 }

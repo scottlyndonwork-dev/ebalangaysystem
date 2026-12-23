@@ -127,6 +127,15 @@ export const en = {
       cancelled: 'Cancelled',
       failed: 'Failed',
     },
+    paymentMethod: {
+      gcash: 'GCash',
+      maya: 'Maya',
+      card: 'Card',
+      bancnet: 'BancNet',
+      cod: 'Cash on delivery',
+      wallet: 'eBalangay wallet',
+      points: 'Points',
+    },
     prep: {
       being_packed: 'Being packed',
       almost_ready: 'Almost ready',
