@@ -140,7 +140,10 @@ describe('watching', () => {
     await Promise.all([view(a), view(a), view(b)]);
     await view(a).expect(204);
     const list = await api().get(`${s.base}/stories`).set(bearer(s.owner)).expect(200);
-    expect((list.body as { items: Story[] }).items).toMatchObject([{ id: story.id, viewCount: 2 }]);
+    // Only `a` follows the store, so one of the two viewers is a follower.
+    expect((list.body as { items: Story[] }).items).toMatchObject([
+      { id: story.id, viewCount: 2, followerViewCount: 1, notified: true },
+    ]);
     expect((await feed(a)).items[0]?.seen).toBe(true);
     await api().post(`/v1/stories/${story.id}/view`).expect(401);
   });

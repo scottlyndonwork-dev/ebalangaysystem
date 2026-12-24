@@ -36,7 +36,8 @@ export async function control(
     | 'wholesale-order'
     | 'order'
     | 'review'
-    | 'platform-sale',
+    | 'platform-sale'
+    | 'followers',
   query: Record<string, string>,
 ): Promise<string> {
   const res = await fetch(`${CONTROL_URL}/${action}?${new URLSearchParams(query)}`);

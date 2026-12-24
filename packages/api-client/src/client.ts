@@ -8,6 +8,17 @@ import {
   type MerchantFlashSalesQuery,
   type MerchantVoucher,
   merchantVoucherSchema,
+  type Story,
+  storySchema,
+  type CreateStoryInput,
+  type RequestStoryVideoInput,
+  type UploadedPhoto,
+  uploadedPhotoSchema,
+  type FollowerPush,
+  followerPushSchema,
+  type FollowerPushQuota,
+  followerPushQuotaSchema,
+  type CreateFollowerPushInput,
   type UpdateVoucherInput,
   type AcceptOrderInput,
   type BlockCustomerInput,
@@ -209,6 +220,8 @@ export type VoucherFilters = Omit<ListVouchersQuery, 'limit' | 'isActive'> & {
   isActive?: boolean;
 };
 const voucherPageSchema = cursorPageSchema(merchantVoucherSchema);
+const storyPageSchema = cursorPageSchema(storySchema);
+const followerPushPageSchema = cursorPageSchema(followerPushSchema);
 export type FlashSaleFilters = Omit<MerchantFlashSalesQuery, 'limit'> & { limit?: number };
 const flashSalePageSchema = cursorPageSchema(merchantFlashSaleSchema);
 /** GET .../reviews, with real booleans. */
@@ -938,6 +951,57 @@ export function createApiClient(options: ApiClientOptions) {
         post(`${merchantPath(merchantId)}/flash-sales/${encodeURIComponent(id)}/end`, undefined, {
           schema: merchantFlashSaleSchema,
         }),
+    },
+    /** The store's live stories (24 h), with view counts. */
+    stories: {
+      /** Newest first. */
+      list: (
+        merchantId: string,
+        query: { cursor?: string; limit?: number } = {},
+        signal?: AbortSignal,
+      ): Promise<CursorPage<Story>> =>
+        get(`${merchantPath(merchantId)}/stories`, { query, schema: storyPageSchema, signal }),
+      /** The API re-encodes it; then create with the returned fileKey. */
+      uploadPhoto: (merchantId: string, file: Blob): Promise<UploadedPhoto> => {
+        const form = new FormData();
+        form.append('file', file, 'photo');
+        return post(`${merchantPath(merchantId)}/stories/photo`, form, {
+          schema: uploadedPhotoSchema,
+        });
+      },
+      /** Then PUT the MP4 to the returned URL and create with its fileKey. */
+      videoUploadUrl: (
+        merchantId: string,
+        input: RequestStoryVideoInput,
+      ): Promise<PresignedUpload> =>
+        post(`${merchantPath(merchantId)}/stories/video`, input, { schema: presignedUploadSchema }),
+      create: (merchantId: string, input: CreateStoryInput): Promise<Story> =>
+        post(`${merchantPath(merchantId)}/stories`, input, { schema: storySchema }),
+      remove: (merchantId: string, id: string): Promise<void> =>
+        request('DELETE', `${merchantPath(merchantId)}/stories/${encodeURIComponent(id)}`).then(
+          () => undefined,
+        ),
+    },
+    /** Push messages from a store to its followers, a few per day. */
+    followerPushes: {
+      /** Newest first. */
+      list: (
+        merchantId: string,
+        query: { cursor?: string; limit?: number } = {},
+        signal?: AbortSignal,
+      ): Promise<CursorPage<FollowerPush>> =>
+        get(`${merchantPath(merchantId)}/follower-pushes`, {
+          query,
+          schema: followerPushPageSchema,
+          signal,
+        }),
+      quota: (merchantId: string, signal?: AbortSignal): Promise<FollowerPushQuota> =>
+        get(`${merchantPath(merchantId)}/follower-pushes/quota`, {
+          schema: followerPushQuotaSchema,
+          signal,
+        }),
+      send: (merchantId: string, input: CreateFollowerPushInput): Promise<FollowerPush> =>
+        post(`${merchantPath(merchantId)}/follower-pushes`, input, { schema: followerPushSchema }),
     },
     /** A store's reviews, as its staff see them. */
     merchantReviews: {

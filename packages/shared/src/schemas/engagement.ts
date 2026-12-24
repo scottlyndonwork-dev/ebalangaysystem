@@ -270,6 +270,10 @@ export const storySchema = z.object({
   caption: z.string().max(200).nullable(),
   productId: idSchema.nullable(),
   viewCount: z.number().int().nonnegative(),
+  /** Viewers who follow the store now. */
+  followerViewCount: z.number().int().nonnegative(),
+  /** Followers got a push for this story (one every few hours per store). */
+  notified: z.boolean(),
   expiresAt: timestampSchema,
   createdAt: timestampSchema,
 });
@@ -293,7 +297,11 @@ export const requestStoryVideoInputSchema = z.object({
 export type RequestStoryVideoInput = z.infer<typeof requestStoryVideoInputSchema>;
 
 /** What customers see: the view count is for the store only. */
-export const publicStorySchema = storySchema.omit({ viewCount: true });
+export const publicStorySchema = storySchema.omit({
+  viewCount: true,
+  followerViewCount: true,
+  notified: true,
+});
 export type PublicStory = z.infer<typeof publicStorySchema>;
 
 /** GET /v1/me/feed: a live story of a store the customer follows. */
@@ -309,6 +317,41 @@ export const feedStorySchema = publicStorySchema.extend({
 export type FeedStory = z.infer<typeof feedStorySchema>;
 
 export const storyPageQuerySchema = cursorPageQuerySchema.extend({ cursor: idSchema.optional() });
+
+// Messages a store sends to its followers (push), a few per day
+export const FOLLOWER_PUSH_TITLE_MAX = 60;
+export const FOLLOWER_PUSH_BODY_MAX = 200;
+
+export const followerPushSchema = z.object({
+  id: idSchema,
+  title: z.string(),
+  body: z.string(),
+  /** Followers when it was sent. */
+  recipientCount: z.number().int().nonnegative(),
+  createdAt: timestampSchema,
+});
+export type FollowerPush = z.infer<typeof followerPushSchema>;
+
+export const createFollowerPushInputSchema = z.object({
+  title: z.string().trim().min(1).max(FOLLOWER_PUSH_TITLE_MAX),
+  body: z.string().trim().min(1).max(FOLLOWER_PUSH_BODY_MAX),
+});
+export type CreateFollowerPushInput = z.infer<typeof createFollowerPushInputSchema>;
+
+/** How many messages the store may still send today (Asia/Manila days). */
+export const followerPushQuotaSchema = z.object({
+  followerCount: z.number().int().nonnegative(),
+  perDay: z.number().int().nonnegative(),
+  sentToday: z.number().int().nonnegative(),
+  /** When the next one may go out; null while some are left today. */
+  nextAt: timestampSchema.nullable(),
+});
+export type FollowerPushQuota = z.infer<typeof followerPushQuotaSchema>;
+
+export const followerPushPageQuerySchema = cursorPageQuerySchema.extend({
+  cursor: idSchema.optional(),
+});
+export type FollowerPushPageQuery = z.infer<typeof followerPushPageQuerySchema>;
 
 // Notifications
 export const notificationSchema = z.object({

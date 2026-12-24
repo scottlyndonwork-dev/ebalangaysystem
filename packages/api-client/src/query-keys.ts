@@ -37,6 +37,9 @@ export const queryKeys = {
       [...root, 'merchants', 'detail', id, 'vouchers', filters] as const,
     flashSales: (id: string, filters: Filters = {}) =>
       [...root, 'merchants', 'detail', id, 'flash-sales', filters] as const,
+    stories: (id: string) => [...root, 'merchants', 'detail', id, 'stories'] as const,
+    followerPushes: (id: string) =>
+      [...root, 'merchants', 'detail', id, 'follower-pushes'] as const,
   },
   products: {
     all: () => [...root, 'products'] as const,

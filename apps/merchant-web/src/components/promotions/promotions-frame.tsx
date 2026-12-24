@@ -16,7 +16,7 @@ export async function PromotionsFrame({
   return (
     <div className="flex flex-col gap-4">
       <h1 className="text-xl font-semibold">{t('merchant:nav.promotions')}</h1>
-      <div className="max-w-md">
+      <div className="max-w-3xl">
         <TabLinks
           label={t('merchant:promotions.menu')}
           tabs={PROMOTION_TABS.map((s) => ({

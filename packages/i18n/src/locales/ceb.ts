@@ -356,6 +356,10 @@ export const ceb: Resources = {
       title: 'Pwede na usab ang cash on delivery',
       body: 'Pwede na usab ka magbayad og cash on delivery. Pangandam inig-abot sa rider.',
     },
+    followerMessage: {
+      title: '{{store}}: {{title}}',
+      body: '{{body}}',
+    },
     storyPosted: {
       title: '{{store}}',
       body: 'Naay bag-ong story! Tan-awa sa dili pa mawala sulod sa 24 oras.',

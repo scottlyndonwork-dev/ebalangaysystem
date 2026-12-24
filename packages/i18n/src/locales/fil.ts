@@ -356,6 +356,10 @@ export const fil: Resources = {
       title: 'Puwede na ulit ang cash on delivery',
       body: 'Puwede ka na ulit magbayad ng cash on delivery. Maghanda kapag dumating ang rider.',
     },
+    followerMessage: {
+      title: '{{store}}: {{title}}',
+      body: '{{body}}',
+    },
     storyPosted: {
       title: '{{store}}',
       body: 'May bagong story! Panoorin bago mawala sa loob ng 24 oras.',

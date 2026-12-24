@@ -199,6 +199,30 @@ const actions: Record<string, (q: URLSearchParams) => Promise<string | null | un
     return e.id;
   },
   '/order': customerOrder,
+  /** `count` fixture customers follow the store; with view=1 each watches its live stories. */
+  '/followers': async (q) => {
+    const merchantId = q.get('id') ?? '';
+    const stories = q.get('view')
+      ? await app.db.story.findMany({
+          where: { merchantId, expiresAt: { gt: new Date() } },
+          select: { id: true },
+        })
+      : [];
+    for (let i = 0; i < Number(q.get('count') ?? 1); i += 1) {
+      const c = await fx.customer();
+      const call = async (method: 'PUT' | 'POST', url: string) => {
+        const res = await app.inject({
+          method,
+          url,
+          headers: { authorization: `Bearer ${c.token}` },
+        });
+        if (res.statusCode >= 300) throw new Error(`${url}: ${res.body}`);
+      };
+      await call('PUT', `/v1/stores/${merchantId}/follow`);
+      for (const s of stories) await call('POST', `/v1/stories/${s.id}/view`);
+    }
+    return 'ok';
+  },
   '/tag': async (q) => {
     const slug = q.get('slug') ?? '';
     const name = q.get('name') ?? '';

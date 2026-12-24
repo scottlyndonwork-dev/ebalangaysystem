@@ -3,7 +3,6 @@ import {
   type FeedStory,
   MAX_STORY_VIDEO_BYTES,
   type PublicStory,
-  SocketEvent,
   type Story,
 } from '@ebalangay/shared';
 import type { FastifyRequest } from 'fastify';
@@ -12,10 +11,10 @@ import { type Db, type Tx, withMerchantContext } from '../../db.js';
 import type { Prisma, Story as StoryRow } from '../../generated/prisma/client.js';
 import { writeAudit } from '../../lib/audit.js';
 import { AppError } from '../../lib/errors.js';
-import { writeEvent } from '../../lib/outbox.js';
 import { loadSettings } from '../../lib/settings.js';
 import type { Storage } from '../../lib/storage.js';
 import { assertOwnUploads } from '../../lib/upload.js';
+import { pushToFollowers } from '../follower-pushes/notify.js';
 import { publicKeyOf, STORY_TTL_MS } from './expiry.js';
 
 /** platform_settings, snake_case keys. */
@@ -29,9 +28,6 @@ export const DEFAULT_STORY_SETTINGS: z.infer<typeof storySettingsSchema> = {
   storyMaxLive: 20,
 };
 
-/** Recipients per outbox row, so one push job stays small. */
-const PUSH_CHUNK = 500;
-
 export const storyMediaPrefix = (merchantId: string) => `stories/${merchantId}`;
 
 const toPublicStory = (s: StoryRow): PublicStory => ({
@@ -44,7 +40,24 @@ const toPublicStory = (s: StoryRow): PublicStory => ({
   expiresAt: s.expiresAt.toISOString(),
   createdAt: s.createdAt.toISOString(),
 });
-export const toStory = (s: StoryRow): Story => ({ ...toPublicStory(s), viewCount: s.viewCount });
+export const toStory = (s: StoryRow, followerViewCount = 0): Story => ({
+  ...toPublicStory(s),
+  viewCount: s.viewCount,
+  followerViewCount,
+  notified: s.pushedAt !== null,
+});
+
+/** Viewers of each story who follow the store now. */
+async function followerViews(tx: Tx, merchantId: string, ids: string[]) {
+  if (!ids.length) return new Map<string, number>();
+  const rows = await tx.$queryRaw<{ story_id: string; n: number }[]>`
+    SELECT v.story_id, count(*)::int AS n
+    FROM story_views v
+    JOIN followers f ON f.user_id = v.user_id AND f.merchant_id = ${merchantId}::uuid
+    WHERE v.story_id = ANY(${ids}::uuid[])
+    GROUP BY v.story_id`;
+  return new Map(rows.map((r) => [r.story_id, r.n]));
+}
 
 /** The upload must be this store's, have arrived, and be what the story says it is. */
 async function assertMedia(storage: Storage, merchantId: string, input: CreateStoryInput) {
@@ -59,39 +72,6 @@ async function assertMedia(storage: Storage, merchantId: string, input: CreateSt
     throw new AppError('VALIDATION_FAILED', 'This file does not match the story type', {
       field: 'mediaFileKey',
     });
-  }
-}
-
-async function pushToFollowers(tx: Tx, story: StoryRow, storeName: string): Promise<void> {
-  let after: string | undefined;
-  for (;;) {
-    const rows = await tx.follower.findMany({
-      where: { merchantId: story.merchantId, ...(after ? { userId: { gt: after } } : {}) },
-      select: { userId: true },
-      orderBy: { userId: 'asc' },
-      take: PUSH_CHUNK,
-    });
-    if (rows.length) {
-      await writeEvent(tx, {
-        event: SocketEvent.NOTIFICATION_CREATED,
-        aggregateType: 'story',
-        aggregateId: story.id,
-        version: 0,
-        data: {},
-        rooms: [],
-        push: {
-          userIds: rows.map((r) => r.userId),
-          titleKey: 'notifications:storyPosted.title',
-          bodyKey: 'notifications:storyPosted.body',
-          params: { store: storeName },
-          category: 'promo',
-          app: 'customer',
-          dedupeKey: `story:${story.id}`,
-        },
-      });
-    }
-    after = rows.at(-1)?.userId;
-    if (rows.length < PUSH_CHUNK) return;
   }
 }
 
@@ -150,7 +130,18 @@ export async function createStory(
         expiresAt: new Date(now.getTime() + STORY_TTL_MS),
       },
     });
-    if (notify) await pushToFollowers(tx, story, store.name);
+    if (notify) {
+      await pushToFollowers(
+        tx,
+        merchantId,
+        { aggregateType: 'story', aggregateId: story.id },
+        {
+          titleKey: 'notifications:storyPosted.title',
+          bodyKey: 'notifications:storyPosted.body',
+          params: { store: store.name },
+        },
+      );
+    }
     await writeAudit(tx, req, {
       action: 'story.create',
       targetType: 'story',
@@ -214,14 +205,14 @@ function toPage<R extends { id: string }, T>(rows: R[], limit: number, map: (r: 
   };
 }
 
-export const merchantStories = async (db: Db, merchantId: string, q: PageQuery) =>
-  toPage(
-    await withMerchantContext(db, merchantId, (tx) =>
-      tx.story.findMany(livePage({ merchantId }, q)),
-    ),
-    q.limit,
-    toStory,
-  );
+export async function merchantStories(db: Db, merchantId: string, q: PageQuery) {
+  const { rows, reach } = await withMerchantContext(db, merchantId, async (tx) => {
+    const rows = await tx.story.findMany(livePage({ merchantId }, q));
+    const ids = rows.slice(0, q.limit).map((r) => r.id);
+    return { rows, reach: await followerViews(tx, merchantId, ids) };
+  });
+  return toPage(rows, q.limit, (s) => toStory(s, reach.get(s.id) ?? 0));
+}
 
 export const storeStories = async (db: Db, merchantId: string, q: PageQuery) =>
   toPage(

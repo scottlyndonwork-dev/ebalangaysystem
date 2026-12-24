@@ -8,6 +8,7 @@ import { type Ai, createAi } from './lib/ai.js';
 import { createSmsSender, type SmsSender } from './lib/sms.js';
 import { createStorage, DEV_UPLOADS_PATH, MemoryStorage, type Storage } from './lib/storage.js';
 import { devUploadRoutes } from './modules/dev-uploads.js';
+import { followerPushRoutes } from './modules/follower-pushes/routes.js';
 import { serializerCompiler, validatorCompiler } from './lib/zod-provider.js';
 import { adminRoutes } from './modules/admin/routes.js';
 import { authRoutes } from './modules/auth/routes.js';
@@ -170,6 +171,7 @@ export async function buildApp({
   await app.register(storeStoryRoutes, { prefix: '/v1/stores' });
   await app.register(feedRoutes, { prefix: '/v1/me' });
   await app.register(merchantStoryRoutes, { prefix: '/v1/merchants' });
+  await app.register(followerPushRoutes, { prefix: '/v1/merchants' });
   await app.register(searchRoutes, { prefix: '/v1/search' });
   await app.register(cartRoutes, { prefix: '/v1/carts' });
   await app.register(groupCartRoutes, { prefix: '/v1/group-carts' });
