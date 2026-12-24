@@ -35,12 +35,15 @@ export type DiscountProblem = 'name' | 'percent' | 'amount' | 'products' | 'wind
 
 const pad = (n: number) => String(n).padStart(2, '0');
 const timeOf = (minutes: number) => `${pad(Math.floor(minutes / 60))}:${pad(minutes % 60)}`;
-const manilaTime = (d: Date) => timeOf(minutesSinceManilaMidnight(d));
+export const manilaTime = (d: Date) => timeOf(minutesSinceManilaMidnight(d));
 export const MAX_PERCENT = MAX_DISCOUNT_BPS / 100;
 
 /** Starts at the next quarter hour and runs a week, to 11:59 PM. */
+export const nextQuarterHour = (now = new Date()) =>
+  new Date(Math.ceil(now.getTime() / 900_000) * 900_000);
+
 export function newDiscountForm(now = new Date()): DiscountForm {
-  const start = new Date(Math.ceil(now.getTime() / 900_000) * 900_000);
+  const start = nextQuarterHour(now);
   return {
     name: '',
     kind: 'percent',
@@ -72,7 +75,8 @@ export function discountForm(d: Discount): DiscountForm {
   };
 }
 
-const instant = (date: string, time: string): string | null => {
+/** A Manila date and time as an ISO instant, or null when either is not valid. */
+export const instant = (date: string, time: string): string | null => {
   try {
     return manilaWallTimeToUtc(date, time).toISOString();
   } catch {
@@ -135,3 +139,11 @@ export function discountChanges(
 }
 
 export const canChange = (status: DiscountStatus) => status === 'live' || status === 'scheduled';
+
+/** Whole or two-decimal percent as basis points, or null when not in [minBps, maxBps]. */
+export function parsePercent(text: string, minBps: number, maxBps: number): number | null {
+  const t = text.trim();
+  if (!/^\d+(\.\d{1,2})?$/.test(t)) return null;
+  const bps = Math.round(Number(t) * 100);
+  return bps >= minBps && bps <= maxBps ? bps : null;
+}

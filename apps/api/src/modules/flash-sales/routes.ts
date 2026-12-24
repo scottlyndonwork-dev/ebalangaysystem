@@ -39,10 +39,12 @@ import {
   statusWhere,
   stopSale,
   toFlashSale,
-  toMerchantFlashSale,
+  presentMerchantSale,
+  presentMerchantSales,
 } from './service.js';
 
 const tags = ['flash-sales'];
+
 const merchantParams = z.object({ merchantId: z.uuid() });
 const saleParams = merchantParams.extend({ saleId: z.uuid() });
 
@@ -147,8 +149,8 @@ export async function merchantFlashSaleRoutes(app: FastifyInstance): Promise<voi
       const { merchantId } = req.params;
       const { cursor, limit, status, scope } = req.query;
       const mine = { merchants: { some: { merchantId } } };
-      const rows = await withMerchantContext(app.db, merchantId, (tx) =>
-        tx.flashSaleEvent.findMany({
+      return withMerchantContext(app.db, merchantId, async (tx) => {
+        const rows = await tx.flashSaleEvent.findMany({
           where: {
             AND: [
               statusWhere(status),
@@ -165,10 +167,13 @@ export async function merchantFlashSaleRoutes(app: FastifyInstance): Promise<voi
           take: limit + 1,
           ...cursorArgs(cursor),
           include: merchantSaleInclude(merchantId),
-        }),
-      );
-      const page = pageOf(rows, limit);
-      return { items: page.items.map(toMerchantFlashSale), nextCursor: page.nextCursor };
+        });
+        const page = pageOf(rows, limit);
+        return {
+          items: await presentMerchantSales(tx, merchantId, page.items),
+          nextCursor: page.nextCursor,
+        };
+      });
     },
   );
 
@@ -211,14 +216,15 @@ export async function merchantFlashSaleRoutes(app: FastifyInstance): Promise<voi
           metadata: { startsAt: b.startsAt, endsAt: b.endsAt },
         });
         // A sale may start at once, so the "before it starts" rule can't apply to its first items.
-        return setSaleItems(tx, req, {
+        const saved = await setSaleItems(tx, req, {
           merchantId,
           eventId: e.id,
           items: { productIds: b.productIds, discountBps: b.discountBps },
           now: new Date(e.startsAt.getTime() - 1),
         });
+        return presentMerchantSale(tx, merchantId, saved);
       });
-      return reply.status(201).send(toMerchantFlashSale(sale));
+      return reply.status(201).send(sale);
     },
   );
 
@@ -236,10 +242,13 @@ export async function merchantFlashSaleRoutes(app: FastifyInstance): Promise<voi
     },
     async (req) => {
       const { merchantId, saleId } = req.params;
-      const sale = await withMerchantContext(app.db, merchantId, (tx) =>
-        setSaleItems(tx, req, { merchantId, eventId: saleId, items: req.body }),
+      return withMerchantContext(app.db, merchantId, async (tx) =>
+        presentMerchantSale(
+          tx,
+          merchantId,
+          await setSaleItems(tx, req, { merchantId, eventId: saleId, items: req.body }),
+        ),
       );
-      return toMerchantFlashSale(sale);
     },
   );
 
@@ -266,9 +275,9 @@ export async function merchantFlashSaleRoutes(app: FastifyInstance): Promise<voi
             merchantId,
           });
         }
-        return loadMerchantSale(tx, merchantId, saleId);
+        return presentMerchantSale(tx, merchantId, await loadMerchantSale(tx, merchantId, saleId));
       });
-      return toMerchantFlashSale(sale);
+      return sale;
     },
   );
 
@@ -282,9 +291,9 @@ export async function merchantFlashSaleRoutes(app: FastifyInstance): Promise<voi
       const { merchantId, saleId } = req.params;
       const sale = await withMerchantContext(app.db, merchantId, async (tx) => {
         await stopSale(tx, req, saleId, merchantId);
-        return loadMerchantSale(tx, merchantId, saleId);
+        return presentMerchantSale(tx, merchantId, await loadMerchantSale(tx, merchantId, saleId));
       });
-      return toMerchantFlashSale(sale);
+      return sale;
     },
   );
 }

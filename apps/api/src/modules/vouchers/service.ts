@@ -2,15 +2,17 @@ import type {
   adminCreateVoucherInputSchema,
   createVoucherInputSchema,
   CustomerVoucher,
+  MerchantVoucher,
   UpdateVoucherInput,
   Voucher,
   VoucherFunding,
   VoucherSegment,
+  VoucherStats,
 } from '@ebalangay/shared';
 import type { FastifyRequest } from 'fastify';
 import type { z } from 'zod';
 import type { Db, Tx } from '../../db.js';
-import type { Voucher as VoucherRow } from '../../generated/prisma/client.js';
+import { Prisma, type Voucher as VoucherRow } from '../../generated/prisma/client.js';
 import { writeAudit } from '../../lib/audit.js';
 import { AppError } from '../../lib/errors.js';
 import { isUniqueViolation } from '../orders/place.js';
@@ -47,6 +49,47 @@ export function toVoucher(v: VoucherRow): Voucher {
     };
   }
   return { ...base, discountType: 'free_delivery', maxDiscountCentavos };
+}
+
+const NO_USES: VoucherStats = { orders: 0, customers: 0, discountCentavos: 0, salesCentavos: 0 };
+
+/** A store's vouchers with their uses. A cancelled order deletes its redemption. */
+export async function presentMerchantVouchers(
+  db: Db | Tx,
+  rows: VoucherRow[],
+): Promise<MerchantVoucher[]> {
+  if (!rows.length) return [];
+  const ids = rows.map((v) => Prisma.sql`${v.id}::uuid`);
+  const uses = await db.$queryRaw<
+    { voucher_id: string; orders: bigint; customers: bigint; discount: bigint; sales: bigint }[]
+  >`
+    SELECT r.voucher_id, COUNT(*) AS orders, COUNT(DISTINCT r.user_id) AS customers,
+      SUM(r.discount_centavos) AS discount, SUM(o.subtotal_centavos) AS sales
+    FROM voucher_redemptions r
+    JOIN orders o ON o.id = r.order_id
+    WHERE r.voucher_id IN (${Prisma.join(ids)}) AND o.status <> 'cancelled'
+    GROUP BY r.voucher_id`;
+  const byId = new Map(
+    uses.map((u) => [
+      u.voucher_id,
+      {
+        orders: Number(u.orders),
+        customers: Number(u.customers),
+        discountCentavos: Number(u.discount),
+        salesCentavos: Number(u.sales),
+      },
+    ]),
+  );
+  return rows.map((v) => ({ ...toVoucher(v), stats: byId.get(v.id) ?? NO_USES }));
+}
+
+export async function presentMerchantVoucher(
+  db: Db | Tx,
+  row: VoucherRow,
+): Promise<MerchantVoucher> {
+  const [v] = await presentMerchantVouchers(db, [row]);
+  if (!v) throw new Error('unreachable');
+  return v;
 }
 
 type NewVoucher =

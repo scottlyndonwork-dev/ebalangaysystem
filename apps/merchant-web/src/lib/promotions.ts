@@ -1,6 +1,13 @@
-/** Tabs of the promotions page, in menu order; vouchers and sales join in later steps. */
-export const PROMOTION_TABS = ['discounts'] as const;
+/** Tabs of the promotions page, in menu order. */
+export const PROMOTION_TABS = ['discounts', 'vouchers', 'flashSales', 'events'] as const;
 export type PromotionTab = (typeof PROMOTION_TABS)[number];
 
+const SEGMENT: Record<PromotionTab, string> = {
+  discounts: '',
+  vouchers: '/vouchers',
+  flashSales: '/flash-sales',
+  events: '/events',
+};
+
 export const promotionsPath = (storeId: string, tab: PromotionTab): string =>
-  tab === 'discounts' ? `/s/${storeId}/promotions` : `/s/${storeId}/promotions/${tab}`;
+  `/s/${storeId}/promotions${SEGMENT[tab]}`;

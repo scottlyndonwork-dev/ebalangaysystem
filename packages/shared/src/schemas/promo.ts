@@ -90,10 +90,28 @@ export const updateVoucherInputSchema = z
   .refine((v) => Object.keys(v).length > 0, 'Nothing to change');
 export type UpdateVoucherInput = z.infer<typeof updateVoucherInputSchema>;
 
+/** Uses so far; a cancelled order gives its use back, so it never counts. */
+export const voucherStatsSchema = z.object({
+  orders: z.number().int(),
+  customers: z.number().int(),
+  /** What the store gave away. */
+  discountCentavos: nonNegativeCentavosSchema,
+  /** Item totals of those orders, before the voucher. */
+  salesCentavos: nonNegativeCentavosSchema,
+});
+export type VoucherStats = z.infer<typeof voucherStatsSchema>;
+/** GET /v1/merchants/:id/vouchers: a store's voucher with its uses. */
+export const merchantVoucherSchema = z.intersection(
+  voucherSchema,
+  z.object({ stats: voucherStatsSchema }),
+);
+export type MerchantVoucher = z.infer<typeof merchantVoucherSchema>;
+
 export const listVouchersQuerySchema = cursorPageQuerySchema.extend({
   cursor: idSchema.optional(),
   isActive: z.stringbool().optional(),
 });
+export type ListVouchersQuery = z.input<typeof listVouchersQuerySchema>;
 export const adminVouchersQuerySchema = listVouchersQuerySchema.extend({
   merchantId: idSchema.optional(),
   code: z.string().trim().toUpperCase().max(32).optional(),
@@ -133,6 +151,15 @@ export const flashSaleSchema = z.object({
 });
 export type FlashSale = z.infer<typeof flashSaleSchema>;
 
+/** Sales of items with a lower price; orders that are not cancelled. */
+export const priceCutStatsSchema = z.object({
+  orders: z.number().int(),
+  units: z.number().int(),
+  /** What customers saved: (normal price - price paid) x units. */
+  savedCentavos: nonNegativeCentavosSchema,
+});
+export type PriceCutStats = z.infer<typeof priceCutStatsSchema>;
+
 const saleDiscountSchema = z.number().int().min(100).max(9_000);
 /** What a store puts in a sale: one discount for all its items. The store pays for it. */
 export const flashSaleItemsInputSchema = z.object({
@@ -147,7 +174,16 @@ export type FlashSaleItemsInput = z.infer<typeof flashSaleItemsInputSchema>;
 
 export const merchantFlashSaleSchema = flashSaleSchema.extend({
   /** Null = the store hasn't joined. */
-  items: z.object({ productIds: z.array(idSchema), discountBps: z.number().int() }).nullable(),
+  items: z
+    .object({
+      productIds: z.array(idSchema),
+      discountBps: z.number().int(),
+      /** Those of productIds still in the catalog, with their names. */
+      products: z.array(z.object({ id: idSchema, name: z.string() })),
+    })
+    .nullable(),
+  /** This store's sales in it. */
+  stats: priceCutStatsSchema,
 });
 export type MerchantFlashSale = z.infer<typeof merchantFlashSaleSchema>;
 
@@ -180,6 +216,7 @@ export const merchantFlashSalesQuerySchema = cursorPageQuerySchema.extend({
   status: flashSaleStatusSchema.optional(),
   scope: z.enum(['own', 'platform']).optional(),
 });
+export type MerchantFlashSalesQuery = z.input<typeof merchantFlashSalesQuerySchema>;
 /** Without merchantId: platform sales only. */
 export const adminFlashSalesQuerySchema = cursorPageQuerySchema.extend({
   cursor: idSchema.optional(),
@@ -243,13 +280,7 @@ export const discountSchema = z.object({
   endsAt: timestampSchema,
   status: discountStatusSchema,
   createdAt: timestampSchema,
-  /** Orders that are not cancelled. */
-  stats: z.object({
-    orders: z.number().int(),
-    units: z.number().int(),
-    /** What customers saved: (normal price - price paid) x units. */
-    savedCentavos: nonNegativeCentavosSchema,
-  }),
+  stats: priceCutStatsSchema,
 });
 export type Discount = z.infer<typeof discountSchema>;
 

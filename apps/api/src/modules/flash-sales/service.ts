@@ -1,5 +1,6 @@
 import type {
   FlashSale,
+  PriceCutStats,
   FlashSaleItemsInput,
   FlashSaleStatus,
   MerchantFlashSale,
@@ -9,6 +10,7 @@ import type { Db, Tx } from '../../db.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { writeAudit } from '../../lib/audit.js';
 import { AppError } from '../../lib/errors.js';
+import { NO_STATS, namedProducts, priceCutStats, productNames } from '../discounts/service.js';
 
 type EventRow = Prisma.FlashSaleEventGetPayload<object>;
 
@@ -57,12 +59,53 @@ type MerchantEventRow = Prisma.FlashSaleEventGetPayload<{
   include: ReturnType<typeof merchantSaleInclude>;
 }>;
 
-export function toMerchantFlashSale(e: MerchantEventRow): MerchantFlashSale {
+export function toMerchantFlashSale(
+  e: MerchantEventRow,
+  extra: { stats?: PriceCutStats; names?: Map<string, string> } = {},
+): MerchantFlashSale {
   const mine = e.merchants[0];
   return {
     ...toFlashSale(e),
-    items: mine ? { productIds: mine.productIds, discountBps: mine.discountBps } : null,
+    items: mine
+      ? {
+          productIds: mine.productIds,
+          discountBps: mine.discountBps,
+          products: namedProducts(mine.productIds, extra.names ?? new Map()),
+        }
+      : null,
+    stats: extra.stats ?? NO_STATS,
   };
+}
+
+/** Sales as one store sees them: its items by name and its own sales. */
+export async function presentMerchantSales(
+  db: Db | Tx,
+  merchantId: string,
+  rows: MerchantEventRow[],
+): Promise<MerchantFlashSale[]> {
+  const joined = rows.filter((e) => e.merchants.length > 0);
+  // One after the other: inside a transaction they share a connection.
+  const stats = await priceCutStats(
+    db,
+    'flash_sale_event_id',
+    joined.map((e) => e.id),
+    merchantId,
+  );
+  const names = await productNames(
+    db,
+    joined.flatMap((e) => e.merchants[0]?.productIds ?? []),
+  );
+  return rows.map((e) => toMerchantFlashSale(e, { stats: stats.get(e.id), names }));
+}
+
+export async function presentMerchantSale(
+  db: Db | Tx,
+  merchantId: string,
+  row: MerchantEventRow,
+): Promise<MerchantFlashSale> {
+  const [sale] = await presentMerchantSales(db, merchantId, [row]);
+  if (!sale) throw new Error('unreachable');
+  return sale;
 }
 
 export async function loadMerchantSale(tx: Tx, merchantId: string, eventId: string) {

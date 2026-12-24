@@ -43,28 +43,51 @@ export function discountStatusWhere(
   }
 }
 
-const NO_STATS: Stats = { orders: 0, units: 0, savedCentavos: 0 };
+export const NO_STATS: Stats = { orders: 0, units: 0, savedCentavos: 0 };
 
-/** Sales per discount, leaving out cancelled orders. */
-export async function discountStats(db: Db | Tx, ids: string[]): Promise<Map<string, Stats>> {
+/** Sales per discount or flash sale, leaving out cancelled orders; one store's when given. */
+export async function priceCutStats(
+  db: Db | Tx,
+  column: 'discount_id' | 'flash_sale_event_id',
+  ids: string[],
+  merchantId?: string,
+): Promise<Map<string, Stats>> {
   if (!ids.length) return new Map();
-  const rows = await db.$queryRaw<
-    { discount_id: string; orders: bigint; units: bigint; saved: bigint }[]
-  >`
-    SELECT oi.discount_id, COUNT(DISTINCT oi.order_id) AS orders, SUM(oi.quantity) AS units,
+  const col = Prisma.raw(`oi.${column}`);
+  const rows = await db.$queryRaw<{ id: string; orders: bigint; units: bigint; saved: bigint }[]>`
+    SELECT ${col} AS id, COUNT(DISTINCT oi.order_id) AS orders, SUM(oi.quantity) AS units,
       SUM((oi.original_unit_price_centavos - oi.unit_price_centavos) * oi.quantity) AS saved
     FROM order_items oi
     JOIN orders o ON o.id = oi.order_id
-    WHERE oi.discount_id IN (${Prisma.join(ids.map((id) => Prisma.sql`${id}::uuid`))})
+    WHERE ${col} IN (${Prisma.join(ids.map((id) => Prisma.sql`${id}::uuid`))})
       AND o.status <> 'cancelled'
-    GROUP BY oi.discount_id`;
+      ${merchantId ? Prisma.sql`AND o.merchant_id = ${merchantId}::uuid` : Prisma.empty}
+    GROUP BY ${col}`;
   return new Map(
     rows.map((r) => [
-      r.discount_id,
+      r.id,
       { orders: Number(r.orders), units: Number(r.units), savedCentavos: Number(r.saved) },
     ]),
   );
 }
+
+/** Names of products still in the catalog. */
+export async function productNames(db: Db | Tx, ids: string[]): Promise<Map<string, string>> {
+  const unique = [...new Set(ids)];
+  const rows = unique.length
+    ? await db.product.findMany({
+        where: { id: { in: unique }, deletedAt: null },
+        select: { id: true, name: true },
+      })
+    : [];
+  return new Map(rows.map((p) => [p.id, p.name]));
+}
+
+export const namedProducts = (ids: string[], names: Map<string, string>) =>
+  ids.flatMap((id) => {
+    const name = names.get(id);
+    return name === undefined ? [] : [{ id, name }];
+  });
 
 export const toDiscount = (
   d: Row,
@@ -76,10 +99,7 @@ export const toDiscount = (
   name: d.name,
   scope: d.scope === 'products' ? 'products' : 'store',
   productIds: d.productIds,
-  products: d.productIds.flatMap((id) => {
-    const name = extra.names?.get(id);
-    return name === undefined ? [] : [{ id, name }];
-  }),
+  products: namedProducts(d.productIds, extra.names ?? new Map()),
   percentBps: d.percentBps,
   amountCentavos: d.amountCentavos === null ? null : Number(d.amountCentavos),
   startsAt: d.startsAt.toISOString(),
@@ -91,18 +111,15 @@ export const toDiscount = (
 
 /** Discounts with their sales and item names. */
 export async function presentDiscounts(tx: Db | Tx, rows: Row[]): Promise<Discount[]> {
-  const stats = await discountStats(
+  const stats = await priceCutStats(
     tx,
+    'discount_id',
     rows.map((d) => d.id),
   );
-  const ids = [...new Set(rows.flatMap((d) => d.productIds))];
-  const products = ids.length
-    ? await tx.product.findMany({
-        where: { id: { in: ids }, deletedAt: null },
-        select: { id: true, name: true },
-      })
-    : [];
-  const names = new Map(products.map((p) => [p.id, p.name]));
+  const names = await productNames(
+    tx,
+    rows.flatMap((d) => d.productIds),
+  );
   return rows.map((d) => toDiscount(d, { stats: stats.get(d.id), names }));
 }
 

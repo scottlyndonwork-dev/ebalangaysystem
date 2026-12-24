@@ -123,6 +123,17 @@ describe("a store's own sale", () => {
     expect(row.subtotalCentavos).toBe(18_998n);
     expect(row.discountCentavos).toBe(0n);
     expect(row.merchantNetCentavos).toBe(row.subtotalCentavos - row.commissionCentavos);
+
+    // The store sees its items by name and what customers saved: 2 x (11,499 - 9,499).
+    const list = await api()
+      .get(`${s.base}/flash-sales?scope=own`)
+      .set(bearer(s.owner))
+      .expect(200);
+    expect((list.body as { items: MerchantFlashSale[] }).items[0]).toMatchObject({
+      id: sale.id,
+      items: { products: [{ id: p.id, name: p.name }] },
+      stats: { orders: 1, units: 2, savedCentavos: 4_000 },
+    });
   });
 
   it('stops counting once ended, or when the clock runs out before the worker notices', async () => {
@@ -220,7 +231,11 @@ describe('a platform sale', () => {
     const sale = await platformSale();
     await join(s, sale.id, [p.id], 1_000).expect(400);
     const joined = (await join(s, sale.id, [p.id]).expect(200)).body as MerchantFlashSale;
-    expect(joined.items).toEqual({ productIds: [p.id], discountBps: 2_000 });
+    expect(joined.items).toEqual({
+      productIds: [p.id],
+      discountBps: 2_000,
+      products: [{ id: p.id, name: p.name }],
+    });
     const stores = await asAdmin('get', `/flash-sales/${sale.id}/stores`).expect(200);
     expect((stores.body as { items: { merchantId: string }[] }).items).toMatchObject([
       { merchantId: s.merchantId },

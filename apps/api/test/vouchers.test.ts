@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { Cart, CustomerVoucher, Order, Voucher } from '@ebalangay/shared';
+import type { Cart, CustomerVoucher, MerchantVoucher, Order, Voucher } from '@ebalangay/shared';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { bearer, fixtures, must } from './fixtures.js';
@@ -83,6 +83,24 @@ describe('store vouchers', () => {
     const o = (await place(c, cart.id).expect(201)).body as Order;
     const row = must(await db().order.findUnique({ where: { id: o.id } }));
     expect(row.merchantNetCentavos).toBe(row.subtotalCentavos - 2_000n - row.commissionCentavos);
+
+    // Uses show on the store's list; a cancelled order gives its use back.
+    const listed = async () => {
+      const res = await api().get(`${s.base}/vouchers`).set(bearer(s.owner)).expect(200);
+      return must((res.body as { items: MerchantVoucher[] }).items[0]);
+    };
+    expect((await listed()).stats).toEqual({
+      orders: 1,
+      customers: 1,
+      discountCentavos: 2_000,
+      salesCentavos: Number(row.subtotalCentavos),
+    });
+    await api()
+      .post(`/v1/orders/${o.id}/cancel`)
+      .set(bearer(c.token))
+      .send({ reason: 'Changed my mind', version: o.version })
+      .expect(200);
+    expect((await listed()).stats).toMatchObject({ orders: 0, discountCentavos: 0 });
   });
 
   it('need promos.manage, stay inside the store, and refuse a taken code', async () => {

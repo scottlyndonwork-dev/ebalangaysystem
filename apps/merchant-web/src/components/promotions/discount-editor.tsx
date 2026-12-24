@@ -2,9 +2,9 @@
 import { useApiClient } from '@ebalangay/api-client';
 import { useTranslation } from '@ebalangay/i18n/react';
 import type { Discount } from '@ebalangay/shared';
-import { Input, Label, MoneyInput, Select } from '@ebalangay/ui-web';
+import { Input, MoneyInput, Select } from '@ebalangay/ui-web';
 import { useMutation } from '@tanstack/react-query';
-import { type ReactNode, useState } from 'react';
+import { useState } from 'react';
 import { ActionDialog } from '@/components/action-dialog';
 import { ProductPicker } from '@/components/product-picker';
 import {
@@ -16,30 +16,7 @@ import {
   toDiscountInput,
 } from '@/lib/discounts';
 import { useErrorText } from '@/lib/use-error-text';
-
-function Field({
-  id,
-  label,
-  hint,
-  children,
-}: {
-  id: string;
-  label: string;
-  hint?: string;
-  children: ReactNode;
-}) {
-  return (
-    <div className="flex flex-col gap-1.5">
-      <Label htmlFor={id}>{label}</Label>
-      {children}
-      {hint ? (
-        <p id={`${id}-hint`} className="text-xs text-muted-foreground">
-          {hint}
-        </p>
-      ) : null}
-    </div>
-  );
-}
+import { Field } from './fields';
 
 /** Creates a discount, or edits `editing`. */
 export function DiscountEditor({

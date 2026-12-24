@@ -4,8 +4,8 @@ import {
   customerVoucherSchema,
   customerVouchersQuerySchema,
   listVouchersQuerySchema,
+  merchantVoucherSchema,
   updateVoucherInputSchema,
-  voucherSchema,
 } from '@ebalangay/shared';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -13,7 +13,13 @@ import { withMerchantContext } from '../../db.js';
 import type { ZodTypeProvider } from '../../lib/zod-provider.js';
 import { authOf, requireAuth, requireMerchantPermission } from '../../plugins/auth.js';
 import { cursorArgs, pageOf } from '../catalog/service.js';
-import { createVoucher, customerVouchers, toVoucher, updateVoucher } from './service.js';
+import {
+  createVoucher,
+  customerVouchers,
+  presentMerchantVoucher,
+  presentMerchantVouchers,
+  updateVoucher,
+} from './service.js';
 
 const tags = ['vouchers'];
 const merchantParams = z.object({ merchantId: z.uuid() });
@@ -46,23 +52,26 @@ export async function merchantVoucherRoutes(app: FastifyInstance): Promise<void>
         tags,
         params: merchantParams,
         querystring: listVouchersQuerySchema,
-        response: { 200: cursorPageSchema(voucherSchema) },
+        response: { 200: cursorPageSchema(merchantVoucherSchema) },
       },
       preHandler: requireMerchantPermission('promos.manage'),
     },
     async (req) => {
       const { merchantId } = req.params;
       const { cursor, limit, isActive } = req.query;
-      const rows = await withMerchantContext(app.db, merchantId, (tx) =>
-        tx.voucher.findMany({
+      return withMerchantContext(app.db, merchantId, async (tx) => {
+        const rows = await tx.voucher.findMany({
           where: { merchantId, funding: 'merchant', isActive },
           orderBy: { id: 'desc' },
           take: limit + 1,
           ...cursorArgs(cursor),
-        }),
-      );
-      const page = pageOf(rows, limit);
-      return { items: page.items.map(toVoucher), nextCursor: page.nextCursor };
+        });
+        const page = pageOf(rows, limit);
+        return {
+          items: await presentMerchantVouchers(tx, page.items),
+          nextCursor: page.nextCursor,
+        };
+      });
     },
   );
 
@@ -73,16 +82,17 @@ export async function merchantVoucherRoutes(app: FastifyInstance): Promise<void>
         tags,
         params: merchantParams,
         body: createVoucherInputSchema,
-        response: { 201: voucherSchema },
+        response: { 201: merchantVoucherSchema },
       },
       preHandler: requireMerchantPermission('promos.manage'),
     },
     async (req, reply) => {
       const { merchantId } = req.params;
-      const v = await withMerchantContext(app.db, merchantId, (tx) =>
-        createVoucher(tx, req, req.body, { funding: 'merchant', merchantId }),
-      );
-      return reply.status(201).send(toVoucher(v));
+      const v = await withMerchantContext(app.db, merchantId, async (tx) => {
+        const row = await createVoucher(tx, req, req.body, { funding: 'merchant', merchantId });
+        return presentMerchantVoucher(tx, row);
+      });
+      return reply.status(201).send(v);
     },
   );
 
@@ -93,16 +103,18 @@ export async function merchantVoucherRoutes(app: FastifyInstance): Promise<void>
         tags,
         params: merchantParams.extend({ voucherId: z.uuid() }),
         body: updateVoucherInputSchema,
-        response: { 200: voucherSchema },
+        response: { 200: merchantVoucherSchema },
       },
       preHandler: requireMerchantPermission('promos.manage'),
     },
     async (req) => {
       const { merchantId, voucherId } = req.params;
-      const v = await withMerchantContext(app.db, merchantId, (tx) =>
-        updateVoucher(tx, req, voucherId, req.body, { merchantId, funding: 'merchant' }),
+      return withMerchantContext(app.db, merchantId, async (tx) =>
+        presentMerchantVoucher(
+          tx,
+          await updateVoucher(tx, req, voucherId, req.body, { merchantId, funding: 'merchant' }),
+        ),
       );
-      return toVoucher(v);
     },
   );
 }

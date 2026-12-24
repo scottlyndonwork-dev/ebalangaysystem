@@ -183,6 +183,21 @@ const actions: Record<string, (q: URLSearchParams) => Promise<string | null | un
     return 'ok';
   },
   '/wholesale-order': wholesaleOrder,
+  /** A platform flash sale starting in 2 h (join by 1 h), returning its id. */
+  '/platform-sale': async (q) => {
+    const hour = 3_600_000;
+    const now = Date.now();
+    const e = await app.db.flashSaleEvent.create({
+      data: {
+        name: q.get('name') ?? 'Payday sale',
+        startsAt: new Date(now + 2 * hour),
+        endsAt: new Date(now + 4 * hour),
+        joinBy: new Date(now + hour),
+        minDiscountBps: Number(q.get('minDiscountBps') ?? 1_500),
+      },
+    });
+    return e.id;
+  },
   '/order': customerOrder,
   '/tag': async (q) => {
     const slug = q.get('slug') ?? '';

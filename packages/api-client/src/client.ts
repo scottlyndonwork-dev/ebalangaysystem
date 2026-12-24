@@ -1,4 +1,14 @@
 import {
+  type CreateStoreFlashSaleInput,
+  type CreateVoucherInput,
+  type FlashSaleItemsInput,
+  type ListVouchersQuery,
+  type MerchantFlashSale,
+  merchantFlashSaleSchema,
+  type MerchantFlashSalesQuery,
+  type MerchantVoucher,
+  merchantVoucherSchema,
+  type UpdateVoucherInput,
   type AcceptOrderInput,
   type BlockCustomerInput,
   type ChatQuery,
@@ -193,6 +203,14 @@ export type CustomerFilters = Omit<StoreCustomersQuery, 'limit'> & { limit?: num
 const customerPageSchema = cursorPageSchema(storeCustomerSchema);
 export type DiscountFilters = Omit<MerchantDiscountsQuery, 'limit'> & { limit?: number };
 const discountPageSchema = cursorPageSchema(discountSchema);
+/** GET .../vouchers, with a real boolean. */
+export type VoucherFilters = Omit<ListVouchersQuery, 'limit' | 'isActive'> & {
+  limit?: number;
+  isActive?: boolean;
+};
+const voucherPageSchema = cursorPageSchema(merchantVoucherSchema);
+export type FlashSaleFilters = Omit<MerchantFlashSalesQuery, 'limit'> & { limit?: number };
+const flashSalePageSchema = cursorPageSchema(merchantFlashSaleSchema);
 /** GET .../reviews, with real booleans. */
 export type ReviewFilters = Omit<
   MerchantReviewsQuery,
@@ -853,6 +871,72 @@ export function createApiClient(options: ApiClientOptions) {
       end: (merchantId: string, id: string): Promise<Discount> =>
         post(`${merchantPath(merchantId)}/discounts/${encodeURIComponent(id)}/end`, undefined, {
           schema: discountSchema,
+        }),
+    },
+    /** Codes a store gives out; the store pays for the discount. */
+    vouchers: {
+      /** Newest first, with uses so far. */
+      list: (
+        merchantId: string,
+        query: VoucherFilters = {},
+        signal?: AbortSignal,
+      ): Promise<CursorPage<MerchantVoucher>> =>
+        get(`${merchantPath(merchantId)}/vouchers`, {
+          query,
+          schema: voucherPageSchema,
+          signal,
+        }),
+      create: (merchantId: string, input: CreateVoucherInput): Promise<MerchantVoucher> =>
+        post(`${merchantPath(merchantId)}/vouchers`, input, { schema: merchantVoucherSchema }),
+      /** The discount itself never changes; isActive pauses or resumes it. */
+      update: (
+        merchantId: string,
+        id: string,
+        input: UpdateVoucherInput,
+      ): Promise<MerchantVoucher> =>
+        request('PATCH', `${merchantPath(merchantId)}/vouchers/${encodeURIComponent(id)}`, {
+          body: input,
+          schema: merchantVoucherSchema,
+        }),
+    },
+    /** The store's own flash sales and the platform's sales it may join. */
+    flashSales: {
+      /** Newest first; scope own = the store's, platform = invitations. */
+      list: (
+        merchantId: string,
+        query: FlashSaleFilters = {},
+        signal?: AbortSignal,
+      ): Promise<CursorPage<MerchantFlashSale>> =>
+        get(`${merchantPath(merchantId)}/flash-sales`, {
+          query,
+          schema: flashSalePageSchema,
+          signal,
+        }),
+      create: (merchantId: string, input: CreateStoreFlashSaleInput): Promise<MerchantFlashSale> =>
+        post(`${merchantPath(merchantId)}/flash-sales`, input, {
+          schema: merchantFlashSaleSchema,
+        }),
+      /** Joins a platform sale, or changes the items before the deadline. */
+      setItems: (
+        merchantId: string,
+        id: string,
+        input: FlashSaleItemsInput,
+      ): Promise<MerchantFlashSale> =>
+        request('PUT', `${merchantPath(merchantId)}/flash-sales/${encodeURIComponent(id)}/items`, {
+          body: input,
+          schema: merchantFlashSaleSchema,
+        }),
+      /** Leaves a platform sale. */
+      leave: (merchantId: string, id: string): Promise<MerchantFlashSale> =>
+        request(
+          'DELETE',
+          `${merchantPath(merchantId)}/flash-sales/${encodeURIComponent(id)}/items`,
+          { schema: merchantFlashSaleSchema },
+        ),
+      /** Ends the store's own running sale now, or cancels one that has not started. */
+      end: (merchantId: string, id: string): Promise<MerchantFlashSale> =>
+        post(`${merchantPath(merchantId)}/flash-sales/${encodeURIComponent(id)}/end`, undefined, {
+          schema: merchantFlashSaleSchema,
         }),
     },
     /** A store's reviews, as its staff see them. */
