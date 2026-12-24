@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { applyBasisPoints, type Centavos, subtractCentavos } from '../money.js';
 import { voucherSegmentSchema } from '../enums.js';
 import { nearSchema } from './browse.js';
 import {
@@ -199,3 +200,108 @@ export const flashSaleStoreSchema = z.object({
   joinedAt: timestampSchema,
 });
 export type FlashSaleStore = z.infer<typeof flashSaleStoreSchema>;
+
+// ------------------------------------------------------------------ store discounts
+
+export const discountStatusSchema = flashSaleStatusSchema;
+export type DiscountStatus = FlashSaleStatus;
+/** store = every item; products = the chosen ones. */
+export const discountScopeSchema = z.enum(['store', 'products']);
+export type DiscountScope = z.infer<typeof discountScopeSchema>;
+
+/** No price cut takes more than this off an item, so nothing ends up free. */
+export const MAX_DISCOUNT_BPS = 9_000;
+export const MAX_DISCOUNT_PRODUCTS = 200;
+
+/**
+ * Unit price after a store discount. Add-ons keep their price; a fixed amount never takes more
+ * than MAX_DISCOUNT_BPS off.
+ */
+export function storeDiscountPrice(
+  price: Centavos,
+  d: { percentBps: number | null; amountCentavos: Centavos | null },
+): Centavos {
+  const cap = applyBasisPoints(price, MAX_DISCOUNT_BPS);
+  const off =
+    d.percentBps !== null ? applyBasisPoints(price, d.percentBps) : (d.amountCentavos ?? 0);
+  return Math.max(0, subtractCentavos(price, Math.min(off, cap)));
+}
+
+export const discountSchema = z.object({
+  id: idSchema,
+  merchantId: idSchema,
+  name: z.string(),
+  scope: discountScopeSchema,
+  /** Empty for scope = store. */
+  productIds: z.array(idSchema),
+  /** Those of productIds still in the catalog, with their names. */
+  products: z.array(z.object({ id: idSchema, name: z.string() })),
+  /** Exactly one of these is set. */
+  percentBps: z.number().int().nullable(),
+  amountCentavos: nonNegativeCentavosSchema.nullable(),
+  startsAt: timestampSchema,
+  endsAt: timestampSchema,
+  status: discountStatusSchema,
+  createdAt: timestampSchema,
+  /** Orders that are not cancelled. */
+  stats: z.object({
+    orders: z.number().int(),
+    units: z.number().int(),
+    /** What customers saved: (normal price - price paid) x units. */
+    savedCentavos: nonNegativeCentavosSchema,
+  }),
+});
+export type Discount = z.infer<typeof discountSchema>;
+
+const discountFields = z.object({
+  name: z.string().trim().min(3).max(80),
+  scope: discountScopeSchema,
+  productIds: z
+    .array(idSchema)
+    .max(MAX_DISCOUNT_PRODUCTS)
+    .refine((ids) => new Set(ids).size === ids.length, 'Duplicate item'),
+  percentBps: z.number().int().min(100).max(MAX_DISCOUNT_BPS).nullable(),
+  amountCentavos: positiveCentavos.nullable(),
+  startsAt: timestampSchema,
+  endsAt: timestampSchema,
+});
+export type DiscountFields = z.infer<typeof discountFields>;
+
+/** Rules on a whole discount; the API runs them again on an edit merged with what is stored. */
+export function discountIssues(v: DiscountFields): { path: string; message: string }[] {
+  const out: { path: string; message: string }[] = [];
+  if ((v.percentBps === null) === (v.amountCentavos === null)) {
+    out.push({ path: 'percentBps', message: 'Give a percentage or an amount' });
+  }
+  if (v.scope === 'products' && v.productIds.length === 0) {
+    out.push({ path: 'productIds', message: 'Pick at least one item' });
+  }
+  if (v.scope === 'store' && v.productIds.length > 0) {
+    out.push({ path: 'productIds', message: 'A store-wide discount has no item list' });
+  }
+  if (!validWindow(v)) out.push({ path: 'endsAt', message: WINDOW_MESSAGE.message });
+  return out;
+}
+
+export const createDiscountInputSchema = discountFields
+  .extend({
+    productIds: discountFields.shape.productIds.default([]),
+    percentBps: discountFields.shape.percentBps.default(null),
+    amountCentavos: discountFields.shape.amountCentavos.default(null),
+  })
+  .superRefine((v, ctx) => {
+    for (const i of discountIssues(v)) ctx.addIssue({ code: 'custom', ...i, path: [i.path] });
+  });
+export type CreateDiscountInput = z.input<typeof createDiscountInputSchema>;
+
+/** Before it starts anything can change; once live only the name and the end. */
+export const updateDiscountInputSchema = discountFields
+  .partial()
+  .refine((v) => Object.keys(v).length > 0, 'Nothing to change');
+export type UpdateDiscountInput = z.infer<typeof updateDiscountInputSchema>;
+
+export const merchantDiscountsQuerySchema = cursorPageQuerySchema.extend({
+  cursor: idSchema.optional(),
+  status: discountStatusSchema.optional(),
+});
+export type MerchantDiscountsQuery = z.input<typeof merchantDiscountsQuerySchema>;

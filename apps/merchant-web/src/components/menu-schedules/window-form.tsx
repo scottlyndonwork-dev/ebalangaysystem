@@ -21,6 +21,7 @@ import {
 import { useId } from 'react';
 import { useWatch } from 'react-hook-form';
 import { AppForm } from '@/components/app-form';
+import { ProductPicker } from '@/components/product-picker';
 import { SaveRow } from '@/components/save-row';
 import { categoryTree } from '@/lib/catalog';
 import { DAY_ORDER } from '@/lib/hours';
@@ -34,7 +35,6 @@ import {
   type WindowProblem,
 } from '@/lib/menu-schedules';
 import { useSave } from '@/lib/use-save';
-import { ProductPicker } from './product-picker';
 
 /** Adds a window, or changes the one made of `replaces`. */
 export function WindowForm({

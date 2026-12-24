@@ -12,7 +12,13 @@ import { Prisma } from '../../generated/prisma/client.js';
 import { AppError } from '../../lib/errors.js';
 import { withSubcategories } from '../catalog/menu-cache.js';
 import { type ProductRow, sellsWholesale, toProduct } from '../catalog/service.js';
-import { type FlashDiscount, flashPrice } from '../flash-sales/pricing.js';
+import {
+  type BestCut,
+  bestCut,
+  type PriceCuts,
+  type StoreDiscountCut,
+} from '../pricing/price-cuts.js';
+import type { FlashDiscount } from '../flash-sales/pricing.js';
 import { availabilityOf, profileInclude, type MerchantWithProfile } from '../merchants/service.js';
 import type { StoreDeliveryEstimate } from '../pricing/context.js';
 
@@ -248,9 +254,33 @@ export async function loadSchedules(db: Db | Tx, merchantIds: string[]) {
   return (merchantId: string) => by.get(merchantId) ?? [];
 }
 
-export function toPublicProduct(row: ProductRow, flash: FlashDiscount | null): PublicProduct {
+type Cut = BestCut<FlashDiscount, StoreDiscountCut> | null;
+/** What a customer sees about the cut that sets the sale price. */
+const cutLabels = (cut: Cut) => ({
+  flashSale: cut?.flash
+    ? {
+        id: cut.flash.eventId,
+        name: cut.flash.name,
+        discountBps: cut.flash.discountBps,
+        endsAt: cut.flash.endsAt.toISOString(),
+      }
+    : null,
+  storeDiscount: cut?.discount
+    ? {
+        id: cut.discount.discountId,
+        name: cut.discount.name,
+        percentBps: cut.discount.percentBps,
+        amountCentavos: cut.discount.amountCentavos,
+        endsAt: cut.discount.endsAt.toISOString(),
+      }
+    : null,
+});
+
+export function toPublicProduct(row: ProductRow, cuts: PriceCuts): PublicProduct {
   const p = toProduct(row);
-  const sale = (price: number) => (flash ? flashPrice(price, flash.discountBps) : null);
+  const cutAt = (price: number): Cut => bestCut(price, cuts.flash, cuts.discounts);
+  const sale = (price: number) => cutAt(price)?.price ?? null;
+  const baseCut = cutAt(p.basePriceCentavos);
   const isLowStock = p.stock ? p.stock.isLow && !p.stock.isSoldOut : false;
   return {
     id: p.id,
@@ -260,13 +290,8 @@ export function toPublicProduct(row: ProductRow, flash: FlashDiscount | null): P
     description: p.description,
     images: p.images,
     basePriceCentavos: p.basePriceCentavos,
-    salePriceCentavos: sale(p.basePriceCentavos),
-    flashSale: flash && {
-      id: flash.eventId,
-      name: flash.name,
-      discountBps: flash.discountBps,
-      endsAt: flash.endsAt.toISOString(),
-    },
+    salePriceCentavos: baseCut?.price ?? null,
+    ...cutLabels(baseCut),
     compareAtPriceCentavos: p.compareAtPriceCentavos,
     dietaryTags: p.dietaryTags,
     isFeatured: p.isFeatured,
@@ -288,12 +313,13 @@ export function toPublicProduct(row: ProductRow, flash: FlashDiscount | null): P
   };
 }
 
-export function toCard(row: ProductRow, flash: FlashDiscount | null): ProductCard {
-  const p = toPublicProduct(row, flash);
+export function toCard(row: ProductRow, cuts: PriceCuts): ProductCard {
+  const p = toPublicProduct(row, cuts);
   const prices = p.variants
     .filter((v) => v.isAvailable && !v.isSoldOut)
     .map((v) => v.priceCentavos);
   const fromPriceCentavos = prices.length ? Math.min(...prices) : p.basePriceCentavos;
+  const fromCut = bestCut(fromPriceCentavos, cuts.flash, cuts.discounts);
   return {
     id: p.id,
     merchantId: p.merchantId,
@@ -302,8 +328,8 @@ export function toCard(row: ProductRow, flash: FlashDiscount | null): ProductCar
     description: p.description,
     imageUrl: p.images[0]?.thumbUrl ?? null,
     fromPriceCentavos,
-    salePriceCentavos: flash ? flashPrice(fromPriceCentavos, flash.discountBps) : null,
-    flashSale: p.flashSale,
+    salePriceCentavos: fromCut?.price ?? null,
+    ...cutLabels(fromCut),
     compareAtPriceCentavos: p.compareAtPriceCentavos,
     dietaryTags: p.dietaryTags,
     isFeatured: p.isFeatured,

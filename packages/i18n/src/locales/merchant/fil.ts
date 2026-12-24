@@ -3,6 +3,7 @@ import { inventoryFil } from './inventory.js';
 import { schedulesFil } from './schedules.js';
 import { wholesaleFil } from './wholesale.js';
 import { customersFil, reviewsFil } from './customers.js';
+import { promotionsFil } from './promotions.js';
 import { ordersFil } from './orders.js';
 
 export const merchantFil = {
@@ -420,6 +421,7 @@ export const merchantFil = {
   wholesale: wholesaleFil,
   orders: ordersFil,
   customers: customersFil,
+  promotions: promotionsFil,
   reviews: reviewsFil,
   staff: {
     menu: 'Mga pahina ng tauhan',

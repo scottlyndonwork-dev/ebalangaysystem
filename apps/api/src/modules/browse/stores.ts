@@ -28,7 +28,7 @@ import type { ZodTypeProvider } from '../../lib/zod-provider.js';
 import { sessionUserId } from '../../plugins/auth.js';
 import { isWholesaleBuyer } from '../carts/quote.js';
 import { productInclude } from '../catalog/service.js';
-import { loadFlashDiscounts } from '../flash-sales/pricing.js';
+import { loadPriceCuts } from '../pricing/price-cuts.js';
 import { holidayOf } from '../merchants/service.js';
 import {
   estimateStoreDelivery,
@@ -340,7 +340,7 @@ export async function browseStoreRoutes(app: FastifyInstance): Promise<void> {
       const now = new Date();
       await assertActiveStore(app.db, merchantId);
       const schedulesOf = await cachedSchedules(app.db, app.redis, [merchantId], req.log);
-      const flashOf = await loadFlashDiscounts(app.db, [merchantId], now);
+      const cutsOf = await loadPriceCuts(app.db, [merchantId], now);
       const where: Prisma.ProductWhereInput = {
         AND: [
           await liveProductWhere(app.db, merchantId, req),
@@ -372,7 +372,7 @@ export async function browseStoreRoutes(app: FastifyInstance): Promise<void> {
         map: async (rows) =>
           rows.map((p) => {
             if (!isVisibleOnMenu(p, schedulesOf(merchantId), now)) return null;
-            const card = toCard(p, flashOf(p.id));
+            const card = toCard(p, cutsOf(p));
             return q.inStock && card.isSoldOut ? null : card;
           }),
       });
@@ -404,8 +404,8 @@ export async function browseStoreRoutes(app: FastifyInstance): Promise<void> {
       if (!p || !isVisibleOnMenu(p, schedulesOf(merchantId), new Date())) {
         throw new AppError('NOT_FOUND', 'Product not found');
       }
-      const flashOf = await loadFlashDiscounts(app.db, [merchantId], new Date());
-      return toPublicProduct(p, flashOf(p.id));
+      const cutsOf = await loadPriceCuts(app.db, [merchantId], new Date());
+      return toPublicProduct(p, cutsOf(p));
     },
   );
 }

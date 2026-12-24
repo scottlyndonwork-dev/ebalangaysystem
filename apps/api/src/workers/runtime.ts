@@ -8,6 +8,7 @@ import { refreshAnalyticsViews } from '../modules/analytics/refresh.js';
 import { rebuildForecasts } from '../modules/catalog/forecast.js';
 import { menuBoundaryTick } from '../modules/catalog/menu-cache.js';
 import { dispatchTick } from '../modules/dispatch/engine.js';
+import { discountTick } from '../modules/discounts/service.js';
 import { flashSaleTick } from '../modules/flash-sales/service.js';
 import { checkLedger } from '../modules/ledger/verify.js';
 import { evaluateVerifiedBadges } from '../modules/merchants/verified-badge.js';
@@ -185,8 +186,11 @@ export async function startWorkers(deps: WorkerDeps): Promise<WorkerRuntime> {
           return runSubscriptions({ db, log });
         case ScheduledJob.EXPIRE_STORIES:
           return expireStories({ db, storage: deps.storage, log });
-        case ScheduledJob.FLASH_SALES:
-          return flashSaleTick(db);
+        case ScheduledJob.FLASH_SALES: {
+          // Store discounts move along on the same minute.
+          const flash = await flashSaleTick(db);
+          return { ...flash, discounts: await discountTick(db) };
+        }
         case ScheduledJob.REFERRAL_REWARDS:
           return payReferrals({ db, log });
         case ScheduledJob.MENU_BOUNDARIES:

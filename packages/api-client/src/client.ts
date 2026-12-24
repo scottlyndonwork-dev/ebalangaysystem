@@ -2,6 +2,11 @@ import {
   type AcceptOrderInput,
   type BlockCustomerInput,
   type ChatQuery,
+  type CreateDiscountInput,
+  type Discount,
+  discountSchema,
+  type MerchantDiscountsQuery,
+  type UpdateDiscountInput,
   type CustomerBlock,
   customerBlockSchema,
   type ExportOrdersQuery,
@@ -186,6 +191,8 @@ export type ChatFilters = Omit<ChatQuery, 'limit'> & { limit?: number };
 const chatPageSchema = cursorPageSchema(orderChatMessageSchema);
 export type CustomerFilters = Omit<StoreCustomersQuery, 'limit'> & { limit?: number };
 const customerPageSchema = cursorPageSchema(storeCustomerSchema);
+export type DiscountFilters = Omit<MerchantDiscountsQuery, 'limit'> & { limit?: number };
+const discountPageSchema = cursorPageSchema(discountSchema);
 /** GET .../reviews, with real booleans. */
 export type ReviewFilters = Omit<
   MerchantReviewsQuery,
@@ -820,6 +827,33 @@ export function createApiClient(options: ApiClientOptions) {
           'DELETE',
           `${merchantPath(merchantId)}/customer-blocks/${encodeURIComponent(userId)}`,
         ).then(() => undefined),
+    },
+    /** A store's own price cuts. */
+    discounts: {
+      /** Newest first, with sales so far. */
+      list: (
+        merchantId: string,
+        query: DiscountFilters = {},
+        signal?: AbortSignal,
+      ): Promise<CursorPage<Discount>> =>
+        get(`${merchantPath(merchantId)}/discounts`, {
+          query,
+          schema: discountPageSchema,
+          signal,
+        }),
+      create: (merchantId: string, input: CreateDiscountInput): Promise<Discount> =>
+        post(`${merchantPath(merchantId)}/discounts`, input, { schema: discountSchema }),
+      /** Before it starts anything can change; once live only the name and the end. */
+      update: (merchantId: string, id: string, input: UpdateDiscountInput): Promise<Discount> =>
+        request('PATCH', `${merchantPath(merchantId)}/discounts/${encodeURIComponent(id)}`, {
+          body: input,
+          schema: discountSchema,
+        }),
+      /** Ends a running discount now, or cancels one that has not started. */
+      end: (merchantId: string, id: string): Promise<Discount> =>
+        post(`${merchantPath(merchantId)}/discounts/${encodeURIComponent(id)}/end`, undefined, {
+          schema: discountSchema,
+        }),
     },
     /** A store's reviews, as its staff see them. */
     merchantReviews: {

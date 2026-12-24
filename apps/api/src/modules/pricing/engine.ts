@@ -14,7 +14,7 @@ import {
   multiplyCentavos,
   subtractCentavos,
 } from '@ebalangay/shared';
-import { flashPrice } from '../flash-sales/pricing.js';
+import { bestCut } from './price-cuts.js';
 import type { PricingSettings } from './settings.js';
 
 export interface WholesaleTier {
@@ -34,6 +34,12 @@ export interface PricingLineInput {
   wholesaleTiers?: readonly WholesaleTier[];
   /** Running flash sale on the item; add-ons keep their price. */
   flash?: { eventId: string; discountBps: number } | null;
+  /** Running store discounts on the item; the best one counts, never with the flash sale. */
+  discounts?: readonly {
+    discountId: string;
+    percentBps: number | null;
+    amountCentavos: Centavos | null;
+  }[];
 }
 
 export interface DeliveryFeeTier {
@@ -140,6 +146,8 @@ export interface PricedLine {
   isWholesale: boolean;
   /** Set only when the flash price was used. */
   flash: { eventId: string; originalUnitPriceCentavos: Centavos } | null;
+  /** Set only when a store discount set the price. */
+  discount: { discountId: string; originalUnitPriceCentavos: Centavos } | null;
 }
 
 export interface PriceQuote {
@@ -201,20 +209,23 @@ export function priceLine(line: PricingLineInput, wholesaleEligible: boolean): P
   const base = wholesale ?? line.unitPriceCentavos;
   const withAddOns = (price: Centavos) =>
     Math.max(0, addCentavos(price, ...line.modifierDeltasCentavos));
-  // Sale and wholesale prices don't add up: the buyer gets the lower one.
-  const sale = line.flash
-    ? flashPrice(line.unitPriceCentavos, line.flash.discountBps)
-    : Number.POSITIVE_INFINITY;
-  const onSale = sale < base;
-  const unit = withAddOns(onSale ? sale : base);
+  // Sale, discount and wholesale prices don't add up: the buyer gets the lowest one.
+  const cut = bestCut(line.unitPriceCentavos, line.flash, line.discounts);
+  const onSale = cut !== null && cut.price < base;
+  const unit = withAddOns(onSale ? cut.price : base);
+  const original = withAddOns(base);
   return {
     key: line.key,
     unitPriceCentavos: unit,
     lineTotalCentavos: multiplyCentavos(unit, line.quantity),
     isWholesale: wholesale !== null,
     flash:
-      line.flash && onSale
-        ? { eventId: line.flash.eventId, originalUnitPriceCentavos: withAddOns(base) }
+      onSale && cut.flash
+        ? { eventId: cut.flash.eventId, originalUnitPriceCentavos: original }
+        : null,
+    discount:
+      onSale && cut.discount
+        ? { discountId: cut.discount.discountId, originalUnitPriceCentavos: original }
         : null,
   };
 }

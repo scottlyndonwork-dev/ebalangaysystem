@@ -18,10 +18,13 @@ export function ProductPicker({
   storeId,
   value,
   onChange,
+  label,
 }: {
   storeId: string;
   value: readonly Item[];
   onChange: (value: Item[]) => void;
+  /** Defaults to "Single products". */
+  label?: string;
 }) {
   const { t } = useTranslation('merchant');
   const api = useApiClient();
@@ -42,7 +45,7 @@ export function ProductPicker({
 
   return (
     <div className="flex flex-col gap-2">
-      <Label htmlFor={id}>{t('schedules.products.label')}</Label>
+      <Label htmlFor={id}>{label ?? t('schedules.products.label')}</Label>
       {value.length ? (
         <ul aria-label={t('schedules.products.chosen')} className="flex flex-wrap gap-2">
           {value.map((p) => (
@@ -73,7 +76,7 @@ export function ProductPicker({
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
             if (e.key !== 'Enter') return;
-            // Enter would save the whole window.
+            // Enter would submit the whole form.
             e.preventDefault();
             find();
           }}

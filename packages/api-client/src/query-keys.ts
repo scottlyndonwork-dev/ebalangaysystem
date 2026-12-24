@@ -31,6 +31,8 @@ export const queryKeys = {
       [...root, 'merchants', 'detail', id, 'customers', filters] as const,
     reviews: (id: string, filters: Filters = {}) =>
       [...root, 'merchants', 'detail', id, 'reviews', filters] as const,
+    discounts: (id: string, filters: Filters = {}) =>
+      [...root, 'merchants', 'detail', id, 'discounts', filters] as const,
   },
   products: {
     all: () => [...root, 'products'] as const,

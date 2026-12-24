@@ -3,6 +3,7 @@ import {
   baseDeliveryFee,
   cancellationCompensation,
   deliveryFee,
+  priceLine,
   priceOrder,
   type PricingInput,
   serviceFee,
@@ -138,6 +139,41 @@ describe('lines', () => {
     expect(ws.subtotalCentavos).toBe(40_000);
     const below = priceOrder(input({ lines: [{ ...line, quantity: 5 }], buyer }));
     expect(below.isWholesale).toBe(false);
+  });
+
+  it('price cuts never add up: lowest of wholesale, flash sale and store discounts', () => {
+    const base = {
+      key: 'c',
+      unitPriceCentavos: 1_000,
+      modifierDeltasCentavos: [200],
+      quantity: 2,
+      wholesaleTiers: [{ minQty: 2, unitPriceCentavos: 750 }],
+    };
+    const pct = { discountId: 'd1', percentBps: 1_500, amountCentavos: null };
+    const fixed = { discountId: 'd2', percentBps: null, amountCentavos: 300 };
+    // Add-ons keep their price; the best discount wins.
+    expect(priceLine({ ...base, discounts: [pct, fixed] }, false)).toMatchObject({
+      unitPriceCentavos: 900,
+      lineTotalCentavos: 1_800,
+      flash: null,
+      discount: { discountId: 'd2', originalUnitPriceCentavos: 1_200 },
+    });
+    // A tie goes to the flash sale.
+    expect(
+      priceLine(
+        { ...base, flash: { eventId: 'f', discountBps: 3_000 }, discounts: [fixed] },
+        false,
+      ),
+    ).toMatchObject({ unitPriceCentavos: 900, flash: { eventId: 'f' }, discount: null });
+    // Wholesale (750) beats a 15% discount (850) for an eligible buyer.
+    expect(priceLine({ ...base, discounts: [pct] }, true)).toMatchObject({
+      unitPriceCentavos: 950,
+      isWholesale: true,
+      discount: null,
+    });
+    // A fixed amount stops at 90% off.
+    const huge = { ...fixed, amountCentavos: 5_000 };
+    expect(priceLine({ ...base, discounts: [huge] }, false).unitPriceCentavos).toBe(300);
   });
 
   it('flags empty carts and orders below the store minimum as blocking', () => {

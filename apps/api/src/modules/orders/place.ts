@@ -306,6 +306,7 @@ export async function placeFromLines(tx: Tx, a: PlaceFromLinesArgs): Promise<Ord
         create: q.lines.map((l) => {
           const pl = priced.get(l.selection.key);
           if (!pl) throw new Error(`unpriced line ${l.selection.key}`);
+          const cut = pl.flash ?? pl.discount;
           return {
             productId: l.selection.productId,
             variantId: l.selection.variantId,
@@ -313,8 +314,9 @@ export async function placeFromLines(tx: Tx, a: PlaceFromLinesArgs): Promise<Ord
             variantName: l.variantName,
             quantity: l.selection.quantity,
             unitPriceCentavos: BigInt(pl.unitPriceCentavos),
-            originalUnitPriceCentavos: pl.flash ? BigInt(pl.flash.originalUnitPriceCentavos) : null,
+            originalUnitPriceCentavos: cut ? BigInt(cut.originalUnitPriceCentavos) : null,
             flashSaleEventId: pl.flash?.eventId ?? null,
+            discountId: pl.discount?.discountId ?? null,
             modifiers: l.modifiers.map((m) => ({
               name: m.name,
               priceDeltaCentavos: m.priceDeltaCentavos,

@@ -13,7 +13,7 @@ import { Prisma } from '../../generated/prisma/client.js';
 import type { ZodTypeProvider } from '../../lib/zod-provider.js';
 import type { RedisClient } from '../../redis.js';
 import { productInclude } from '../catalog/service.js';
-import { loadFlashDiscounts } from '../flash-sales/pricing.js';
+import { loadPriceCuts } from '../pricing/price-cuts.js';
 import {
   categoryIsLive,
   type Keyset,
@@ -58,7 +58,7 @@ export async function toProductHits(
   });
   const stores = await loadStores(db, merchantIds, o.now);
   const schedulesOf = await cachedSchedules(db, redis, merchantIds, o.log);
-  const flashOf = await loadFlashDiscounts(db, merchantIds, o.now);
+  const cutsOf = await loadPriceCuts(db, merchantIds, o.now);
   const byId = new Map(products.map((p) => [p.id, p]));
   return rows.map((row) => {
     const p = byId.get(row.id);
@@ -67,7 +67,7 @@ export async function toProductHits(
     const s = toSummary(m, row.distance_m, o.now);
     if (o.openNow && !s.isOpen) return null;
     return {
-      product: toCard(p, flashOf(p.id)),
+      product: toCard(p, cutsOf(p)),
       store: {
         id: s.id,
         slug: s.slug,

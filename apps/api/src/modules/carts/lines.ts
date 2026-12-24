@@ -4,7 +4,7 @@ import type { Db, Tx } from '../../db.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { loadSchedules } from '../browse/service.js';
 import { productInclude, sellsWholesale } from '../catalog/service.js';
-import { loadFlashDiscounts } from '../flash-sales/pricing.js';
+import { loadPriceCuts } from '../pricing/price-cuts.js';
 import type { PricingLineInput } from '../pricing/engine.js';
 
 export interface LineSelection {
@@ -160,7 +160,7 @@ export async function resolveLines(
   merchantId: string,
   selections: readonly LineSelection[],
   now: Date,
-  /** Flash sales count when the order is made, even for one scheduled for later. */
+  /** Flash sales and discounts count when the order is made, even for one scheduled for later. */
   pricedAt: Date = now,
   /** Wholesale-only products are for these buyers. */
   isWholesaleBuyer = false,
@@ -174,8 +174,12 @@ export async function resolveLines(
   const lines = selections.map((sel) =>
     resolveOne(byId.get(sel.productId), sel, schedules, now, isWholesaleBuyer),
   );
-  const flashOf = await loadFlashDiscounts(db, [merchantId], pricedAt);
-  for (const l of lines) l.pricing.flash = flashOf(l.selection.productId);
+  const cutsOf = await loadPriceCuts(db, [merchantId], pricedAt);
+  for (const l of lines) {
+    const cuts = cutsOf({ id: l.selection.productId, merchantId });
+    l.pricing.flash = cuts.flash;
+    l.pricing.discounts = cuts.discounts;
+  }
 
   const wanted = new Map<string, number>();
   for (const l of lines) {

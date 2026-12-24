@@ -129,6 +129,17 @@ export const itemFlashSaleSchema = z.object({
 });
 export type ItemFlashSale = z.infer<typeof itemFlashSaleSchema>;
 
+/** The store's own discount, when it beats any flash sale. Exactly one of the two values is set. */
+export const itemStoreDiscountSchema = z.object({
+  id: idSchema,
+  name: z.string(),
+  percentBps: z.number().int().nullable(),
+  /** Off each unit. */
+  amountCentavos: nonNegativeCentavosSchema.nullable(),
+  endsAt: timestampSchema,
+});
+export type ItemStoreDiscount = z.infer<typeof itemStoreDiscountSchema>;
+
 export const productCardSchema = z.object({
   id: idSchema,
   merchantId: idSchema,
@@ -139,9 +150,11 @@ export const productCardSchema = z.object({
   imageUrl: urlSchema.nullable(),
   /** Lowest price a customer can pick (cheapest available variant, else base price). */
   fromPriceCentavos: nonNegativeCentavosSchema,
-  /** fromPrice during the flash sale. */
+  /** fromPrice during a flash sale or store discount (the lower one). */
   salePriceCentavos: nonNegativeCentavosSchema.nullable(),
   flashSale: itemFlashSaleSchema.nullable(),
+  /** Set instead of flashSale when the store discount gives the sale price. */
+  storeDiscount: itemStoreDiscountSchema.nullable(),
   compareAtPriceCentavos: nonNegativeCentavosSchema.nullable(),
   dietaryTags: z.array(dietaryTagSchema),
   isFeatured: z.boolean(),
@@ -174,9 +187,11 @@ export const publicProductSchema = z.object({
   description: z.string().nullable(),
   images: z.array(productImageSchema),
   basePriceCentavos: nonNegativeCentavosSchema,
-  /** Base price during the flash sale; add-ons keep their price. */
+  /** Base price during a flash sale or store discount (the lower one); add-ons keep their price. */
   salePriceCentavos: nonNegativeCentavosSchema.nullable(),
   flashSale: itemFlashSaleSchema.nullable(),
+  /** Set instead of flashSale when the store discount gives the sale price. */
+  storeDiscount: itemStoreDiscountSchema.nullable(),
   compareAtPriceCentavos: nonNegativeCentavosSchema.nullable(),
   dietaryTags: z.array(dietaryTagSchema),
   isFeatured: z.boolean(),
