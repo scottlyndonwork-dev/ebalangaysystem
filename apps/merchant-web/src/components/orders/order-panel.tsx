@@ -5,7 +5,9 @@ import { useTranslation } from '@ebalangay/i18n/react';
 import type { LatLng } from '@ebalangay/shared';
 import { Sheet, Skeleton, StatusPill } from '@ebalangay/ui-web';
 import { useQuery } from '@tanstack/react-query';
+import Link from 'next/link';
 import { useLiveSocket } from '@/components/shell/live-updates';
+import { supportPath } from '@/lib/support';
 import { OrderActions } from './order-actions';
 import { OrderBadges } from './order-card';
 import { OrderChat } from './order-chat';
@@ -94,6 +96,12 @@ export function OrderPanel({
             <OrderTimelineList entries={timeline.data.entries} locale={locale} />
           ) : null}
           {o.customerId ? <OrderChat order={o} locale={locale} /> : null}
+          <Link
+            href={supportPath(storeId, `new?order=${encodeURIComponent(o.id)}`)}
+            className="self-start text-sm font-medium text-primary hover:underline"
+          >
+            {t('support.form.reportOrder')}
+          </Link>
         </>
       )}
     </Sheet>

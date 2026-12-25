@@ -5,6 +5,7 @@ import { wholesaleFil } from './wholesale.js';
 import { customersFil, reviewsFil } from './customers.js';
 import { analyticsFil } from './analytics.js';
 import { financeFil } from './finance.js';
+import { supportFil } from './support.js';
 import { promotionsFil } from './promotions.js';
 import { ordersFil } from './orders.js';
 
@@ -425,6 +426,7 @@ export const merchantFil = {
   customers: customersFil,
   analytics: analyticsFil,
   finance: financeFil,
+  support: supportFil,
   promotions: promotionsFil,
   reviews: reviewsFil,
   staff: {

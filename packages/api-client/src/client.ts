@@ -14,6 +14,13 @@ import {
   type RequestStoryVideoInput,
   type UploadedPhoto,
   uploadedPhotoSchema,
+  type CreateTicketInput,
+  type ReplyTicketInput,
+  type Ticket,
+  type TicketMessage,
+  ticketMessageSchema,
+  ticketSchema,
+  type TicketStatus,
   type FollowerPush,
   followerPushSchema,
   type FollowerPushQuota,
@@ -254,6 +261,9 @@ const merchantInvoicePageSchema = cursorPageSchema(merchantInvoiceSchema);
 const settlementItemPageSchema = cursorPageSchema(settlementItemSchema);
 export type OrderFilters = Omit<ListOrdersQuery, 'limit' | 'merchantId'> & { limit?: number };
 const merchantOrderPageSchema = cursorPageSchema(merchantOrderSchema);
+export type TicketFilters = PageQuery & { status?: TicketStatus };
+const ticketPageSchema = cursorPageSchema(ticketSchema);
+const ticketMessagePageSchema = cursorPageSchema(ticketMessageSchema);
 /** GET .../orders/export: the list's filters without paging. */
 export type OrderExportFilters = ExportOrdersQuery;
 export type ChatFilters = Omit<ChatQuery, 'limit'> & { limit?: number };
@@ -1151,6 +1161,37 @@ export function createApiClient(options: ApiClientOptions) {
       invoicePdf: (merchantId: string, invoiceId: string): Promise<InvoicePdf> =>
         get(`${merchantPath(merchantId)}/invoices/${encodeURIComponent(invoiceId)}/pdf`, {
           schema: invoicePdfSchema,
+        }),
+    },
+    /** Tickets to eBalangay support, the signed-in person's own. */
+    support: {
+      /** One photo; send the returned fileKey in attachmentFileKeys. */
+      uploadAttachment: (file: Blob): Promise<UploadedPhoto> => {
+        const form = new FormData();
+        form.append('file', file, 'photo');
+        return post('/v1/support/attachments', form, { schema: uploadedPhotoSchema });
+      },
+      createTicket: (input: CreateTicketInput): Promise<Ticket> =>
+        post('/v1/support/tickets', input, { schema: ticketSchema }),
+      /** Newest first. */
+      tickets: (query: TicketFilters = {}, signal?: AbortSignal): Promise<CursorPage<Ticket>> =>
+        get('/v1/support/tickets', { query, schema: ticketPageSchema, signal }),
+      ticket: (id: string, signal?: AbortSignal): Promise<Ticket> =>
+        get(`/v1/support/tickets/${encodeURIComponent(id)}`, { schema: ticketSchema, signal }),
+      /** Newest first; attachment links expire after a few minutes. */
+      messages: (
+        id: string,
+        query: PageQuery = {},
+        signal?: AbortSignal,
+      ): Promise<CursorPage<TicketMessage>> =>
+        get(`/v1/support/tickets/${encodeURIComponent(id)}/messages`, {
+          query,
+          schema: ticketMessagePageSchema,
+          signal,
+        }),
+      reply: (id: string, input: ReplyTicketInput): Promise<TicketMessage> =>
+        post(`/v1/support/tickets/${encodeURIComponent(id)}/messages`, input, {
+          schema: ticketMessageSchema,
         }),
     },
     /** A store's sales dashboard (analytics.view). */

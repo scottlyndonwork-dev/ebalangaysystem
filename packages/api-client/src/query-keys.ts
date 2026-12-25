@@ -97,6 +97,12 @@ export const queryKeys = {
     unread: () => [...root, 'notifications', 'unread'] as const,
   },
   zones: { all: () => [...root, 'zones'] as const },
+  support: {
+    all: () => [...root, 'support'] as const,
+    tickets: (filters: Filters = {}) => [...root, 'support', 'tickets', filters] as const,
+    ticket: (id: string) => [...root, 'support', 'ticket', id] as const,
+    messages: (id: string) => [...root, 'support', 'ticket', id, 'messages'] as const,
+  },
   admin: {
     all: () => [...root, 'admin'] as const,
     metrics: () => [...root, 'admin', 'metrics'] as const,

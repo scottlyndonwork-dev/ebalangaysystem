@@ -133,6 +133,25 @@ describe('createApiClient', () => {
     expect(fetch.mock.calls[0]?.[1]?.body).toBeInstanceOf(FormData);
   });
 
+  it('lists support tickets and sends photos as multipart', async () => {
+    const id = '0198b7a4-1111-7000-8000-000000000001';
+    const page = { items: [], nextCursor: null };
+    const { client, fetch } = setup([
+      json(200, page),
+      json(200, page),
+      json(201, { fileKey: 'k', url: 'https://r2.test/k' }),
+    ]);
+    await client.support.tickets({ status: 'open', limit: 10 });
+    await client.support.messages(id, { cursor: id });
+    await client.support.uploadAttachment(new Blob(['x']));
+    expect(fetch.mock.calls.map((c) => c[0])).toEqual([
+      'https://api.test/v1/support/tickets?status=open&limit=10',
+      `https://api.test/v1/support/tickets/${id}/messages?cursor=${id}`,
+      'https://api.test/v1/support/attachments',
+    ]);
+    expect(fetch.mock.calls[2]?.[1]?.body).toBeInstanceOf(FormData);
+  });
+
   it('reads stock with its filters', async () => {
     const id = '0198b7a4-1111-7000-8000-000000000001';
     const page = { items: [], nextCursor: null };

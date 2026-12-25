@@ -5,6 +5,7 @@ import { wholesaleEn } from './wholesale.js';
 import { customersEn, reviewsEn } from './customers.js';
 import { analyticsEn } from './analytics.js';
 import { financeEn } from './finance.js';
+import { supportEn } from './support.js';
 import { promotionsEn } from './promotions.js';
 import { ordersEn } from './orders.js';
 
@@ -421,6 +422,7 @@ export const merchantEn = {
   customers: customersEn,
   analytics: analyticsEn,
   finance: financeEn,
+  support: supportEn,
   promotions: promotionsEn,
   reviews: reviewsEn,
   staff: {

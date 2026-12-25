@@ -12,7 +12,9 @@ import { cursorPageQuerySchema, idSchema, timestampSchema, urlSchema } from './c
 // Reviews (one per order and target)
 const ratingSchema = z.number().int().min(1).max(5);
 /** Keys returned by the photo upload endpoints. */
-const photoKeysSchema = z.array(z.string().max(512)).max(5);
+/** Photos on one review, ticket or reply. */
+export const MAX_ATTACHED_PHOTOS = 5;
+const photoKeysSchema = z.array(z.string().max(512)).max(MAX_ATTACHED_PHOTOS);
 const uniqueKeys = (keys: string[]) => new Set(keys).size === keys.length;
 
 export const uploadedPhotoSchema = z.object({ fileKey: z.string(), url: z.string() });
