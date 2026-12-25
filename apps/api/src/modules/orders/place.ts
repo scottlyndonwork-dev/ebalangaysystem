@@ -20,6 +20,7 @@ import { postWalletPayment } from '../ledger/order-postings.js';
 import { loadFinanceSettings } from '../ledger/settings.js';
 import { loadPrepSamples } from '../pricing/context.js';
 import { suggestPrepMinutes } from '../pricing/eta.js';
+import { recordAdConversion } from '../ads/service.js';
 import { assertCodAllowed } from '../trust/cod.js';
 import { loadOrder, orderCode, type OrderRow } from './service.js';
 import { announceStatus, STOCK_REASON_ORDER, transitionOrder } from './transitions.js';
@@ -430,6 +431,8 @@ export async function placeFromLines(tx: Tx, a: PlaceFromLinesArgs): Promise<Ord
       },
     });
   }
+
+  await recordAdConversion(tx, { userId, merchantId: merchant.id, orderId: created.id, now });
 
   let order = await loadOrder(tx, { id: created.id });
   await announceStatus(tx, order, null, a.actor, null);

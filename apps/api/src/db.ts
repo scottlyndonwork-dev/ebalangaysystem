@@ -5,7 +5,11 @@ export type Db = PrismaClient;
 export type Tx = Prisma.TransactionClient;
 
 export function createDb(databaseUrl: string): Db {
-  return new PrismaClient({ adapter: new PrismaPg({ connectionString: databaseUrl }) });
+  // The adapter sends DateTime values without an offset, so the session must be UTC or a server
+  // in another time zone (local Postgres on a Manila PC) stores them hours off.
+  return new PrismaClient({
+    adapter: new PrismaPg({ connectionString: databaseUrl, options: '-c TimeZone=UTC' }),
+  });
 }
 
 /**

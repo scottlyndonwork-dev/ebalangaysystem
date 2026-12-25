@@ -10,6 +10,7 @@ export * from './store-availability.js';
 export * from './time.js';
 export * from './version.js';
 export * from './schemas/address.js';
+export * from './schemas/ads.js';
 export * from './schemas/auth.js';
 export * from './schemas/browse.js';
 export * from './schemas/cart.js';

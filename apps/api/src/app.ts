@@ -1,4 +1,5 @@
 import { merchantDiscountRoutes } from './modules/discounts/routes.js';
+import { adRoutes, merchantAdRoutes } from './modules/ads/routes.js';
 import { randomUUID } from 'node:crypto';
 import { Headers } from '@ebalangay/shared';
 import Fastify, { type FastifyInstance } from 'fastify';
@@ -186,6 +187,8 @@ export async function buildApp({
   await app.register(flashSaleRoutes, { prefix: '/v1/flash-sales' });
   await app.register(merchantFlashSaleRoutes, { prefix: '/v1/merchants' });
   await app.register(merchantDiscountRoutes, { prefix: '/v1/merchants' });
+  await app.register(merchantAdRoutes, { prefix: '/v1/merchants' });
+  await app.register(adRoutes, { prefix: '/v1/ads' });
   await app.register(voucherRoutes, { prefix: '/v1/vouchers' });
   await app.register(merchantVoucherRoutes, { prefix: '/v1/merchants' });
   await app.register(riderOrderRoutes, { prefix: '/v1/rider/orders' });

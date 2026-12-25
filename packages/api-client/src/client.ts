@@ -24,6 +24,21 @@ import {
   type BlockCustomerInput,
   type ChatQuery,
   type CreateDiscountInput,
+  type AdCampaign,
+  adCampaignSchema,
+  type AdImpressionsInput,
+  type AdOptions,
+  adOptionsSchema,
+  type AdPerformance,
+  adPerformanceSchema,
+  type AdTapResult,
+  adTapResultSchema,
+  type CreateAdCampaignInput,
+  type MerchantAdCampaignsQuery,
+  type PublicAd,
+  publicAdListSchema,
+  type AdPlacement,
+  type UpdateAdCampaignInput,
   type Discount,
   discountSchema,
   type MerchantDiscountsQuery,
@@ -222,6 +237,16 @@ export type VoucherFilters = Omit<ListVouchersQuery, 'limit' | 'isActive'> & {
 const voucherPageSchema = cursorPageSchema(merchantVoucherSchema);
 const storyPageSchema = cursorPageSchema(storySchema);
 const followerPushPageSchema = cursorPageSchema(followerPushSchema);
+export type AdCampaignFilters = Omit<MerchantAdCampaignsQuery, 'limit'> & { limit?: number };
+const adCampaignPageSchema = cursorPageSchema(adCampaignSchema);
+/** GET /v1/ads: the customer's spot and the delivery address's barangay. */
+export interface AdFilters {
+  lat: number;
+  lng: number;
+  placement: AdPlacement;
+  barangay?: string;
+  limit?: number;
+}
 export type FlashSaleFilters = Omit<MerchantFlashSalesQuery, 'limit'> & { limit?: number };
 const flashSalePageSchema = cursorPageSchema(merchantFlashSaleSchema);
 /** GET .../reviews, with real booleans. */
@@ -1002,6 +1027,82 @@ export function createApiClient(options: ApiClientOptions) {
         }),
       send: (merchantId: string, input: CreateFollowerPushInput): Promise<FollowerPush> =>
         post(`${merchantPath(merchantId)}/follower-pushes`, input, { schema: followerPushSchema }),
+    },
+    /** A store's hyperlocal ads, paid per tap from its balance. */
+    adCampaigns: {
+      /** Limits, areas with their barangays, and the balance (with finance.view). */
+      options: (merchantId: string, signal?: AbortSignal): Promise<AdOptions> =>
+        get(`${merchantPath(merchantId)}/ad-campaigns/options`, {
+          schema: adOptionsSchema,
+          signal,
+        }),
+      /** Newest first, with views, taps, orders and spend. */
+      list: (
+        merchantId: string,
+        query: AdCampaignFilters = {},
+        signal?: AbortSignal,
+      ): Promise<CursorPage<AdCampaign>> =>
+        get(`${merchantPath(merchantId)}/ad-campaigns`, {
+          query,
+          schema: adCampaignPageSchema,
+          signal,
+        }),
+      get: (merchantId: string, id: string, signal?: AbortSignal): Promise<AdCampaign> =>
+        get(`${merchantPath(merchantId)}/ad-campaigns/${encodeURIComponent(id)}`, {
+          schema: adCampaignSchema,
+          signal,
+        }),
+      performance: (merchantId: string, id: string, signal?: AbortSignal): Promise<AdPerformance> =>
+        get(`${merchantPath(merchantId)}/ad-campaigns/${encodeURIComponent(id)}/performance`, {
+          schema: adPerformanceSchema,
+          signal,
+        }),
+      /** Then send the returned fileKey as creativeFileKey. */
+      uploadCreative: (merchantId: string, file: Blob): Promise<UploadedPhoto> => {
+        const form = new FormData();
+        form.append('file', file, 'photo');
+        return post(`${merchantPath(merchantId)}/ad-campaigns/creative`, form, {
+          schema: uploadedPhotoSchema,
+        });
+      },
+      /** Creates a draft; launch it with activate. */
+      create: (merchantId: string, input: CreateAdCampaignInput): Promise<AdCampaign> =>
+        post(`${merchantPath(merchantId)}/ad-campaigns`, input, { schema: adCampaignSchema }),
+      update: (merchantId: string, id: string, input: UpdateAdCampaignInput): Promise<AdCampaign> =>
+        request('PATCH', `${merchantPath(merchantId)}/ad-campaigns/${encodeURIComponent(id)}`, {
+          body: input,
+          schema: adCampaignSchema,
+        }),
+      /** Launches a draft or resumes a paused ad. */
+      activate: (merchantId: string, id: string): Promise<AdCampaign> =>
+        post(
+          `${merchantPath(merchantId)}/ad-campaigns/${encodeURIComponent(id)}/activate`,
+          undefined,
+          { schema: adCampaignSchema },
+        ),
+      pause: (merchantId: string, id: string): Promise<AdCampaign> =>
+        post(
+          `${merchantPath(merchantId)}/ad-campaigns/${encodeURIComponent(id)}/pause`,
+          undefined,
+          {
+            schema: adCampaignSchema,
+          },
+        ),
+      end: (merchantId: string, id: string): Promise<AdCampaign> =>
+        post(`${merchantPath(merchantId)}/ad-campaigns/${encodeURIComponent(id)}/end`, undefined, {
+          schema: adCampaignSchema,
+        }),
+    },
+    /** Ads customers see; report views, and taps before opening the store. */
+    ads: {
+      list: (query: AdFilters, signal?: AbortSignal): Promise<PublicAd[]> =>
+        get('/v1/ads', { query: { ...query }, schema: publicAdListSchema, signal }).then(
+          (r) => r.items,
+        ),
+      impressions: (input: AdImpressionsInput): Promise<void> =>
+        post('/v1/ads/impressions', input).then(() => undefined),
+      tap: (token: string): Promise<AdTapResult> =>
+        post('/v1/ads/taps', { token }, { schema: adTapResultSchema }),
     },
     /** A store's reviews, as its staff see them. */
     merchantReviews: {

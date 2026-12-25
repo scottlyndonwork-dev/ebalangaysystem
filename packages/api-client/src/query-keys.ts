@@ -40,6 +40,9 @@ export const queryKeys = {
     stories: (id: string) => [...root, 'merchants', 'detail', id, 'stories'] as const,
     followerPushes: (id: string) =>
       [...root, 'merchants', 'detail', id, 'follower-pushes'] as const,
+    adCampaigns: (id: string, filters: Filters = {}) =>
+      [...root, 'merchants', 'detail', id, 'ad-campaigns', filters] as const,
+    adOptions: (id: string) => [...root, 'merchants', 'detail', id, 'ad-options'] as const,
   },
   products: {
     all: () => [...root, 'products'] as const,
