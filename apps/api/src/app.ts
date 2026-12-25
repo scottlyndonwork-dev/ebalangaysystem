@@ -52,6 +52,7 @@ import {
   storeReviewRoutes,
 } from './modules/reviews/routes.js';
 import { merchantSettlementRoutes } from './modules/settlements/merchant-routes.js';
+import { merchantAnalyticsRoutes } from './modules/analytics/routes.js';
 import { supportRoutes } from './modules/support/routes.js';
 import {
   customerReferralRoutes,
@@ -181,6 +182,7 @@ export async function buildApp({
   await app.register(merchantOrderRoutes, { prefix: '/v1/merchants' });
   await app.register(merchantReviewRoutes, { prefix: '/v1/merchants' });
   await app.register(merchantSettlementRoutes, { prefix: '/v1/merchants' });
+  await app.register(merchantAnalyticsRoutes, { prefix: '/v1/merchants' });
   await app.register(customerReferralRoutes, { prefix: '/v1/me' });
   await app.register(riderReferralRoutes, { prefix: '/v1/rider' });
   await app.register(merchantReferralRoutes, { prefix: '/v1/merchants' });

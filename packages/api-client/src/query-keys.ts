@@ -38,6 +38,10 @@ export const queryKeys = {
     flashSales: (id: string, filters: Filters = {}) =>
       [...root, 'merchants', 'detail', id, 'flash-sales', filters] as const,
     stories: (id: string) => [...root, 'merchants', 'detail', id, 'stories'] as const,
+    analytics: (id: string, filters: Filters = {}) =>
+      [...root, 'merchants', 'detail', id, 'analytics', filters] as const,
+    priceComparison: (id: string, productIds: readonly string[]) =>
+      [...root, 'merchants', 'detail', id, 'price-comparison', productIds] as const,
     followerPushes: (id: string) =>
       [...root, 'merchants', 'detail', id, 'follower-pushes'] as const,
     adCampaigns: (id: string, filters: Filters = {}) =>

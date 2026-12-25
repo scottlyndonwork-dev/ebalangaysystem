@@ -194,6 +194,12 @@ import {
   type VerifyOtpInput,
   type VerifyOtpResponse,
   verifyOtpResponseSchema,
+  type AnalyticsExportQuery,
+  type AnalyticsQuery,
+  type MerchantAnalytics,
+  merchantAnalyticsSchema,
+  type PriceComparison,
+  priceComparisonSchema,
 } from '@ebalangay/shared';
 import { z } from 'zod';
 import { ApiClientError, errorFromResponse, NETWORK_ERROR } from './errors.js';
@@ -1027,6 +1033,40 @@ export function createApiClient(options: ApiClientOptions) {
         }),
       send: (merchantId: string, input: CreateFollowerPushInput): Promise<FollowerPush> =>
         post(`${merchantPath(merchantId)}/follower-pushes`, input, { schema: followerPushSchema }),
+    },
+    /** A store's sales dashboard (analytics.view). */
+    merchantAnalytics: {
+      /** A range of Manila days (the last 30 when none) and the same span before it. */
+      get: (
+        merchantId: string,
+        query: AnalyticsQuery = {},
+        signal?: AbortSignal,
+      ): Promise<MerchantAnalytics> =>
+        get(`${merchantPath(merchantId)}/analytics`, {
+          query,
+          schema: merchantAnalyticsSchema,
+          signal,
+        }),
+      /** The same numbers as a CSV (default) or PDF file. */
+      export: async (
+        merchantId: string,
+        query: AnalyticsExportQuery = {},
+        signal?: AbortSignal,
+      ): Promise<Blob> =>
+        (
+          await fetchOk('GET', `${merchantPath(merchantId)}/analytics/export`, { query, signal })
+        ).blob(),
+      /** Anonymous price range of similar items at other stores in the same city. */
+      priceComparison: (
+        merchantId: string,
+        productIds: readonly string[],
+        signal?: AbortSignal,
+      ): Promise<PriceComparison> =>
+        get(`${merchantPath(merchantId)}/analytics/price-comparison`, {
+          query: { productIds },
+          schema: priceComparisonSchema,
+          signal,
+        }),
     },
     /** A store's hyperlocal ads, paid per tap from its balance. */
     adCampaigns: {
