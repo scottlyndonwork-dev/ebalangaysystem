@@ -10,6 +10,7 @@ import {
   phPhoneSchema,
   timestampSchema,
 } from './common.js';
+import { otpCodeSchema } from './auth.js';
 import { walletSchema, walletTransactionSchema } from './payment.js';
 
 export const payeeTypeSchema = z.enum(['merchant', 'rider']);
@@ -65,6 +66,18 @@ export const settlementSchema = z.object({
   createdAt: timestampSchema,
 });
 export type Settlement = z.infer<typeof settlementSchema>;
+
+/**
+ * A store's settlement with its adjustments split out. Both parts are already inside
+ * `adjustmentsCentavos`; what is left there is other corrections.
+ */
+export const merchantSettlementSchema = settlementSchema.extend({
+  /** Money returned to customers (zero or negative). */
+  refundsCentavos: centavosSchema,
+  /** Paid by the platform for cancelled orders the store had started. */
+  cancellationProtectionCentavos: nonNegativeCentavosSchema,
+});
+export type MerchantSettlement = z.infer<typeof merchantSettlementSchema>;
 
 /** Send with an Idempotency-Key header. */
 export const requestPayoutInputSchema = z.object({
@@ -251,6 +264,51 @@ export const createPayoutAccountInputSchema = z.discriminatedUnion('method', [
   }),
 ]);
 export type CreatePayoutAccountInput = z.input<typeof createPayoutAccountInputSchema>;
+
+/**
+ * A store owner changing where money goes confirms with a fresh authenticator code once the store
+ * is approved. Without it the API answers FORBIDDEN with `details.reason` from
+ * PAYOUT_STEP_UP_REASONS; a wrong code is OTP_INVALID.
+ */
+export const payoutAccountChangeInputSchema = z.object({ totpCode: otpCodeSchema.optional() });
+export type PayoutAccountChangeInput = z.infer<typeof payoutAccountChangeInputSchema>;
+export const createMerchantPayoutAccountInputSchema = z.intersection(
+  createPayoutAccountInputSchema,
+  payoutAccountChangeInputSchema,
+);
+export type CreateMerchantPayoutAccountInput = z.input<
+  typeof createMerchantPayoutAccountInputSchema
+>;
+/** two_factor_required: turn on two-step sign-in first; two_factor_code_required: send totpCode. */
+export const PAYOUT_STEP_UP_REASONS = ['two_factor_required', 'two_factor_code_required'] as const;
+export type PayoutStepUpReason = (typeof PAYOUT_STEP_UP_REASONS)[number];
+
+/** GET /v1/merchants/:merchantId/ad-spend: Manila days, both included (default last 30). */
+export const adSpendQuerySchema = z
+  .object({ from: dateKeySchema.optional(), to: dateKeySchema.optional() })
+  .refine((q) => !q.from || !q.to || q.from <= q.to, {
+    path: ['to'],
+    message: 'Must be on or after the start',
+  });
+export type AdSpendQuery = z.input<typeof adSpendQuerySchema>;
+
+/** Paid ad taps charged to the store's balance. */
+export const adSpendSchema = z.object({
+  from: dateKeySchema,
+  to: dateKeySchema,
+  totalCentavos: nonNegativeCentavosSchema,
+  taps: z.number().int().nonnegative(),
+  /** Campaigns with any charge in the range, biggest spend first. */
+  campaigns: z.array(
+    z.object({
+      id: idSchema,
+      name: z.string(),
+      taps: z.number().int().nonnegative(),
+      spentCentavos: nonNegativeCentavosSchema,
+    }),
+  ),
+});
+export type AdSpend = z.infer<typeof adSpendSchema>;
 
 // ---------- Rider wallet and cashout ----------
 

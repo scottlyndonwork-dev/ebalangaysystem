@@ -480,6 +480,35 @@ export function authService(app: FastifyInstance) {
     }
   }
 
+  /**
+   * Step-up check before a sensitive change (e.g. where a store's money goes). FORBIDDEN with a
+   * reason when two-step sign-in is off or no code was sent; wrong codes are limited per user.
+   */
+  async function confirmTotp(userId: string, code: string | undefined) {
+    const user = await loadUser(userId);
+    if (!user.totpEnabledAt) {
+      throw new AppError(ErrorCode.FORBIDDEN, 'Turn on two-step sign-in first.', {
+        reason: 'two_factor_required',
+      });
+    }
+    if (!code) {
+      throw new AppError(ErrorCode.FORBIDDEN, 'Enter the code from your authenticator app.', {
+        reason: 'two_factor_code_required',
+      });
+    }
+    const key = `eb:totp-confirm-fails:${user.id}`;
+    if (Number((await redis.get(key)) ?? 0) >= LOGIN.MFA_MAX_ATTEMPTS) {
+      throw new AppError(ErrorCode.RATE_LIMITED, 'Too many wrong codes. Try again in 15 minutes.');
+    }
+    try {
+      await checkTotp(user, code);
+    } catch (err) {
+      await redis.multi().incr(key).expire(key, LOGIN.LOCK_SECONDS).exec();
+      throw err;
+    }
+    await redis.del(key);
+  }
+
   async function setPassword(
     auth: { userId: string; sessionId: string },
     input: { newPassword: string; currentPassword?: string; otpCode?: string },
@@ -614,6 +643,7 @@ export function authService(app: FastifyInstance) {
     setupTotp,
     enableTotp,
     disableTotp,
+    confirmTotp,
     completeWebLogin,
     loadUser,
   };

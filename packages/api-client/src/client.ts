@@ -113,7 +113,21 @@ import {
   type AddMerchantDocumentInput,
   type ChooseMerchantPlanInput,
   type createMerchantInputSchema,
-  type CreatePayoutAccountInput,
+  type AdSpend,
+  type AdSpendQuery,
+  adSpendSchema,
+  type CreateMerchantPayoutAccountInput,
+  type MerchantBalance,
+  merchantBalanceSchema,
+  type MerchantSettlement,
+  merchantSettlementSchema,
+  type MerchantTransaction,
+  merchantTransactionSchema,
+  type PayoutAccountChangeInput,
+  type SettlementItem,
+  settlementItemSchema,
+  type SettlementStatement,
+  settlementStatementSchema,
   type MerchantDocument,
   merchantDocumentSchema,
   type MerchantPlanState,
@@ -225,6 +239,11 @@ export type MovementFilters = Omit<ListStockMovementsQuery, 'limit'> & { limit?:
 export type StockReportFilters = Omit<InventoryReportQuery, 'limit'> & { limit?: number };
 const inventoryPageSchema = cursorPageSchema(inventoryItemSchema);
 const movementPageSchema = cursorPageSchema(stockMovementSchema);
+/** Cursor paging; the API defaults the limit. */
+type PageQuery = { cursor?: string; limit?: number };
+const merchantTransactionPageSchema = cursorPageSchema(merchantTransactionSchema);
+const merchantSettlementPageSchema = cursorPageSchema(merchantSettlementSchema);
+const settlementItemPageSchema = cursorPageSchema(settlementItemSchema);
 export type OrderFilters = Omit<ListOrdersQuery, 'limit' | 'merchantId'> & { limit?: number };
 const merchantOrderPageSchema = cursorPageSchema(merchantOrderSchema);
 /** GET .../orders/export: the list's filters without paging. */
@@ -630,13 +649,30 @@ export function createApiClient(options: ApiClientOptions) {
         }),
       payoutAccounts: (id: string, signal?: AbortSignal): Promise<{ items: PayoutAccount[] }> =>
         get(`${merchantPath(id)}/payout-accounts`, { schema: payoutAccountsSchema, signal }),
-      addPayoutAccount: (id: string, input: CreatePayoutAccountInput): Promise<PayoutAccount> =>
+      /** Owner only; once the store is approved, include totpCode. */
+      addPayoutAccount: (
+        id: string,
+        input: CreateMerchantPayoutAccountInput,
+      ): Promise<PayoutAccount> =>
         post(`${merchantPath(id)}/payout-accounts`, input, { schema: payoutAccountSchema }),
-      removePayoutAccount: (id: string, accountId: string): Promise<void> =>
-        request(
-          'DELETE',
-          `${merchantPath(id)}/payout-accounts/${encodeURIComponent(accountId)}`,
-        ).then(() => undefined),
+      setDefaultPayoutAccount: (
+        id: string,
+        accountId: string,
+        input: PayoutAccountChangeInput = {},
+      ): Promise<PayoutAccount> =>
+        post(
+          `${merchantPath(id)}/payout-accounts/${encodeURIComponent(accountId)}/default`,
+          input,
+          { schema: payoutAccountSchema },
+        ),
+      removePayoutAccount: (
+        id: string,
+        accountId: string,
+        input: PayoutAccountChangeInput = {},
+      ): Promise<void> =>
+        request('DELETE', `${merchantPath(id)}/payout-accounts/${encodeURIComponent(accountId)}`, {
+          body: input,
+        }).then(() => undefined),
       /** Then PUT the file to the returned URL and call update with logoFileKey/coverFileKey. */
       imageUploadUrl: (id: string, input: RequestImageUploadInput): Promise<PresignedUpload> =>
         post(`${merchantPath(id)}/uploads/image`, input, { schema: presignedUploadSchema }),
@@ -1033,6 +1069,63 @@ export function createApiClient(options: ApiClientOptions) {
         }),
       send: (merchantId: string, input: CreateFollowerPushInput): Promise<FollowerPush> =>
         post(`${merchantPath(merchantId)}/follower-pushes`, input, { schema: followerPushSchema }),
+    },
+    /** A store's money (finance.view). Payout accounts are under `merchants`. */
+    merchantFinance: {
+      balance: (merchantId: string, signal?: AbortSignal): Promise<MerchantBalance> =>
+        get(`${merchantPath(merchantId)}/balance`, { schema: merchantBalanceSchema, signal }),
+      transactions: (
+        merchantId: string,
+        query: PageQuery = {},
+        signal?: AbortSignal,
+      ): Promise<CursorPage<MerchantTransaction>> =>
+        get(`${merchantPath(merchantId)}/transactions`, {
+          query,
+          schema: merchantTransactionPageSchema,
+          signal,
+        }),
+      settlements: (
+        merchantId: string,
+        query: PageQuery & { status?: 'open' | 'closed' | 'paid' } = {},
+        signal?: AbortSignal,
+      ): Promise<CursorPage<MerchantSettlement>> =>
+        get(`${merchantPath(merchantId)}/settlements`, {
+          query,
+          schema: merchantSettlementPageSchema,
+          signal,
+        }),
+      settlement: (
+        merchantId: string,
+        settlementId: string,
+        signal?: AbortSignal,
+      ): Promise<MerchantSettlement> =>
+        get(`${merchantPath(merchantId)}/settlements/${encodeURIComponent(settlementId)}`, {
+          schema: merchantSettlementSchema,
+          signal,
+        }),
+      settlementItems: (
+        merchantId: string,
+        settlementId: string,
+        query: PageQuery = {},
+        signal?: AbortSignal,
+      ): Promise<CursorPage<SettlementItem>> =>
+        get(`${merchantPath(merchantId)}/settlements/${encodeURIComponent(settlementId)}/items`, {
+          query,
+          schema: settlementItemPageSchema,
+          signal,
+        }),
+      /** Signed link to the statement PDF; open it right away. */
+      statement: (merchantId: string, settlementId: string): Promise<SettlementStatement> =>
+        get(
+          `${merchantPath(merchantId)}/settlements/${encodeURIComponent(settlementId)}/statement`,
+          { schema: settlementStatementSchema },
+        ),
+      adSpend: (
+        merchantId: string,
+        query: AdSpendQuery = {},
+        signal?: AbortSignal,
+      ): Promise<AdSpend> =>
+        get(`${merchantPath(merchantId)}/ad-spend`, { query, schema: adSpendSchema, signal }),
     },
     /** A store's sales dashboard (analytics.view). */
     merchantAnalytics: {

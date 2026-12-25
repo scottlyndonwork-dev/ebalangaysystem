@@ -1,17 +1,20 @@
 import {
-  createPayoutAccountInputSchema,
+  adSpendQuerySchema,
+  adSpendSchema,
+  createMerchantPayoutAccountInputSchema,
   cursorPageSchema,
   listWalletTransactionsQuerySchema,
   merchantBalanceSchema,
   merchantSettlementQuerySchema,
+  merchantSettlementSchema,
   merchantTransactionSchema,
   type PayoutAccount,
+  payoutAccountChangeInputSchema,
   payoutAccountSchema,
   payoutAccountsSchema,
   settlementItemQuerySchema,
   settlementItemSchema,
   type SettlementItemType,
-  settlementSchema,
   settlementStatementSchema,
 } from '@ebalangay/shared';
 import type { FastifyInstance, FastifyRequest, preHandlerAsyncHookHandler } from 'fastify';
@@ -21,7 +24,8 @@ import type { PayoutAccount as PayoutAccountRow } from '../../generated/prisma/c
 import { writeAudit } from '../../lib/audit.js';
 import { AppError } from '../../lib/errors.js';
 import type { ZodTypeProvider } from '../../lib/zod-provider.js';
-import { merchantAccessOf, requireMerchantPermission } from '../../plugins/auth.js';
+import { authOf, merchantAccessOf, requireMerchantPermission } from '../../plugins/auth.js';
+import { authService } from '../auth/service.js';
 import { pageOf } from '../catalog/service.js';
 import { loadFinanceSettings } from '../ledger/settings.js';
 import {
@@ -34,7 +38,14 @@ import {
 } from '../payouts/accounts.js';
 import { financeStaffUserIds } from '../payouts/service.js';
 import { toWalletTransaction } from '../wallet/service.js';
-import { latestPayout, merchantBalanceView, merchantWalletRow, toSettlement } from './service.js';
+import {
+  latestPayout,
+  merchantBalanceView,
+  merchantWalletRow,
+  settlementBreakdowns,
+  toMerchantSettlement,
+} from './service.js';
+import { adSpend } from './ad-spend.js';
 import { statementLink } from './statement.js';
 
 const tags = ['merchant-finance'];
@@ -50,6 +61,9 @@ const ownerOnly: preHandlerAsyncHookHandler = async (req) => {
     throw new AppError('FORBIDDEN', 'Only the owner can change payout accounts');
   }
 };
+
+/** Before its first approval a store cannot be paid, so the application flow needs no code. */
+const NOT_YET_APPROVED = ['draft', 'pending_review', 'rejected'];
 
 const auditAccount = (
   tx: Tx,
@@ -72,6 +86,17 @@ export async function merchantSettlementRoutes(app: FastifyInstance): Promise<vo
   const canView = requireMerchantPermission('finance.view');
   const inStore = <T>(merchantId: string, fn: (tx: Tx) => Promise<T>) =>
     withMerchantContext(app.db, merchantId, fn);
+  const auth = authService(app);
+  const confirmPayoutChange = async (
+    req: FastifyRequest,
+    merchantId: string,
+    code: string | undefined,
+  ) => {
+    const { status } = await inStore(merchantId, (tx) =>
+      tx.merchant.findUniqueOrThrow({ where: { id: merchantId }, select: { status: true } }),
+    );
+    if (!NOT_YET_APPROVED.includes(status)) await auth.confirmTotp(authOf(req).userId, code);
+  };
 
   r.get(
     '/:merchantId/balance',
@@ -125,13 +150,15 @@ export async function merchantSettlementRoutes(app: FastifyInstance): Promise<vo
       schema: {
         tags,
         params,
-        body: createPayoutAccountInputSchema,
+        body: createMerchantPayoutAccountInputSchema,
         response: { 201: payoutAccountSchema },
       },
       preHandler: [canView, ownerOnly],
     },
     async (req, reply) => {
       const { merchantId } = req.params;
+      const { totpCode, ...input } = req.body;
+      await confirmPayoutChange(req, merchantId, totpCode);
       const account = await inStore(merchantId, async (tx): Promise<PayoutAccount> => {
         const { name } = await tx.merchant.findUniqueOrThrow({
           where: { id: merchantId },
@@ -145,7 +172,7 @@ export async function merchantSettlementRoutes(app: FastifyInstance): Promise<vo
             key: 'storePayoutAccountAdded',
             params: { store: name },
           },
-          input: req.body,
+          input,
           encryptionKey: app.env.DATA_ENCRYPTION_KEY,
           hashKey: app.env.OTP_PEPPER,
         });
@@ -159,11 +186,17 @@ export async function merchantSettlementRoutes(app: FastifyInstance): Promise<vo
   r.post(
     '/:merchantId/payout-accounts/:accountId/default',
     {
-      schema: { tags, params: accountParams, response: { 200: payoutAccountSchema } },
+      schema: {
+        tags,
+        params: accountParams,
+        body: payoutAccountChangeInputSchema.optional(),
+        response: { 200: payoutAccountSchema },
+      },
       preHandler: [canView, ownerOnly],
     },
     async (req) => {
       const { merchantId, accountId } = req.params;
+      await confirmPayoutChange(req, merchantId, req.body?.totpCode);
       return inStore(merchantId, async (tx) => {
         const account = await setDefaultAccount(tx, payeeOf(merchantId), accountId);
         await auditAccount(tx, req, 'default', merchantId, account);
@@ -174,15 +207,30 @@ export async function merchantSettlementRoutes(app: FastifyInstance): Promise<vo
 
   r.delete(
     '/:merchantId/payout-accounts/:accountId',
-    { schema: { tags, params: accountParams }, preHandler: [canView, ownerOnly] },
+    {
+      schema: { tags, params: accountParams, body: payoutAccountChangeInputSchema.optional() },
+      preHandler: [canView, ownerOnly],
+    },
     async (req, reply) => {
       const { merchantId, accountId } = req.params;
+      await confirmPayoutChange(req, merchantId, req.body?.totpCode);
       await inStore(merchantId, async (tx) => {
         const removed = await removeAccount(tx, payeeOf(merchantId), accountId);
         await auditAccount(tx, req, 'remove', merchantId, removed);
       });
       return reply.code(204).send();
     },
+  );
+
+  // ------------------------------------------------------------ ad spend
+  r.get(
+    '/:merchantId/ad-spend',
+    {
+      schema: { tags, params, querystring: adSpendQuerySchema, response: { 200: adSpendSchema } },
+      preHandler: canView,
+    },
+    async (req) =>
+      inStore(req.params.merchantId, (tx) => adSpend(tx, req.params.merchantId, req.query)),
   );
 
   // ------------------------------------------------------------ settlements
@@ -193,15 +241,15 @@ export async function merchantSettlementRoutes(app: FastifyInstance): Promise<vo
         tags,
         params,
         querystring: merchantSettlementQuerySchema,
-        response: { 200: cursorPageSchema(settlementSchema) },
+        response: { 200: cursorPageSchema(merchantSettlementSchema) },
       },
       preHandler: canView,
     },
     async (req) => {
       const { merchantId } = req.params;
       const { cursor, limit, status } = req.query;
-      const rows = await inStore(merchantId, (tx) =>
-        tx.settlement.findMany({
+      return inStore(merchantId, async (tx) => {
+        const rows = await tx.settlement.findMany({
           where: {
             merchantId,
             ...(status ? { status } : {}),
@@ -210,10 +258,14 @@ export async function merchantSettlementRoutes(app: FastifyInstance): Promise<vo
           orderBy: { id: 'desc' },
           take: limit + 1,
           include: latestPayout,
-        }),
-      );
-      const { items, nextCursor } = pageOf(rows, limit);
-      return { items: items.map(toSettlement), nextCursor };
+        });
+        const { items, nextCursor } = pageOf(rows, limit);
+        const parts = await settlementBreakdowns(
+          tx,
+          items.map((s) => s.id),
+        );
+        return { items: items.map((s) => toMerchantSettlement(s, parts.get(s.id))), nextCursor };
+      });
     },
   );
 
@@ -229,11 +281,15 @@ export async function merchantSettlementRoutes(app: FastifyInstance): Promise<vo
   r.get(
     '/:merchantId/settlements/:settlementId',
     {
-      schema: { tags, params: settlementParams, response: { 200: settlementSchema } },
+      schema: { tags, params: settlementParams, response: { 200: merchantSettlementSchema } },
       preHandler: canView,
     },
     async (req) =>
-      toSettlement(await inStore(req.params.merchantId, (tx) => ownSettlement(tx, req.params))),
+      inStore(req.params.merchantId, async (tx) => {
+        const s = await ownSettlement(tx, req.params);
+        const parts = await settlementBreakdowns(tx, [s.id]);
+        return toMerchantSettlement(s, parts.get(s.id));
+      }),
   );
 
   r.get(

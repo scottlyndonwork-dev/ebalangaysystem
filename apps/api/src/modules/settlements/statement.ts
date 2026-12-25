@@ -4,7 +4,7 @@ import type { Tx } from '../../db.js';
 import { AppError } from '../../lib/errors.js';
 import { latin, newPdf, PDF_BOTTOM, pdfDay as day, pdfMoney as money } from '../../lib/pdf.js';
 import type { Storage } from '../../lib/storage.js';
-import { dateColumnKey } from './service.js';
+import { dateColumnKey, isProtectionEntry } from './service.js';
 
 export interface StatementLine {
   label: string;
@@ -25,7 +25,10 @@ export interface StatementData {
   grossCentavos: number;
   commissionCentavos: number;
   feesCentavos: number;
+  /** All adjustments; refunds and protection below are parts of it. */
   adjustmentsCentavos: number;
+  refundsCentavos: number;
+  cancellationProtectionCentavos: number;
   netPayableCentavos: number;
   lines: StatementLine[];
 }
@@ -69,7 +72,14 @@ export function renderStatement(s: StatementData): Promise<Buffer> {
   total(t('common:statement.gross'), money(s.grossCentavos));
   total(t('common:statement.commission'), money(0 - s.commissionCentavos));
   if (s.feesCentavos) total(t('common:statement.fees'), money(0 - s.feesCentavos));
-  total(t('common:statement.adjustments'), money(s.adjustmentsCentavos));
+  if (s.refundsCentavos) total(t('common:statement.refunds'), money(s.refundsCentavos));
+  if (s.cancellationProtectionCentavos) {
+    total(t('common:statement.protection'), money(s.cancellationProtectionCentavos));
+  }
+  total(
+    t('common:statement.adjustments'),
+    money(s.adjustmentsCentavos - s.refundsCentavos - s.cancellationProtectionCentavos),
+  );
   total(t('common:statement.net'), money(s.netPayableCentavos), true);
 
   const row = (cells: readonly string[], bold = false) => {
@@ -130,13 +140,15 @@ async function loadStatement(tx: Tx, settlementId: string): Promise<StatementDat
         orderBy: { id: 'asc' },
         include: {
           order: { select: { code: true } },
-          walletTransaction: { select: { createdAt: true } },
+          walletTransaction: { select: { createdAt: true, journalId: true } },
         },
       },
     },
   });
   if (!s?.merchant) throw new AppError('NOT_FOUND', 'Settlement not found');
   const lines = new Map<string, StatementLine>();
+  let refunds = 0;
+  let protection = 0;
   for (const i of s.items) {
     const key = i.orderId ?? '';
     const line = lines.get(key) ?? {
@@ -147,6 +159,8 @@ async function loadStatement(tx: Tx, settlementId: string): Promise<StatementDat
       adjustmentsCentavos: 0,
     };
     const amount = Number(i.amountCentavos);
+    if (i.type === 'refund') refunds += amount;
+    if (isProtectionEntry(i.type, i.orderId, i.walletTransaction?.journalId)) protection += amount;
     if (i.type === 'order') line.salesCentavos += amount;
     else if (i.type === 'commission') line.commissionCentavos += amount;
     else line.adjustmentsCentavos += amount;
@@ -163,6 +177,8 @@ async function loadStatement(tx: Tx, settlementId: string): Promise<StatementDat
     commissionCentavos: Number(s.commissionCentavos),
     feesCentavos: Number(s.feesCentavos),
     adjustmentsCentavos: Number(s.adjustmentsCentavos),
+    refundsCentavos: refunds,
+    cancellationProtectionCentavos: protection,
     netPayableCentavos: Number(s.netPayableCentavos),
     lines: [...lines.values()],
   };

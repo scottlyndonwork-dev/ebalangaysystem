@@ -2,6 +2,8 @@
 import { randomUUID } from 'node:crypto';
 import { ALL_MERCHANT_PERMISSIONS, type AppPlatform, type UserRole } from '@ebalangay/shared';
 import type { Prisma } from '../src/generated/prisma/client.js';
+import { encrypt } from '../src/lib/crypto.js';
+import { generateTotp, generateTotpSecret, totpStep } from '../src/lib/totp.js';
 import { type buildTestApp, randomPhone } from './helpers.js';
 
 type Ctx = Awaited<ReturnType<typeof buildTestApp>>;
@@ -50,6 +52,31 @@ export function fixtures(getCtx: () => Ctx) {
 
   const tokenFor = (userId: string, roles: UserRole[], app: AppPlatform) =>
     getCtx().app.jwt.sign({ typ: 'access', sub: userId, roles, app, sid: randomUUID() });
+
+  const totpSecrets = new Map<string, string>();
+  /**
+   * A valid authenticator code for the user, turning two-step sign-in on the first time. Clears
+   * the used-code marks, so one test can confirm several changes within 30 seconds.
+   */
+  async function totpCode(userId: string): Promise<string> {
+    let secret = totpSecrets.get(userId);
+    if (!secret) {
+      secret = generateTotpSecret();
+      totpSecrets.set(userId, secret);
+      await db().user.update({
+        where: { id: userId },
+        data: {
+          totpSecretEnc: encrypt(getCtx().app.env.DATA_ENCRYPTION_KEY, secret, `totp:${userId}`),
+          totpEnabledAt: new Date(),
+        },
+      });
+    }
+    const step = totpStep(Date.now());
+    await getCtx().app.redis.del(
+      ...[step - 1, step, step + 1].map((s) => `eb:totp-step:${userId}:${s}`),
+    );
+    return generateTotp(secret);
+  }
 
   /** ~0.05° square zone around the centre: ₱49 base, ₱10/km. */
   async function zone() {
@@ -290,5 +317,17 @@ export function fixtures(getCtx: () => Ctx) {
     });
   }
 
-  return { pastOrder, center, zone, user, store, product, customer, farAddress, rider, tokenFor };
+  return {
+    pastOrder,
+    center,
+    zone,
+    user,
+    store,
+    product,
+    customer,
+    farAddress,
+    rider,
+    tokenFor,
+    totpCode,
+  };
 }

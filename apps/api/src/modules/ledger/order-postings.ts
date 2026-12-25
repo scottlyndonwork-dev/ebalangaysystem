@@ -171,6 +171,10 @@ export function failurePayEntries(
  * Protection, the platform pays the store for food it already started. `failurePay` is what the
  * rider and store get at once when a delivery fails.
  */
+/** Journal key of a cancelled or failed order; its store adjustment is Cancellation Protection. */
+export const orderClosedKey = (orderId: string, status: 'cancelled' | 'failed') =>
+  `order:${orderId}:${status}`;
+
 export async function postOrderClosed(
   tx: Tx,
   o: OrderRow,
@@ -179,7 +183,7 @@ export async function postOrderClosed(
 ): Promise<void> {
   const protection = status === 'cancelled' ? o.cancellationCompensationCentavos : 0n;
   await postJournal(tx, {
-    key: `order:${o.id}:${status}`,
+    key: orderClosedKey(o.id, status),
     orderId: o.id,
     entries: [
       ...walletEntries(o, o.walletAppliedCentavos, 'Order was not delivered'),

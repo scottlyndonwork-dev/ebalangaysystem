@@ -14,6 +14,7 @@ import {
   type SettlementBlock,
   type SettlementItemType,
   type WalletTransactionType,
+  type MerchantSettlement,
 } from '@ebalangay/shared';
 import type { Logger } from 'pino';
 import type { Db, Tx } from '../../db.js';
@@ -27,6 +28,8 @@ import { AppError } from '../../lib/errors.js';
 import { allRows } from '../../lib/paging.js';
 import { effectiveTrustScore } from '../dispatch/ranking.js';
 import { ownerAccount } from '../ledger/accounts.js';
+import { journalIdFor } from '../ledger/journal.js';
+import { orderClosedKey } from '../ledger/order-postings.js';
 import { type FinanceSettings, loadFinanceSettings } from '../ledger/settings.js';
 import { dateOfKey } from '../merchants/service.js';
 import { destinationLabel, listAccounts, lockPayee, usableFrom } from '../payouts/accounts.js';
@@ -83,6 +86,60 @@ export const toSettlement = (s: SettlementRow & { payouts: PayoutRow[] }): Settl
     createdAt: s.createdAt.toISOString(),
   };
 };
+
+export interface SettlementBreakdown {
+  refunds: bigint;
+  protection: bigint;
+}
+
+/** Cancellation Protection is the store's adjustment in the order's cancelled journal. */
+export const isProtectionEntry = (
+  type: string,
+  orderId: string | null,
+  journalId: string | undefined,
+): boolean =>
+  type === 'adjustment' &&
+  orderId !== null &&
+  journalId === journalIdFor(orderClosedKey(orderId, 'cancelled'));
+
+/** Refunds and Cancellation Protection inside each settlement's adjustments. */
+export async function settlementBreakdowns(
+  db: Db | Tx,
+  settlementIds: readonly string[],
+): Promise<Map<string, SettlementBreakdown>> {
+  const out = new Map<string, SettlementBreakdown>(
+    settlementIds.map((id) => [id, { refunds: 0n, protection: 0n }]),
+  );
+  if (!settlementIds.length) return out;
+  const items = await db.settlementItem.findMany({
+    where: { settlementId: { in: [...settlementIds] }, type: { in: ['refund', 'adjustment'] } },
+    select: {
+      settlementId: true,
+      type: true,
+      orderId: true,
+      amountCentavos: true,
+      walletTransaction: { select: { journalId: true } },
+    },
+  });
+  for (const i of items) {
+    const b = out.get(i.settlementId);
+    if (!b) continue;
+    if (i.type === 'refund') b.refunds += i.amountCentavos;
+    else if (isProtectionEntry(i.type, i.orderId, i.walletTransaction?.journalId)) {
+      b.protection += i.amountCentavos;
+    }
+  }
+  return out;
+}
+
+export const toMerchantSettlement = (
+  s: SettlementRow & { payouts: PayoutRow[] },
+  b: SettlementBreakdown | undefined,
+): MerchantSettlement => ({
+  ...toSettlement(s),
+  refundsCentavos: Number(b?.refunds ?? 0n),
+  cancellationProtectionCentavos: Number(b?.protection ?? 0n),
+});
 
 const itemType = (t: WalletTransactionType): SettlementItemType => {
   if (t === 'earning') return 'order';

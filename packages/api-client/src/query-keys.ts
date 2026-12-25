@@ -47,6 +47,19 @@ export const queryKeys = {
     adCampaigns: (id: string, filters: Filters = {}) =>
       [...root, 'merchants', 'detail', id, 'ad-campaigns', filters] as const,
     adOptions: (id: string) => [...root, 'merchants', 'detail', id, 'ad-options'] as const,
+    /** Balance, ledger, settlements, payout accounts and ad spend; invalidate this after money moves. */
+    finance: (id: string) => [...root, 'merchants', 'detail', id, 'finance'] as const,
+    balance: (id: string) => [...root, 'merchants', 'detail', id, 'finance', 'balance'] as const,
+    transactions: (id: string) =>
+      [...root, 'merchants', 'detail', id, 'finance', 'transactions'] as const,
+    settlements: (id: string, filters: Filters = {}) =>
+      [...root, 'merchants', 'detail', id, 'finance', 'settlements', filters] as const,
+    settlement: (id: string, settlementId: string) =>
+      [...root, 'merchants', 'detail', id, 'finance', 'settlement', settlementId] as const,
+    payoutAccounts: (id: string) =>
+      [...root, 'merchants', 'detail', id, 'finance', 'payout-accounts'] as const,
+    adSpend: (id: string, filters: Filters = {}) =>
+      [...root, 'merchants', 'detail', id, 'finance', 'ad-spend', filters] as const,
   },
   products: {
     all: () => [...root, 'products'] as const,

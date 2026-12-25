@@ -586,7 +586,12 @@ async function makeStore(i: number): Promise<SimStore> {
     });
   }
   const res = await send('post', `${s.base}/payout-accounts`, s.owner)
-    .send({ method: 'gcash', accountName: s.merchant.name, accountNumber: randomPhone() })
+    .send({
+      method: 'gcash',
+      accountName: s.merchant.name,
+      accountNumber: randomPhone(),
+      totpCode: await fx.totpCode(s.ownerId),
+    })
     .expect(201);
   await aged((res.body as { id: string }).id);
   return {

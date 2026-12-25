@@ -78,6 +78,7 @@ async function addAccount(s: Store, body: object = {}, ageHours = 25): Promise<P
     method: 'gcash',
     accountName: s.merchant.name,
     accountNumber: randomPhone(),
+    totpCode: await fx.totpCode(s.ownerId),
     ...body,
   }).expect(201);
   const a = res.body as PayoutAccount;
@@ -135,7 +136,11 @@ describe('store payout accounts', () => {
 
     await post(s, '/payout-accounts', body, s.kitchen).expect(403);
     await post(s, '/payout-accounts', body, viewerToken).expect(403);
-    const a = (await post(s, '/payout-accounts', body).expect(201)).body as PayoutAccount;
+    const a = (
+      await post(s, '/payout-accounts', { ...body, totpCode: await fx.totpCode(s.ownerId) }).expect(
+        201,
+      )
+    ).body as PayoutAccount;
     expect(JSON.stringify(a)).not.toContain(number);
     const event = must(await db().outboxEvent.findFirst({ where: { aggregateId: a.id } }));
     expect(event.push).toMatchObject({
@@ -149,13 +154,20 @@ describe('store payout accounts', () => {
       await get(s, path, viewerToken).expect(200);
     }
     const other = await fx.store();
-    await post(other, `/payout-accounts/${a.id}/default`).expect(404);
+    await post(other, `/payout-accounts/${a.id}/default`, {
+      totpCode: await fx.totpCode(other.ownerId),
+    }).expect(404);
     await api()
       .delete(`${other.base}/payout-accounts/${a.id}`)
       .set(bearer(other.owner))
+      .send({ totpCode: await fx.totpCode(other.ownerId) })
       .expect(404);
     await api().delete(`${s.base}/payout-accounts/${a.id}`).set(bearer(viewerToken)).expect(403);
-    await api().delete(`${s.base}/payout-accounts/${a.id}`).set(bearer(s.owner)).expect(204);
+    await api()
+      .delete(`${s.base}/payout-accounts/${a.id}`)
+      .set(bearer(s.owner))
+      .send({ totpCode: await fx.totpCode(s.ownerId) })
+      .expect(204);
   });
 });
 
@@ -333,7 +345,9 @@ describe('settlement', () => {
     await asAdmin('post', `/payouts/${second.id}/fail`).send({ reason: 'Closed' }).expect(200);
 
     const fresh = await addAccount(s);
-    await post(s, `/payout-accounts/${fresh.id}/default`).expect(200);
+    await post(s, `/payout-accounts/${fresh.id}/default`, {
+      totpCode: await fx.totpCode(s.ownerId),
+    }).expect(200);
     await settleMerchants({ db: db() });
     const third = must((await payouts())[2]);
     expect(third).toMatchObject({ status: 'pending', payoutAccountId: fresh.id });
@@ -426,6 +440,8 @@ describe('statement PDF', () => {
       commissionCentavos: 165_000,
       feesCentavos: 0,
       adjustmentsCentavos: 0,
+      refundsCentavos: 0,
+      cancellationProtectionCentavos: 0,
       netPayableCentavos: 935_000,
       lines,
     });
