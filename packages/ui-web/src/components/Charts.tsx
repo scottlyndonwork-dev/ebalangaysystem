@@ -26,6 +26,13 @@ export const CHART_COLORS = [
   palette.red[500],
 ] as const;
 
+export interface StatChange {
+  /** Percent change, e.g. 12.5 or -3; null shows nothing. */
+  change: number | null;
+  /** e.g. "vs last week" */
+  label?: string;
+}
+
 export interface StatCardProps {
   label: string;
   value: ReactNode;
@@ -33,9 +40,33 @@ export interface StatCardProps {
   change?: number | null;
   /** e.g. "vs last week" */
   changeLabel?: string;
+  /** More comparisons under the first, e.g. vs the same day last week. */
+  moreChanges?: readonly StatChange[];
+  /** Lower is better (e.g. cancellation rate): a rise shows as bad. */
+  invert?: boolean;
   icon?: ReactNode;
   loading?: boolean;
   className?: string;
+}
+
+function ChangeRow({ change, label, invert }: StatChange & { invert?: boolean }) {
+  if (change == null) return null;
+  const up = change >= 0;
+  const good = change === 0 || up !== Boolean(invert);
+  return (
+    <div className={cn('flex items-center gap-1 text-xs', good ? 'text-primary' : 'text-danger')}>
+      {up ? (
+        <TrendingUp className="size-3.5" aria-hidden />
+      ) : (
+        <TrendingDown className="size-3.5" aria-hidden />
+      )}
+      <span className="tabular-nums">
+        {up ? '+' : ''}
+        {change.toFixed(1)}%
+      </span>
+      {label ? <span className="text-muted-foreground">{label}</span> : null}
+    </div>
+  );
 }
 
 export function StatCard({
@@ -43,11 +74,12 @@ export function StatCard({
   value,
   change,
   changeLabel,
+  moreChanges = [],
+  invert,
   icon,
   loading,
   className,
 }: StatCardProps) {
-  const up = (change ?? 0) >= 0;
   return (
     <Card className={cn('flex flex-col gap-2 p-4', className)}>
       <div className="flex items-center justify-between text-sm text-muted-foreground">
@@ -59,20 +91,11 @@ export function StatCard({
       ) : (
         <div className="text-2xl font-bold tabular-nums">{value}</div>
       )}
-      {change != null && !loading ? (
-        <div className={cn('flex items-center gap-1 text-xs', up ? 'text-primary' : 'text-danger')}>
-          {up ? (
-            <TrendingUp className="size-3.5" aria-hidden />
-          ) : (
-            <TrendingDown className="size-3.5" aria-hidden />
-          )}
-          <span className="tabular-nums">
-            {up ? '+' : ''}
-            {change.toFixed(1)}%
-          </span>
-          {changeLabel ? <span className="text-muted-foreground">{changeLabel}</span> : null}
-        </div>
-      ) : null}
+      {loading
+        ? null
+        : [{ change: change ?? null, label: changeLabel }, ...moreChanges].map((c, i) => (
+            <ChangeRow key={i} {...c} invert={invert} />
+          ))}
     </Card>
   );
 }

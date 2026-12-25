@@ -3,6 +3,7 @@ import { inventoryCeb } from './inventory.js';
 import { schedulesCeb } from './schedules.js';
 import { wholesaleCeb } from './wholesale.js';
 import { customersCeb, reviewsCeb } from './customers.js';
+import { analyticsCeb } from './analytics.js';
 import { promotionsCeb } from './promotions.js';
 import { ordersCeb } from './orders.js';
 
@@ -422,6 +423,7 @@ export const merchantCeb = {
   wholesale: wholesaleCeb,
   orders: ordersCeb,
   customers: customersCeb,
+  analytics: analyticsCeb,
   promotions: promotionsCeb,
   reviews: reviewsCeb,
   staff: {

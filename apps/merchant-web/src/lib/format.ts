@@ -45,3 +45,20 @@ export function formatClock(value: string | Date, locale: Locale): string {
     timeZone: DISPLAY_TIME_ZONE,
   }).format(new Date(value));
 }
+
+/** Month and day of a "YYYY-MM-DD" date, e.g. "Dec 16". */
+export function formatDay(key: string, locale: Locale): string {
+  return new Intl.DateTimeFormat(DATE_LOCALE[locale], {
+    month: 'short',
+    day: 'numeric',
+    timeZone: DISPLAY_TIME_ZONE,
+  }).format(manilaWallTimeToUtc(key));
+}
+
+/** Short weekday name, 0 = Sunday, e.g. "Mon". */
+export function formatWeekday(weekday: number, locale: Locale): string {
+  return new Intl.DateTimeFormat(DATE_LOCALE[locale], {
+    weekday: 'short',
+    timeZone: DISPLAY_TIME_ZONE,
+  }).format(manilaWeekTime(weekday, '12:00'));
+}

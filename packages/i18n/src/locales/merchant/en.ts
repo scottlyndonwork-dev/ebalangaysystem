@@ -3,6 +3,7 @@ import { inventoryEn } from './inventory.js';
 import { schedulesEn } from './schedules.js';
 import { wholesaleEn } from './wholesale.js';
 import { customersEn, reviewsEn } from './customers.js';
+import { analyticsEn } from './analytics.js';
 import { promotionsEn } from './promotions.js';
 import { ordersEn } from './orders.js';
 
@@ -417,6 +418,7 @@ export const merchantEn = {
   wholesale: wholesaleEn,
   orders: ordersEn,
   customers: customersEn,
+  analytics: analyticsEn,
   promotions: promotionsEn,
   reviews: reviewsEn,
   staff: {
