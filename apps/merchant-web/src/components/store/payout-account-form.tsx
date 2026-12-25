@@ -5,6 +5,7 @@ import {
   type CreatePayoutAccountInput,
   createPayoutAccountInputSchema,
   normalizePhPhone,
+  otpCodeSchema,
   payoutMethodSchema,
 } from '@ebalangay/shared';
 import {
@@ -18,12 +19,13 @@ import {
   Select,
   useZodForm,
 } from '@ebalangay/ui-web';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useWatch } from 'react-hook-form';
 import { z } from 'zod';
 import { AppForm } from '@/components/app-form';
 import { FormError } from '@/components/code-form';
 import { BANKS } from '@/lib/banks';
+import { stepUpReason } from '@/lib/finance';
 import { useErrorText } from '@/lib/use-error-text';
 
 const fields = z.object({
@@ -31,6 +33,7 @@ const fields = z.object({
   bankCode: z.string(),
   accountName: z.string(),
   accountNumber: z.string(),
+  totpCode: z.string(),
 });
 
 function toInput({
@@ -38,39 +41,72 @@ function toInput({
   bankCode,
   accountName,
   accountNumber,
-}: z.infer<typeof fields>): CreatePayoutAccountInput {
+}: Omit<z.infer<typeof fields>, 'totpCode'>): CreatePayoutAccountInput {
   return method === 'bank'
     ? { method, bankCode, accountName, accountNumber }
     : { method, accountName, accountNumber: normalizePhPhone(accountNumber) };
 }
 
 /** One flat form for wallets and banks, checked with the same rules as the API. */
-const formSchema = fields.superRefine((v, ctx) => {
-  const result = createPayoutAccountInputSchema.safeParse(toInput(v));
-  for (const issue of result.error?.issues ?? []) {
-    ctx.addIssue({ code: 'custom', path: issue.path, message: issue.message });
-  }
-});
+const formSchemaFor = (needsCode: boolean) =>
+  fields.superRefine((v, ctx) => {
+    const result = createPayoutAccountInputSchema.safeParse(toInput(v));
+    for (const issue of result.error?.issues ?? []) {
+      ctx.addIssue({ code: 'custom', path: issue.path, message: issue.message });
+    }
+    if (needsCode && !otpCodeSchema.safeParse(v.totpCode).success) {
+      ctx.addIssue({ code: 'custom', path: ['totpCode'], message: 'Enter the 6-digit code' });
+    }
+  });
 
-export function PayoutAccountForm({ storeId, onAdded }: { storeId: string; onAdded: () => void }) {
+export function PayoutAccountForm({
+  storeId,
+  onAdded,
+  needsCode = false,
+}: {
+  storeId: string;
+  onAdded: () => void;
+  /** Ask for the authenticator code, as the API does once the store is approved. */
+  needsCode?: boolean;
+}) {
   const { t } = useTranslation('merchant');
   const api = useApiClient();
   const errorText = useErrorText();
   const [error, setError] = useState<string | null>(null);
+  const formSchema = useMemo(() => formSchemaFor(needsCode), [needsCode]);
   const form = useZodForm(formSchema, {
-    defaultValues: { method: 'gcash', bankCode: '', accountName: '', accountNumber: '' },
+    defaultValues: {
+      method: 'gcash',
+      bankCode: '',
+      accountName: '',
+      accountNumber: '',
+      totpCode: '',
+    },
   });
   const isBank = useWatch({ control: form.control, name: 'method' }) === 'bank';
 
-  const submit = async (v: z.output<typeof formSchema>) => {
+  const submit = async ({ totpCode, ...v }: z.output<typeof formSchema>) => {
     setError(null);
     try {
-      await api.merchants.addPayoutAccount(storeId, toInput(v));
+      await api.merchants.addPayoutAccount(storeId, {
+        ...toInput(v),
+        ...(needsCode ? { totpCode } : {}),
+      });
       form.reset();
       onAdded();
     } catch (err) {
+      form.setValue('totpCode', '');
       const refused = isApiClientError(err) && err.code === 'CONFLICT';
-      setError(refused ? t('apply.payout.refused') : errorText(err));
+      const stepUp = stepUpReason(err);
+      setError(
+        refused
+          ? t('apply.payout.refused')
+          : stepUp === 'two_factor_required'
+            ? t('finance.payouts.needsTwoStep')
+            : stepUp
+              ? t('finance.payouts.codeHint')
+              : errorText(err),
+      );
     }
   };
 
@@ -147,6 +183,27 @@ export function PayoutAccountForm({ storeId, onAdded }: { storeId: string; onAdd
           </FormItem>
         )}
       />
+      {needsCode ? (
+        <FormField
+          control={form.control}
+          name="totpCode"
+          render={({ field }) => (
+            <FormItem>
+              <FormLabel>{t('finance.payouts.code')}</FormLabel>
+              <FormControl>
+                <Input
+                  {...field}
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  maxLength={6}
+                  className="max-w-40 tracking-[0.3em] tabular-nums"
+                />
+              </FormControl>
+              <FormMessage translate={() => t('finance.payouts.codeInvalid')} />
+            </FormItem>
+          )}
+        />
+      ) : null}
       <FormError>{error}</FormError>
       <Button type="submit" className="self-start" disabled={form.formState.isSubmitting}>
         {t('apply.payout.add')}
