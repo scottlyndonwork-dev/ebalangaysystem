@@ -3,8 +3,12 @@ import {
   adSpendSchema,
   createMerchantPayoutAccountInputSchema,
   cursorPageSchema,
+  invoicePdfSchema,
   listWalletTransactionsQuerySchema,
   merchantBalanceSchema,
+  merchantBillingSchema,
+  merchantInvoiceQuerySchema,
+  merchantInvoiceSchema,
   merchantSettlementQuerySchema,
   merchantSettlementSchema,
   merchantTransactionSchema,
@@ -26,6 +30,8 @@ import { AppError } from '../../lib/errors.js';
 import type { ZodTypeProvider } from '../../lib/zod-provider.js';
 import { authOf, merchantAccessOf, requireMerchantPermission } from '../../plugins/auth.js';
 import { authService } from '../auth/service.js';
+import { merchantBilling, toMerchantInvoice } from '../merchants/billing.js';
+import { invoiceLink } from '../merchants/invoice-pdf.js';
 import { pageOf } from '../catalog/service.js';
 import { loadFinanceSettings } from '../ledger/settings.js';
 import {
@@ -52,6 +58,7 @@ const tags = ['merchant-finance'];
 const params = z.object({ merchantId: z.uuid() });
 const accountParams = params.extend({ accountId: z.uuid() });
 const settlementParams = params.extend({ settlementId: z.uuid() });
+const invoiceParams = params.extend({ invoiceId: z.uuid() });
 
 const payeeOf = (merchantId: string): Payee => ({ type: 'merchant', id: merchantId });
 
@@ -80,7 +87,7 @@ const auditAccount = (
     metadata: { method: a.method, last4: a.accountLast4 },
   });
 
-/** /v1/merchants/:merchantId/{balance,transactions,payout-accounts,settlements}. */
+/** /v1/merchants/:merchantId/{balance,transactions,payout-accounts,settlements,billing,invoices}. */
 export async function merchantSettlementRoutes(app: FastifyInstance): Promise<void> {
   const r = app.withTypeProvider<ZodTypeProvider>();
   const canView = requireMerchantPermission('finance.view');
@@ -231,6 +238,57 @@ export async function merchantSettlementRoutes(app: FastifyInstance): Promise<vo
     },
     async (req) =>
       inStore(req.params.merchantId, (tx) => adSpend(tx, req.params.merchantId, req.query)),
+  );
+
+  // ------------------------------------------------------------ plan billing
+  r.get(
+    '/:merchantId/billing',
+    { schema: { tags, params, response: { 200: merchantBillingSchema } }, preHandler: canView },
+    async (req) =>
+      inStore(req.params.merchantId, (tx) => merchantBilling(tx, req.params.merchantId)),
+  );
+
+  r.get(
+    '/:merchantId/invoices',
+    {
+      schema: {
+        tags,
+        params,
+        querystring: merchantInvoiceQuerySchema,
+        response: { 200: cursorPageSchema(merchantInvoiceSchema) },
+      },
+      preHandler: canView,
+    },
+    async (req) => {
+      const { merchantId } = req.params;
+      const { cursor, limit, status } = req.query;
+      return inStore(merchantId, async (tx) => {
+        const rows = await tx.invoice.findMany({
+          where: {
+            merchantId,
+            ...(status ? { status } : {}),
+            ...(cursor ? { id: { lt: cursor } } : {}),
+          },
+          orderBy: { id: 'desc' },
+          take: limit + 1,
+          include: { subscription: { select: { plan: true } } },
+        });
+        const { items, nextCursor } = pageOf(rows, limit);
+        return { items: items.map(toMerchantInvoice), nextCursor };
+      });
+    },
+  );
+
+  r.get(
+    '/:merchantId/invoices/:invoiceId/pdf',
+    {
+      schema: { tags, params: invoiceParams, response: { 200: invoicePdfSchema } },
+      preHandler: canView,
+    },
+    async (req) => {
+      const { merchantId, invoiceId } = req.params;
+      return invoiceLink(app.storage, (fn) => inStore(merchantId, fn), merchantId, invoiceId);
+    },
   );
 
   // ------------------------------------------------------------ settlements

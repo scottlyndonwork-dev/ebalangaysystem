@@ -310,6 +310,57 @@ export const adSpendSchema = z.object({
 });
 export type AdSpend = z.infer<typeof adSpendSchema>;
 
+// ---------- Plan billing ----------
+
+/** open: not paid yet (the store's balance was short); void: cancelled by eBalangay. */
+export const invoiceStatusSchema = z.enum(['open', 'paid', 'void']);
+export type InvoiceStatus = z.infer<typeof invoiceStatusSchema>;
+
+/** One per paid plan period, charged from the store's balance. Free plans have none. */
+export const merchantInvoiceSchema = z.object({
+  id: idSchema,
+  /** e.g. INV-2026-000001 */
+  number: z.string(),
+  /** Plan code; null when the subscription is gone. */
+  plan: z.string().nullable(),
+  amountCentavos: nonNegativeCentavosSchema,
+  status: invoiceStatusSchema,
+  periodStart: timestampSchema.nullable(),
+  periodEnd: timestampSchema.nullable(),
+  dueAt: timestampSchema,
+  paidAt: timestampSchema.nullable(),
+  createdAt: timestampSchema,
+});
+export type MerchantInvoice = z.infer<typeof merchantInvoiceSchema>;
+
+export const merchantInvoiceQuerySchema = cursorPageQuerySchema.extend({
+  cursor: idSchema.optional(),
+  status: invoiceStatusSchema.optional(),
+});
+
+/** GET /v1/merchants/:id/billing (finance.view): the plan and what is still owed for it. */
+export const merchantBillingSchema = z.object({
+  /** Null until the store picks a plan. */
+  plan: z
+    .object({
+      code: z.string(),
+      /** past_due: the last invoice could not be paid from the balance; it is retried hourly. */
+      status: z.enum(['trialing', 'active', 'past_due']),
+      priceCentavos: nonNegativeCentavosSchema,
+      periodStart: timestampSchema,
+      /** Next charge; null for free plans. */
+      renewsAt: timestampSchema.nullable(),
+    })
+    .nullable(),
+  /** Open invoices. */
+  amountDueCentavos: nonNegativeCentavosSchema,
+});
+export type MerchantBilling = z.infer<typeof merchantBillingSchema>;
+
+/** Signed link to an invoice PDF. */
+export const invoicePdfSchema = z.object({ url: z.string(), expiresAt: timestampSchema });
+export type InvoicePdf = z.infer<typeof invoicePdfSchema>;
+
 // ---------- Rider wallet and cashout ----------
 
 /** Why a cashout is refused; sent as `details.reason` of the error. */

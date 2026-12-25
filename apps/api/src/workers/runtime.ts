@@ -12,6 +12,7 @@ import { adTick } from '../modules/ads/service.js';
 import { discountTick } from '../modules/discounts/service.js';
 import { flashSaleTick } from '../modules/flash-sales/service.js';
 import { checkLedger } from '../modules/ledger/verify.js';
+import { billMerchantPlans } from '../modules/merchants/billing.js';
 import { evaluateVerifiedBadges } from '../modules/merchants/verified-badge.js';
 import { pushJobSchema } from '../modules/notifications/payload.js';
 import {
@@ -59,6 +60,7 @@ export const ScheduledJob = {
   WEATHER_WATCH: 'weather-watch',
   TRUST_SCORES: 'trust-scores',
   MERCHANT_SETTLEMENTS: 'merchant-settlements',
+  MERCHANT_BILLING: 'merchant-billing',
   LEDGER_CHECK: 'ledger-check',
   INVENTORY_FORECASTS: 'inventory-forecasts',
 } as const;
@@ -90,6 +92,8 @@ export const SCHEDULED_CRON: Partial<Record<ScheduledJob, { pattern: string; ret
   [ScheduledJob.LEDGER_CHECK]: { pattern: '0 4 * * *', retry: true },
   // Hourly check; each store is settled on its own interval.
   [ScheduledJob.MERCHANT_SETTLEMENTS]: { pattern: '20 * * * *', retry: false },
+  // Hourly, before settlements, so a plan fee comes out of the balance that is about to be paid.
+  [ScheduledJob.MERCHANT_BILLING]: { pattern: '10 * * * *', retry: false },
 };
 
 /** Daily/weekly jobs: 5 tries over ~30 min (1, 2, 4, 8, 16 min). */
@@ -210,6 +214,8 @@ export async function startWorkers(deps: WorkerDeps): Promise<WorkerRuntime> {
           return recomputeTrustScores({ db, log });
         case ScheduledJob.MERCHANT_SETTLEMENTS:
           return settleMerchants({ db, log });
+        case ScheduledJob.MERCHANT_BILLING:
+          return billMerchantPlans({ db, log });
         case ScheduledJob.INVENTORY_FORECASTS:
           return rebuildForecasts(db);
         case ScheduledJob.LEDGER_CHECK:

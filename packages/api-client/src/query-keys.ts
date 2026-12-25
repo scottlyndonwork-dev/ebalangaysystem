@@ -60,6 +60,9 @@ export const queryKeys = {
       [...root, 'merchants', 'detail', id, 'finance', 'payout-accounts'] as const,
     adSpend: (id: string, filters: Filters = {}) =>
       [...root, 'merchants', 'detail', id, 'finance', 'ad-spend', filters] as const,
+    billing: (id: string) => [...root, 'merchants', 'detail', id, 'finance', 'billing'] as const,
+    invoices: (id: string, filters: Filters = {}) =>
+      [...root, 'merchants', 'detail', id, 'finance', 'invoices', filters] as const,
   },
   products: {
     all: () => [...root, 'products'] as const,

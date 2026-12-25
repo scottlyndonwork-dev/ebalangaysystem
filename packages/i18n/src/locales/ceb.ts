@@ -53,6 +53,23 @@ export const ceb: Resources = {
       other: 'Uban pa',
       page: 'Panid {{page}} sa {{pages}}',
     },
+    invoice: {
+      title: 'Invoice',
+      issuer: 'eBalangay, Butuan City, Philippines',
+      billTo: 'Gisingil kang',
+      number: 'Invoice no. {{number}}',
+      issued: 'Gi-isyu: {{date}}',
+      due: 'Bayran sa: {{date}}',
+      paid: 'Nabayran: {{date}}',
+      void: 'Gikansela',
+      currency: 'Ang tanan nga kantidad naa sa Philippine pesos (PHP).',
+      plan: 'Plan: {{plan}}',
+      period: '({{from}} hangtod {{to}})',
+      total: 'Total',
+      chargedFromBalance: 'Gikuha sa balanse sa imong tindahan sa eBalangay.',
+      notOfficialReceipt: 'Dili kini opisyal nga resibo.',
+      page: 'Panid {{page}} sa {{pages}}',
+    }, // TODO(native-review)
     analyticsReport: {
       title: 'Sales analytics',
       period: 'Panahon: {{from}} hangtod {{to}}',
@@ -339,6 +356,10 @@ export const ceb: Resources = {
     settlementFailed: {
       title: 'Wala mapadala ang settlement',
       body: 'Wala mapadala ang settlement nga {{amount}} para sa {{store}}: {{reason}}. Tan-awa ang imong payout account.', // TODO(native-review)
+    },
+    planPastDue: {
+      title: 'Wala nabayri ang plan fee',
+      body: 'Wala nabayri gikan sa imong balanse ang invoice {{number}} nga {{amount}} para sa {{store}}. Sulayan namo pag-usab samtang adunay halin.', // TODO(native-review)
     },
     storePayoutAccountAdded: {
       title: 'Bag-ong payout account',

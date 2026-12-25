@@ -116,6 +116,13 @@ import {
   type AdSpend,
   type AdSpendQuery,
   adSpendSchema,
+  invoicePdfSchema,
+  merchantBillingSchema,
+  merchantInvoiceSchema,
+  type InvoicePdf,
+  type MerchantBilling,
+  type MerchantInvoice,
+  type InvoiceStatus,
   type CreateMerchantPayoutAccountInput,
   type MerchantBalance,
   merchantBalanceSchema,
@@ -243,6 +250,7 @@ const movementPageSchema = cursorPageSchema(stockMovementSchema);
 type PageQuery = { cursor?: string; limit?: number };
 const merchantTransactionPageSchema = cursorPageSchema(merchantTransactionSchema);
 const merchantSettlementPageSchema = cursorPageSchema(merchantSettlementSchema);
+const merchantInvoicePageSchema = cursorPageSchema(merchantInvoiceSchema);
 const settlementItemPageSchema = cursorPageSchema(settlementItemSchema);
 export type OrderFilters = Omit<ListOrdersQuery, 'limit' | 'merchantId'> & { limit?: number };
 const merchantOrderPageSchema = cursorPageSchema(merchantOrderSchema);
@@ -1126,6 +1134,24 @@ export function createApiClient(options: ApiClientOptions) {
         signal?: AbortSignal,
       ): Promise<AdSpend> =>
         get(`${merchantPath(merchantId)}/ad-spend`, { query, schema: adSpendSchema, signal }),
+      /** The plan, its next charge and what is still owed. */
+      billing: (merchantId: string, signal?: AbortSignal): Promise<MerchantBilling> =>
+        get(`${merchantPath(merchantId)}/billing`, { schema: merchantBillingSchema, signal }),
+      invoices: (
+        merchantId: string,
+        query: PageQuery & { status?: InvoiceStatus } = {},
+        signal?: AbortSignal,
+      ): Promise<CursorPage<MerchantInvoice>> =>
+        get(`${merchantPath(merchantId)}/invoices`, {
+          query,
+          schema: merchantInvoicePageSchema,
+          signal,
+        }),
+      /** Signed link to the invoice PDF; open it right away. */
+      invoicePdf: (merchantId: string, invoiceId: string): Promise<InvoicePdf> =>
+        get(`${merchantPath(merchantId)}/invoices/${encodeURIComponent(invoiceId)}/pdf`, {
+          schema: invoicePdfSchema,
+        }),
     },
     /** A store's sales dashboard (analytics.view). */
     merchantAnalytics: {

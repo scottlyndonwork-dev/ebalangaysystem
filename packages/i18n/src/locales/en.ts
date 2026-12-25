@@ -52,6 +52,23 @@ export const en = {
       other: 'Other',
       page: 'Page {{page}} of {{pages}}',
     },
+    invoice: {
+      title: 'Invoice',
+      issuer: 'eBalangay, Butuan City, Philippines',
+      billTo: 'Billed to',
+      number: 'Invoice no. {{number}}',
+      issued: 'Issued: {{date}}',
+      due: 'Due: {{date}}',
+      paid: 'Paid: {{date}}',
+      void: 'Cancelled',
+      currency: 'All amounts are in Philippine pesos (PHP).',
+      plan: 'Plan: {{plan}}',
+      period: '({{from}} to {{to}})',
+      total: 'Total',
+      chargedFromBalance: 'Charged from your eBalangay store balance.',
+      notOfficialReceipt: 'This is not an official receipt.',
+      page: 'Page {{page}} of {{pages}}',
+    },
     analyticsReport: {
       title: 'Sales analytics',
       period: 'Period: {{from}} to {{to}}',
@@ -334,6 +351,10 @@ export const en = {
     settlementFailed: {
       title: 'Settlement not sent',
       body: 'The settlement of {{amount}} for {{store}} was not sent: {{reason}}. Check your payout account.',
+    },
+    planPastDue: {
+      title: 'Plan fee not paid',
+      body: 'Invoice {{number}} of {{amount}} for {{store}} could not be paid from your balance. We will try again as sales come in.',
     },
     storePayoutAccountAdded: {
       title: 'New payout account',
