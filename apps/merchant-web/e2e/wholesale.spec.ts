@@ -42,7 +42,7 @@ test('a store turns on wholesale, sets prices, and prints a receipt for an order
   const link = (p: Page) =>
     p.getByRole('navigation', { name: 'Store menu' }).getByRole('link', { name: 'Wholesale' });
   await page.goto(`/s/${store.id}/wholesale`);
-  await expect(page.getByText('You do not have access to this page')).toBeVisible();
+  await expect(page.getByText('You do not have access to this page').first()).toBeVisible();
   await page.goto(`/s/${store.id}/settings/ordering`);
   await expect(link(page)).toHaveCount(0);
   await page.getByRole('switch', { name: 'Sell wholesale' }).click();
