@@ -162,10 +162,14 @@ model Invoice {
   dueAt          DateTime      @map("due_at") @db.Timestamptz(3)
   paidAt         DateTime?     @map("paid_at") @db.Timestamptz(3)
   pdfFileKey     String?       @map("pdf_file_key")
+  /// Billing period this invoice charges for; one invoice per subscription period.
+  periodStart    DateTime?     @map("period_start") @db.Timestamptz(3)
+  periodEnd      DateTime?     @map("period_end") @db.Timestamptz(3)
   createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
   subscription   Subscription? @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
   merchant       Merchant?     @relation(fields: [merchantId], references: [id], onDelete: Restrict)
 
+  @@unique([subscriptionId, periodStart])
   @@index([subscriptionId])
   @@index([merchantId, createdAt])
   @@index([status, dueAt])
