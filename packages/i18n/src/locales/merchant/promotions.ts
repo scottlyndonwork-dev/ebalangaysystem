@@ -1,3 +1,4 @@
+import { promotionAdsCeb, promotionAdsEn, promotionAdsFil } from './promotion-ads.js';
 import { promotionSalesCeb, promotionSalesEn, promotionSalesFil } from './promotion-sales.js';
 import { promotionSocialCeb, promotionSocialEn, promotionSocialFil } from './promotion-social.js';
 
@@ -11,9 +12,11 @@ export const promotionsEn = {
     events: 'Platform events',
     stories: 'Stories',
     followers: 'Followers',
+    ads: 'Ads',
   },
   ...promotionSalesEn,
   ...promotionSocialEn,
+  ...promotionAdsEn,
   discounts: {
     intro:
       'Lower your prices for a while. Your store pays for the discount. When an item is also in a flash sale or has a wholesale price, the customer gets the lowest price, never both.',
@@ -106,9 +109,11 @@ export const promotionsFil: typeof promotionsEn = {
     events: 'Mga event ng platform',
     stories: 'Stories',
     followers: 'Followers',
+    ads: 'Ads',
   },
   ...promotionSalesFil,
   ...promotionSocialFil,
+  ...promotionAdsFil,
   discounts: {
     intro:
       'Pansamantalang ibaba ang presyo mo. Ang tindahan mo ang magbabayad ng discount. Kung kasama rin ang item sa flash sale o may wholesale price, ang pinakamababang presyo ang makukuha ng customer, hindi pinagsasama.',
@@ -210,9 +215,11 @@ export const promotionsCeb: typeof promotionsEn = {
     events: 'Mga event sa platform',
     stories: 'Stories',
     followers: 'Followers',
+    ads: 'Ads',
   },
   ...promotionSalesCeb,
   ...promotionSocialCeb,
+  ...promotionAdsCeb,
   discounts: {
     intro:
       'Ipaubos una ang imong presyo. Ang imong tindahan ang mobayad sa diskwento. Kung apil usab ang item sa flash sale o adunay wholesale nga presyo, ang pinakaubos nga presyo ang makuha sa kustomer, dili gidugang.',

@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { heatLevel } from './components/Charts.js';
 import { matchesAccept, parseMoneyInput } from './components/Inputs.js';
 import { ringToSvgPoints } from './components/MapZoneEditor.js';
+import { geoJsonRing } from './components/ZoneMap.js';
 import { toCsv } from './lib/utils.js';
 
 describe('toCsv', () => {
@@ -56,6 +57,21 @@ describe('inputs', () => {
     ];
     expect(ringToSvgPoints(ring)).toBe('5.00,5.00 95.00,5.00 95.00,95.00 5.00,5.00');
     expect(ringToSvgPoints([])).toBe('');
+  });
+
+  it('reads the outer ring of a GeoJSON polygon', () => {
+    const ring = [
+      [125.5, 8.9],
+      [125.6, 8.9],
+      [125.6, 9],
+      [125.5, 8.9],
+    ];
+    const want = ring.map(([lng, lat]) => ({ lat, lng }));
+    expect(geoJsonRing({ type: 'Polygon', coordinates: [ring] })).toEqual(want);
+    expect(geoJsonRing({ type: 'MultiPolygon', coordinates: [[ring]] })).toEqual(want);
+    expect(geoJsonRing({ type: 'Point', coordinates: [1, 2] })).toEqual([]);
+    expect(geoJsonRing({ type: 'Polygon', coordinates: [[['x', 1]]] })).toEqual([]);
+    expect(geoJsonRing(null)).toEqual([]);
   });
 });
 

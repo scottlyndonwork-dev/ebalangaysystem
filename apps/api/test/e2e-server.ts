@@ -6,6 +6,8 @@ import { randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
 import './setup.js';
 import { DEV_UPLOADS_PATH } from '../src/lib/storage.js';
+import { ownerAccount, PlatformAccount, platformAccount } from '../src/modules/ledger/accounts.js';
+import { postJournal } from '../src/modules/ledger/journal.js';
 import { createSocketEmitter } from '../src/workers/emitter.js';
 import { relayOutbox, type RelayDeps } from '../src/workers/outbox-relay.js';
 import { ALWAYS_OPEN, fixtures } from './fixtures.js';
@@ -94,10 +96,8 @@ async function wholesaleOrder(q: URLSearchParams): Promise<string> {
   return (await post('/v1/orders', { cartId: cart.id, addressId, paymentMethod: 'cod' })).code;
 }
 
-/** A new customer near the store orders `quantity` of a product (cash on delivery). */
-async function customerOrder(q: URLSearchParams): Promise<string> {
-  const merchantId = q.get('id') ?? '';
-  // Where the fixture customers live, as the fixture stores are.
+/** Moves the store where the fixture customers live, as the fixture stores are, always open. */
+async function nearCustomers(merchantId: string): Promise<void> {
   const zone = await zoneOnce();
   await app.db.merchant.update({
     where: { id: merchantId },
@@ -108,6 +108,12 @@ async function customerOrder(q: URLSearchParams): Promise<string> {
       storeHours: { deleteMany: {}, create: ALWAYS_OPEN },
     },
   });
+}
+
+/** A new customer near the store orders `quantity` of a product (cash on delivery). */
+async function customerOrder(q: URLSearchParams): Promise<string> {
+  const merchantId = q.get('id') ?? '';
+  await nearCustomers(merchantId);
   const c = await fx.customer();
   await app.db.user.update({
     where: { id: c.userId },
@@ -160,6 +166,75 @@ async function customerReview(q: URLSearchParams): Promise<string> {
   return res.body;
 }
 
+/**
+ * With `fund` (centavos): the store moves next to the fixture customers and gets that balance.
+ * Otherwise a new customer there (delivering to `barangay`, if given) sees the store's ad at
+ * `placement`, taps it and, with `product`, orders that item. Returns the campaign id.
+ */
+async function adAction(q: URLSearchParams): Promise<string> {
+  const merchantId = q.get('id') ?? '';
+  if (q.get('fund')) {
+    await nearCustomers(merchantId);
+    const centavos = Number(q.get('fund'));
+    const entry = { type: 'adjustment', description: 'e2e funding' } as const;
+    await app.db.$transaction((tx) =>
+      postJournal(tx, {
+        key: `e2e-fund:${randomUUID()}`,
+        entries: [
+          { ...entry, account: ownerAccount('merchant', merchantId), amountCentavos: centavos },
+          {
+            ...entry,
+            account: platformAccount(PlatformAccount.CASH_CLEARING),
+            amountCentavos: -centavos,
+          },
+        ],
+      }),
+    );
+    return 'ok';
+  }
+  const c = await fx.customer();
+  const spot = await app.db.address.findUniqueOrThrow({ where: { id: c.addressId } });
+  const headers = { authorization: `Bearer ${c.token}` };
+  const call = async (method: 'GET' | 'POST', url: string, payload?: object) => {
+    const res = await app.inject({
+      method,
+      url,
+      headers: { ...headers, 'idempotency-key': randomUUID() },
+      ...(payload ? { payload } : {}),
+    });
+    if (res.statusCode >= 300) throw new Error(`${url}: ${res.body}`);
+    return res.body ? res.json<Record<string, unknown>>() : {};
+  };
+  const query = new URLSearchParams({
+    lat: String(spot.lat),
+    lng: String(spot.lng),
+    placement: q.get('placement') ?? 'home_banner',
+    limit: '10',
+    ...(q.get('barangay') ? { barangay: q.get('barangay') ?? '' } : {}),
+  });
+  const { items } = (await call('GET', `/v1/ads?${query}`)) as {
+    items: { token: string; campaignId: string; store: { id: string } }[];
+  };
+  const ad = items.find((a) => a.store.id === merchantId);
+  if (!ad) throw new Error('The store has no ad here');
+  await call('POST', '/v1/ads/impressions', { tokens: [ad.token] });
+  await call('POST', '/v1/ads/taps', { token: ad.token });
+  const product = q.get('product');
+  if (product) {
+    const cart = await call('POST', '/v1/carts/items', {
+      merchantId,
+      productId: product,
+      quantity: 1,
+    });
+    await call('POST', '/v1/orders', {
+      cartId: cart.id,
+      addressId: c.addressId,
+      paymentMethod: 'cod',
+    });
+  }
+  return ad.campaignId;
+}
+
 /** Things only an admin or a background job could do, for tests that need them. */
 const actions: Record<string, (q: URLSearchParams) => Promise<string | null | undefined>> = {
   '/sms': async (q) => sms.lastCodeFor(q.get('phone') ?? ''),
@@ -199,6 +274,7 @@ const actions: Record<string, (q: URLSearchParams) => Promise<string | null | un
     return e.id;
   },
   '/order': customerOrder,
+  '/ad': adAction,
   /** `count` fixture customers follow the store; with view=1 each watches its live stories. */
   '/followers': async (q) => {
     const merchantId = q.get('id') ?? '';

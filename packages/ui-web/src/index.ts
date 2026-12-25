@@ -8,6 +8,7 @@ export * from './components/LiveMap.js';
 export * from './components/MapPinPicker.js';
 export * from './components/MapZoneEditor.js';
 export * from './components/primitives.js';
+export * from './components/ZoneMap.js';
 export * from './lib/google-maps.js';
 export * from './lib/utils.js';
 export { tailwindPreset } from './tailwind-preset.js';
