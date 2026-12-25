@@ -108,3 +108,17 @@ export const fontWeight = { regular: '400', medium: '500', semibold: '600', bold
 
 /** Minimum touch target (WCAG / platform guidelines). */
 export const MIN_TOUCH_TARGET = 44;
+
+/**
+ * Waitlist site only (apps/waitlist). Sky blue, not the app brand green: it stays separate until
+ * one brand color is chosen. `sky` is never used behind white text (too little contrast);
+ * white text sits on `skyDeep`.
+ */
+export const waitlistColors = {
+  white: '#FFFFFF',
+  ink: '#0F172A',
+  sky: '#0EA5E9',
+  skyDeep: '#0369A1',
+  skyPale: '#E0F2FE',
+} as const;
+export type WaitlistColor = keyof typeof waitlistColors;

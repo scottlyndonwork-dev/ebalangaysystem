@@ -1,0 +1,63 @@
+@import 'tailwindcss';
+
+/*
+ * Waitlist tokens. Must match waitlistColors in @ebalangay/shared/design (tokens.test.ts checks).
+ * The default Tailwind palette is dropped so only these colors can be used.
+ */
+@theme {
+  --color-*: initial;
+  --color-white: #ffffff;
+  --color-ink: #0f172a;
+  --color-sky: #0ea5e9;
+  --color-sky-deep: #0369a1;
+  --color-sky-pale: #e0f2fe;
+  --color-transparent: transparent;
+  --color-current: currentColor;
+
+  --font-sans: var(--font-inter), system-ui, sans-serif;
+  --radius-card: 12px;
+}
+
+@layer base {
+  html {
+    color: var(--color-ink);
+    background: var(--color-white);
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    font-size: 1.0625rem;
+    line-height: 1.6;
+  }
+  :focus-visible {
+    outline: 3px solid var(--color-sky-deep);
+    outline-offset: 2px;
+  }
+}
+
+/* Thin borders: ink at low strength, still flat. */
+@utility border-line {
+  border-color: color-mix(in srgb, var(--color-ink) 16%, transparent);
+}
+
+/* Plank settles once when it is placed. */
+@keyframes plank-settle {
+  from {
+    transform: translateY(-10px);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+.plank-settle {
+  animation: plank-settle 300ms ease-out both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .plank-settle {
+    animation: none;
+  }
+  html {
+    scroll-behavior: auto;
+  }
+}

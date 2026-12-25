@@ -1,0 +1,121 @@
+/// One row per role a person reserved on the waitlist site. The number comes from a sequence per
+/// role (waitlist_customer_no_seq, waitlist_merchant_no_seq): it never repeats or changes.
+model WaitlistSignup {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  /// customer | merchant_owner
+  role      UserRole
+  /// Early bird (customer) or founding merchant (merchant_owner) number.
+  number    Int
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, role])
+  @@unique([role, number])
+  @@index([role, createdAt])
+  @@map("waitlist_signups")
+}
+
+/// What the waitlist site asks after the code: no address, ID or birth date.
+model WaitlistProfile {
+  userId             String    @id @map("user_id") @db.Uuid
+  /// PSGC code of a Butuan City barangay; null when outside Butuan or not given yet.
+  barangayCode       String?   @map("barangay_code")
+  /// Set instead of barangay_code for people outside Butuan.
+  outsideCity        String?   @map("outside_city")
+  businessName       String?   @map("business_name")
+  /// sari_sari | restaurant | grocery | pharmacy | retail | hardware | home_food | services | other
+  businessType       String?   @map("business_type")
+  /// The role picked on the landing page when signing up: customer | merchant_owner.
+  signupRole         UserRole  @map("signup_role")
+  /// Whose personal link brought them; reporting only, never rewarded.
+  referredById       String?   @map("referred_by_id") @db.Uuid
+  /// utm_source and utm_campaign kept from the first visit.
+  source             String?
+  campaign           String?
+  detailsCompletedAt DateTime? @map("details_completed_at") @db.Timestamptz(3)
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  user               User      @relation("WaitlistProfileOwner", fields: [userId], references: [id], onDelete: Cascade)
+  referredBy         User?     @relation("WaitlistReferrer", fields: [referredById], references: [id], onDelete: SetNull)
+
+  @@index([barangayCode])
+  @@index([referredById])
+  @@index([source])
+  @@index([detailsCompletedAt])
+  @@map("waitlist_profiles")
+}
+
+/// Append only (a trigger refuses updates): the latest row per user and purpose is in force.
+model Consent {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  userId      String   @map("user_id") @db.Uuid
+  /// terms_privacy | marketing | research_contact
+  purpose     String
+  granted     Boolean
+  /// Version of the wording the person saw, e.g. waitlist-2026-12-25.
+  textVersion String   @map("text_version")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, purpose, createdAt])
+  @@index([purpose, createdAt])
+  @@map("consents")
+}
+
+/// Questionnaire answers, kept apart from names and numbers: reports read this table alone.
+model SurveyResponse {
+  /// Random (v4), so the id says nothing about when or who.
+  id            String              @id @default(uuid()) @db.Uuid
+  /// customer | merchant_owner: which question set.
+  role          UserRole
+  barangayCode  String?             @map("barangay_code")
+  outsideButuan Boolean             @default(false) @map("outside_butuan")
+  surveyVersion Int                 @map("survey_version")
+  /// Question id -> answer: an option id, a list of them, or text.
+  answers       Json                @default("{}")
+  /// Question id -> option ids in the order shown (problem questions are shuffled per person).
+  orderShown    Json                @default("{}") @map("order_shown")
+  startedAt     DateTime            @default(now()) @map("started_at") @db.Timestamptz(3)
+  completedAt   DateTime?           @map("completed_at") @db.Timestamptz(3)
+  updatedAt     DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+  link          SurveyResponseLink?
+
+  @@index([role, completedAt])
+  @@index([barangayCode])
+  @@map("survey_responses")
+}
+
+/// The only tie between a person and their answers; deleted with the account.
+model SurveyResponseLink {
+  responseId String         @id @map("response_id") @db.Uuid
+  userId     String         @map("user_id") @db.Uuid
+  response   SurveyResponse @relation(fields: [responseId], references: [id], onDelete: Cascade)
+  user       User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("survey_response_links")
+}
+
+/// Anonymous funnel events from the waitlist site. No names, numbers or user ids.
+model WaitlistEvent {
+  id           String    @id @default(uuid(7)) @db.Uuid
+  /// Random id kept in the browser for one visit.
+  sessionId    String    @map("session_id")
+  /// landing_viewed | role_switched | number_submitted | code_verified | details_completed |
+  /// survey_started | question_answered | survey_skipped | survey_completed | share_tapped
+  name         String
+  role         UserRole?
+  source       String?
+  campaign     String?
+  barangayCode String?   @map("barangay_code")
+  /// question_answered only.
+  questionId   String?   @map("question_id")
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([name, createdAt])
+  @@index([sessionId])
+  @@index([source])
+  @@index([barangayCode])
+  @@map("waitlist_events")
+}

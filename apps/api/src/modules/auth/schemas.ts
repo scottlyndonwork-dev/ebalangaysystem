@@ -34,6 +34,7 @@ const TO_DB: Record<AppPlatform, DbAppPlatform> = {
   merchant: 'merchant',
   'merchant-web': 'merchant_web',
   'admin-web': 'admin_web',
+  waitlist: 'waitlist',
 };
 const FROM_DB = Object.fromEntries(Object.entries(TO_DB).map(([k, v]) => [v, k])) as Record<
   DbAppPlatform,

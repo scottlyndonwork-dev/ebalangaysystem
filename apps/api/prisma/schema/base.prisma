@@ -33,6 +33,8 @@ enum UserStatus {
   active
   suspended
   deleted
+  /// Signed up on the waitlist site; the apps let them in once eBalangay opens.
+  waitlisted
 }
 
 enum Locale {
@@ -47,6 +49,7 @@ enum AppPlatform {
   merchant
   merchant_web @map("merchant-web")
   admin_web    @map("admin-web")
+  waitlist
 }
 
 enum DevicePlatform {

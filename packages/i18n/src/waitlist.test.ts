@@ -1,0 +1,58 @@
+import { describe, expect, it } from 'vitest';
+import { waitlistCeb } from './locales/waitlist/ceb.js';
+import { waitlistEn } from './locales/waitlist/en.js';
+import { fill, waitlistStrings } from './waitlist.js';
+
+type Tree = { [k: string]: string | Tree };
+const leaves = (t: Tree, prefix = ''): [string, string][] =>
+  Object.entries(t).flatMap(([k, v]) =>
+    typeof v === 'string' ? [[`${prefix}${k}`, v]] : leaves(v, `${prefix}${k}.`),
+  );
+const placeholders = (s: string) => [...s.matchAll(/\{\{(\w+)\}\}/g)].map((m) => m[1]).sort();
+
+describe('waitlist strings', () => {
+  it('Bisaya has every English key and the same placeholders', () => {
+    const en = new Map(leaves(waitlistEn as unknown as Tree));
+    const ceb = new Map(leaves(waitlistCeb as unknown as Tree));
+    expect([...ceb.keys()].sort()).toEqual([...en.keys()].sort());
+    for (const [key, text] of en) {
+      expect(placeholders(must(ceb.get(key))), key).toEqual(placeholders(text));
+      expect(must(ceb.get(key)).trim(), key).not.toBe('');
+    }
+  });
+
+  it('keeps the lines the brief fixed', () => {
+    const ceb = waitlistStrings('ceb');
+    expect(ceb.role.customer).toBe('Customer ko');
+    expect(ceb.role.business).toBe('Naa koy negosyo');
+    expect(ceb.hero.customer.headline).toBe(
+      'Palit sa mga tindahan sa Butuan bisan naa ra ka sa balay.',
+    );
+    expect(ceb.hero.business.headline).toBe(
+      'Usa ra ka app para sa tindahan, online nga baligya ug restock.',
+    );
+    expect(ceb.header.reserve).toBe('I-reserve akong account');
+    expect(ceb.survey.intro.about).toBe('Mga usa ka minuto lang. Tabangi mi nga masakto ni.');
+    expect(ceb.survey.intro.skip).toBe('Laktawan sa karon');
+    expect(ceb.join.details.customerHeading.startsWith('Naka-reserve na imong account.')).toBe(
+      true,
+    );
+  });
+
+  it('texts carry no links or web addresses', () => {
+    for (const locale of ['en', 'ceb'] as const) {
+      for (const text of Object.values(waitlistStrings(locale).sms)) {
+        expect(text).not.toMatch(/https?:|www\.|\.ph\b|\.com\b/i);
+      }
+    }
+  });
+
+  it('fills placeholders and leaves unknown ones', () => {
+    expect(fill('Hi {{name}}, {{n}} {{x}}', { name: 'Ana', n: 3 })).toBe('Hi Ana, 3 {{x}}');
+  });
+});
+
+function must<T>(v: T | undefined): T {
+  if (v === undefined) throw new Error('missing');
+  return v;
+}

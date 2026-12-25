@@ -411,6 +411,8 @@ export const AppPlatform = {
   MERCHANT: 'merchant',
   MERCHANT_WEB: 'merchant-web',
   ADMIN_WEB: 'admin-web',
+  /** The waitlist site, before opening. */
+  WAITLIST: 'waitlist',
 } as const;
 export type AppPlatform = ValueOf<typeof AppPlatform>;
 export const appPlatformSchema = zEnum(AppPlatform);

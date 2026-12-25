@@ -30,3 +30,4 @@ export * from './schemas/tracking.js';
 export * from './schemas/trust.js';
 export * from './schemas/user.js';
 export * from './schemas/weather.js';
+export * from './waitlist/index.js';

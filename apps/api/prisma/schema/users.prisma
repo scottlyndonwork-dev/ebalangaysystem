@@ -26,6 +26,8 @@ model User {
   phoneVerifiedAt     DateTime?  @map("phone_verified_at") @db.Timestamptz(3)
   lastLoginAt         DateTime?  @map("last_login_at") @db.Timestamptz(3)
   deletedAt           DateTime?  @map("deleted_at") @db.Timestamptz(3)
+  /// waitlist when the account was made on the waitlist site; null from the apps.
+  createdVia          String?    @map("created_via")
   createdAt           DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt           DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
 
@@ -59,6 +61,11 @@ model User {
   subscriptions      Subscription[]
   habits             CustomerHabit[]
   aiCalls            AiCall[]
+  waitlistSignups    WaitlistSignup[]
+  waitlistProfile    WaitlistProfile?         @relation("WaitlistProfileOwner")
+  waitlistReferred   WaitlistProfile[]        @relation("WaitlistReferrer")
+  consents           Consent[]
+  surveyLinks        SurveyResponseLink[]
 
   @@index([status])
   @@index([codBlockedAt])
