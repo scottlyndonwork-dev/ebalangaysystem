@@ -1,6 +1,7 @@
 import { apiErrorSchema, verifyOtpResponseSchema } from '@ebalangay/shared';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { OTP } from '../src/modules/auth/service.js';
 import { ageOtps, buildTestApp, codeFor, randomIp, randomPhone, signInWithOtp } from './helpers.js';
 
 type Ctx = Awaited<ReturnType<typeof buildTestApp>>;
@@ -24,7 +25,7 @@ describe('OTP sign-in (mobile)', () => {
   it('works end to end: request, SMS, verify, tokens, /v1/me', async () => {
     const phone = randomPhone();
     const req = await requestOtp(ctx, phone).expect(200);
-    expect(req.body).toEqual({ expiresInSeconds: 300, resendAfterSeconds: 30 });
+    expect(req.body).toEqual({ expiresInSeconds: 300, resendAfterSeconds: 60 });
 
     const code = ctx.sms.lastCodeFor(phone);
     expect(code).toMatch(/^\d{6}$/);
@@ -91,14 +92,14 @@ describe('OTP sign-in (mobile)', () => {
     const phone = randomPhone();
     await requestOtp(ctx, phone).expect(200);
     const old = codeFor(ctx, phone);
-    await ageOtps(ctx, phone, 31_000);
+    await ageOtps(ctx, phone, 61_000);
     await requestOtp(ctx, phone).expect(200);
     const fresh = codeFor(ctx, phone);
     if (old !== fresh) await verify(ctx, phone, old).expect(400);
     await verify(ctx, phone, fresh).expect(200);
   });
 
-  it('enforces the 30 s resend cooldown', async () => {
+  it('enforces the 60 s resend cooldown', async () => {
     const phone = randomPhone();
     await requestOtp(ctx, phone).expect(200);
     const res = await requestOtp(ctx, phone).expect(429);
@@ -110,7 +111,7 @@ describe('OTP sign-in (mobile)', () => {
     const phone = randomPhone();
     for (let i = 0; i < 3; i++) {
       await requestOtp(ctx, phone).expect(200);
-      await ageOtps(ctx, phone, 31_000);
+      await ageOtps(ctx, phone, 61_000);
     }
     const res = await requestOtp(ctx, phone).expect(429);
     expect(res.body.error.details.retryAfterSeconds).toBeGreaterThan(0);
@@ -121,9 +122,11 @@ describe('OTP sign-in (mobile)', () => {
     await requestOtp(ctx, phone).expect(200);
   });
 
-  it('allows at most 3 codes per IP per 15 minutes', async () => {
+  it('allows more codes per IP than per phone, but still caps them', async () => {
     const ip = randomIp();
-    for (let i = 0; i < 3; i++) await requestOtp(ctx, randomPhone(), ip).expect(200);
+    for (let i = 0; i < OTP.MAX_PER_IP_PER_WINDOW; i++) {
+      await requestOtp(ctx, randomPhone(), ip).expect(200);
+    }
     const res = await requestOtp(ctx, randomPhone(), ip).expect(429);
     expect(res.body.error.code).toBe('RATE_LIMITED');
   });

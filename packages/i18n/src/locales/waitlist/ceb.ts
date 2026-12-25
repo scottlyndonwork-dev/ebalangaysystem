@@ -277,6 +277,7 @@ export const waitlistCeb: Stringify<WaitlistResources> = {
       resend: 'Padala og bag-o',
       resendIn: 'Padala og bag-o sulod sa {{seconds}} s',
       sent: 'Nagpadala mi og bag-ong code.',
+      checking: 'Gisusi ang code…',
     },
     details: {
       customerHeading: 'Naka-reserve na imong account. Kinsa among pangumustahon?',
@@ -297,6 +298,7 @@ export const waitlistCeb: Stringify<WaitlistResources> = {
       continue: 'Padayon',
       required: 'Kinahanglan',
       emailInvalid: 'Isulod ang email sama sa name@example.com.',
+      emailTaken: 'Kini nga email gigamit na sa laing account.',
     },
     businessTypes: {
       sari_sari: 'Sari-sari store',
@@ -525,6 +527,7 @@ export const waitlistCeb: Stringify<WaitlistResources> = {
   login: {
     heading: 'Log in gamit imong numero',
     button: 'Ipadala akong code',
+    notRegistered: 'Wala pa kini nga numero sa lista.',
   },
 
   sms: {

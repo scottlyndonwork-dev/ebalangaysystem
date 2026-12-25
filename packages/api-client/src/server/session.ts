@@ -1,4 +1,4 @@
-/** Cookie rules for the web session. Pure helpers: used by proxy.ts and the /api route. */
+/** Cookie rules for web sessions, shared by the web apps' servers. Pure helpers. */
 
 export const ACCESS_COOKIE = 'eb_at';
 export const REFRESH_COOKIE = 'eb_rt';

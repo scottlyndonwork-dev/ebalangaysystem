@@ -15,7 +15,8 @@ export interface ReferralParty {
 }
 
 const CODE_LENGTH = 8;
-const newCode = () =>
+/** A random referral code; callers store it in a unique column and retry on a clash. */
+export const newReferralCode = () =>
   Array.from({ length: CODE_LENGTH }, () => CODE_ALPHABET[randomInt(CODE_ALPHABET.length)]).join(
     '',
   );
@@ -33,7 +34,7 @@ async function codeOf(db: Db, p: ReferralParty): Promise<string> {
       : await db.user.findUnique({ where: { id: p.userId }, select: { referralCode: true } });
     if (!row) throw new AppError('NOT_FOUND', 'Not found');
     if (row.referralCode) return row.referralCode;
-    const data = { referralCode: newCode() };
+    const data = { referralCode: newReferralCode() };
     try {
       // Only fills an empty code: two first visits at once end up with the same one.
       if (p.merchantId) {

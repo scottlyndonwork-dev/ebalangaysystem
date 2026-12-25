@@ -119,14 +119,15 @@ model OtpRequest {
   phone      String
   /// HMAC-SHA256 of the code with OTP_PEPPER.
   codeHash   String    @map("code_hash")
-  ip         String?
+  /// HMAC-SHA256 of the requester's IP with OTP_PEPPER; the address itself is never stored.
+  ipHash     String?   @map("ip_hash")
   attempts   Int       @default(0)
   expiresAt  DateTime  @map("expires_at") @db.Timestamptz(3)
   consumedAt DateTime? @map("consumed_at") @db.Timestamptz(3)
   createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
 
   @@index([phone, createdAt])
-  @@index([ip, createdAt])
+  @@index([ipHash, createdAt])
   @@map("otp_requests")
 }
 

@@ -43,7 +43,9 @@ const FROM_DB = Object.fromEntries(Object.entries(TO_DB).map(([k, v]) => [v, k])
 export const appToDb = (a: AppPlatform): DbAppPlatform => TO_DB[a];
 export const appFromDb = (a: DbAppPlatform): AppPlatform => FROM_DB[a];
 
-export const isWebApp = (a: AppPlatform) => a === 'merchant-web' || a === 'admin-web';
+/** Apps whose sessions live in httpOnly cookies set through their own web server. */
+export const isWebApp = (a: AppPlatform) =>
+  a === 'merchant-web' || a === 'admin-web' || a === 'waitlist';
 
 export function toUserDto(u: DbUser): User {
   return {

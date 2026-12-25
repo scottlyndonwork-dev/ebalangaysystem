@@ -13,6 +13,7 @@ import { followerPushRoutes } from './modules/follower-pushes/routes.js';
 import { serializerCompiler, validatorCompiler } from './lib/zod-provider.js';
 import { adminRoutes } from './modules/admin/routes.js';
 import { authRoutes } from './modules/auth/routes.js';
+import { waitlistRoutes } from './modules/waitlist/routes.js';
 import { searchRoutes } from './modules/browse/search.js';
 import { browseStoreRoutes } from './modules/browse/stores.js';
 import { flashSaleRoutes, merchantFlashSaleRoutes } from './modules/flash-sales/routes.js';
@@ -158,6 +159,7 @@ export async function buildApp({
 
   await app.register(healthRoutes);
   await app.register(authRoutes, { prefix: '/v1/auth' });
+  await app.register(waitlistRoutes, { prefix: '/v1/waitlist' });
   await app.register(meRoutes, { prefix: '/v1/me' });
   await app.register(meStoreRoutes, { prefix: '/v1/me' });
   await app.register(notificationRoutes, { prefix: '/v1/me/notifications' });

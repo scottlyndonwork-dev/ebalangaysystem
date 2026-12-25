@@ -7,7 +7,7 @@ import { Brand } from '@/components/brand';
 import { LanguageSwitcher } from '@/components/language-switcher';
 import { getLocale, getT } from '@/lib/locale';
 import { serverApi } from '@/lib/server-api';
-import { ACCESS_COOKIE, safeNextPath } from '@/lib/session';
+import { ACCESS_COOKIE, safeNextPath } from '@ebalangay/api-client/server';
 import { LoginForm } from './login-form';
 
 export async function generateMetadata(): Promise<Metadata> {

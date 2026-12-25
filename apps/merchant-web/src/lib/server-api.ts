@@ -3,7 +3,7 @@ import { createApiClient, isApiClientError } from '@ebalangay/api-client/core';
 import { cookies, headers } from 'next/headers';
 import { notFound, redirect } from 'next/navigation';
 import { cache } from 'react';
-import { ACCESS_COOKIE } from './session';
+import { ACCESS_COOKIE } from '@ebalangay/api-client/server';
 import { APP_PLATFORM, apiUrl, upstreamHeaders } from './upstream';
 
 /** API client for server components, acting as the signed-in visitor. proxy.ts renews tokens. */

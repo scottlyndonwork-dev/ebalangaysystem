@@ -6,12 +6,14 @@ import {
   type UserRole,
   type WebAppPlatform,
 } from '@ebalangay/shared';
+import { fill, waitlistStrings, type WaitlistLocale } from '@ebalangay/i18n/waitlist';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { User as DbUser } from '../../generated/prisma/client.js';
 import { writeAudit } from '../../lib/audit.js';
 import { decrypt, encrypt, hmac, randomToken, safeEqual } from '../../lib/crypto.js';
 import { AppError } from '../../lib/errors.js';
 import { hashPassword, verifyPassword } from '../../lib/password.js';
+import { takeSmsSlot } from '../../lib/sms-cap.js';
 import { generateTotpSecret, otpauthUrl, verifyTotp } from '../../lib/totp.js';
 import type { AccessClaims, MfaClaims } from '../../plugins/auth.js';
 import { authRepo } from './repo.js';
@@ -19,10 +21,12 @@ import { appFromDb, appToDb, isWebApp } from './schemas.js';
 
 export const OTP = {
   TTL_SECONDS: 5 * 60,
-  RESEND_AFTER_SECONDS: 30,
+  RESEND_AFTER_SECONDS: 60,
   WINDOW_MS: 15 * 60 * 1000,
-  /** Per phone and per IP, per WINDOW_MS. */
+  /** Per phone, per WINDOW_MS. */
   MAX_PER_WINDOW: 3,
+  /** Per IP, per WINDOW_MS: looser, because many phones share one mobile network address. */
+  MAX_PER_IP_PER_WINDOW: 20,
   MAX_ATTEMPTS: 5,
 } as const;
 
@@ -76,6 +80,7 @@ export function authService(app: FastifyInstance) {
   const otpHash = (phone: string, code: string) => hmac(env.OTP_PEPPER, `otp:${phone}:${code}`);
   const refreshHash = (token: string) => hmac(env.OTP_PEPPER, `rt:${token}`);
   const totpAad = (userId: string) => `totp:${userId}`;
+  const ipHash = (ip: string) => hmac(env.OTP_PEPPER, `ip:${ip}`);
 
   async function createSession(
     user: DbUser,
@@ -114,20 +119,31 @@ export function authService(app: FastifyInstance) {
     };
   }
 
+  /** Waitlisted accounts may sign in: the first sign-in in a main app activates them. */
   function assertActive(user: DbUser) {
-    if (user.status !== 'active' || user.deletedAt) {
+    if ((user.status !== 'active' && user.status !== 'waitlisted') || user.deletedAt) {
       throw new AppError(ErrorCode.FORBIDDEN, 'This account is not active. Contact support.');
     }
   }
 
   // ---------------------------------------------------------------- OTP (mobile apps)
 
-  async function requestOtp(phone: string, client: ClientInfo) {
+  /** The code text has no link or web address: PH networks block texts that do. */
+  async function requestOtp(
+    phone: string,
+    client: ClientInfo,
+    opts: { locale?: WaitlistLocale } = {},
+  ) {
     const now = Date.now();
     const since = new Date(now - OTP.WINDOW_MS);
+    const clientIpHash = ipHash(client.ip);
 
-    for (const scope of [{ phone }, { ip: client.ip }]) {
-      if ((await repo.countOtpsSince(scope, since)) >= OTP.MAX_PER_WINDOW) {
+    const scopes = [
+      { where: { phone }, max: OTP.MAX_PER_WINDOW },
+      { where: { ipHash: clientIpHash }, max: OTP.MAX_PER_IP_PER_WINDOW },
+    ];
+    for (const { where: scope, max } of scopes) {
+      if ((await repo.countOtpsSince(scope, since)) >= max) {
         const oldest = await repo.oldestOtpSince(scope, since);
         const retryAfterSeconds = oldest
           ? Math.max(1, Math.ceil((oldest.createdAt.getTime() + OTP.WINDOW_MS - now) / 1000))
@@ -135,34 +151,39 @@ export function authService(app: FastifyInstance) {
         throw new AppError(
           ErrorCode.RATE_LIMITED,
           'Too many codes requested. Please try again later.',
-          { retryAfterSeconds },
+          { retryAfterSeconds, reason: 'too_many' },
         );
       }
     }
     const last = await repo.latestOtp(phone);
-    if (last) {
+    // A code already used to sign in doesn't hold up the next one (e.g. login right after joining).
+    if (last && !last.consumedAt) {
       const wait = Math.ceil(
         (last.createdAt.getTime() + OTP.RESEND_AFTER_SECONDS * 1000 - now) / 1000,
       );
       if (wait > 0) {
         throw new AppError(ErrorCode.RATE_LIMITED, 'Please wait before requesting a new code.', {
           retryAfterSeconds: wait,
+          reason: 'resend_wait',
         });
       }
     }
 
+    if (!(await takeSmsSlot(redis, env.SMS_DAILY_CAP, log))) {
+      throw new AppError(
+        ErrorCode.SERVICE_UNAVAILABLE,
+        "We can't send codes right now. Please try again later.",
+      );
+    }
     const code = randomInt(0, 1_000_000).toString().padStart(6, '0');
     const row = await repo.replaceOtp({
       phone,
       codeHash: otpHash(phone, code),
-      ip: client.ip,
+      ipHash: clientIpHash,
       expiresAt: new Date(now + OTP.TTL_SECONDS * 1000),
     });
     try {
-      await sms.send(
-        phone,
-        `Your eBalangay code is ${code}. It expires in 5 minutes. Never share this code with anyone.`,
-      );
+      await sms.send(phone, fill(waitlistStrings(opts.locale ?? 'en').sms.code, { code }));
     } catch (err) {
       await repo.expireOtp(row.id);
       log.error({ err }, 'otp sms delivery failed');
@@ -202,7 +223,12 @@ export function authService(app: FastifyInstance) {
       assertActive(user);
       user = await db.user.update({
         where: { id: user.id },
-        data: { lastLoginAt: new Date(), phoneVerifiedAt: user.phoneVerifiedAt ?? new Date() },
+        data: {
+          lastLoginAt: new Date(),
+          phoneVerifiedAt: user.phoneVerifiedAt ?? new Date(),
+          // Opening day: a waitlist account becomes a full account on its first app sign-in.
+          ...(user.status === 'waitlisted' && { status: 'active' }),
+        },
       });
     } else {
       user = await db.user.create({
@@ -263,7 +289,10 @@ export function authService(app: FastifyInstance) {
     const inGrace = (rotatedAt: Date) =>
       isWebApp(appFromDb(row.app)) && Date.now() - rotatedAt.getTime() < WEB_REFRESH_GRACE_MS;
     if (row.rotatedAt && !inGrace(row.rotatedAt)) throw await onReuse();
-    if (row.user.status !== 'active' || row.user.deletedAt) {
+    const waitlistSession = appFromDb(row.app) === 'waitlist';
+    const allowed =
+      row.user.status === 'active' || (waitlistSession && row.user.status === 'waitlisted');
+    if (!allowed || row.user.deletedAt) {
       await repo.revokeFamily(row.familyId, 'user_inactive');
       throw new AppError(ErrorCode.UNAUTHENTICATED, 'Session expired. Please sign in again.');
     }
@@ -631,6 +660,8 @@ export function authService(app: FastifyInstance) {
 
   return {
     requestOtp,
+    redeemOtp,
+    createSession,
     verifyOtp,
     refresh,
     logout,

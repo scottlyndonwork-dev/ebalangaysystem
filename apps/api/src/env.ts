@@ -76,6 +76,13 @@ const envSchema = z
     SMS_DRIVER: z.enum(['console', 'semaphore']).default('console'),
     SEMAPHORE_API_KEY: z.string().optional(),
     SEMAPHORE_SENDER_NAME: z.string().default('EBALANGAY'),
+    /** Most SMS sent per Manila day, all apps together; alerts at 80% and at the cap. Required in production. */
+    SMS_DAILY_CAP: z.preprocess(
+      (v) => (v === '' ? undefined : v),
+      z.coerce.number().int().positive().optional(),
+    ),
+    /** Cloudflare Turnstile secret for the waitlist bot check. Empty = no check (dev/test only). */
+    TURNSTILE_SECRET_KEY: z.preprocess((v) => (v === '' ? undefined : v), z.string().optional()),
 
     // Push (Expo push service). `console` prints instead of sending.
     PUSH_DRIVER: z.enum(['console', 'expo']).default('console'),
@@ -117,6 +124,10 @@ const envSchema = z
           path: ['SMS_DRIVER'],
           message: 'Must be semaphore in production',
         });
+      }
+      for (const key of ['SMS_DAILY_CAP', 'TURNSTILE_SECRET_KEY'] as const) {
+        if (!env[key])
+          ctx.addIssue({ code: 'custom', path: [key], message: 'Required in production' });
       }
       if (env.PUSH_DRIVER !== 'expo') {
         ctx.addIssue({

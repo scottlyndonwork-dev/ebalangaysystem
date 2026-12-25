@@ -242,6 +242,7 @@ export const waitlistEn = {
       resend: 'Send a new one',
       resendIn: 'Send a new one in {{seconds}} s',
       sent: 'We sent a new code.',
+      checking: 'Checking the code…',
     },
     details: {
       customerHeading: 'Your account is reserved. Who do we say hi to?',
@@ -262,6 +263,7 @@ export const waitlistEn = {
       continue: 'Continue',
       required: 'Required',
       emailInvalid: 'Enter an email like name@example.com.',
+      emailTaken: 'That email is already used by another account.',
     },
     businessTypes: {
       sari_sari: 'Sari-sari store',
@@ -488,6 +490,7 @@ export const waitlistEn = {
   login: {
     heading: 'Log in with your number',
     button: 'Send my code',
+    notRegistered: "This number isn't on the list yet.",
   },
 
   sms: {

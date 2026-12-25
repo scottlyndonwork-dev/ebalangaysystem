@@ -228,6 +228,15 @@ import {
   merchantAnalyticsSchema,
   type PriceComparison,
   priceComparisonSchema,
+  type WaitlistCodeInput,
+  type WaitlistCodeResponse,
+  type WaitlistDetailsInput,
+  type WaitlistMe,
+  type WaitlistVerifyInput,
+  type WaitlistVerifyResponse,
+  waitlistCodeResponseSchema,
+  waitlistMeSchema,
+  waitlistVerifyResponseSchema,
 } from '@ebalangay/shared';
 import { z } from 'zod';
 import { ApiClientError, errorFromResponse, NETWORK_ERROR } from './errors.js';
@@ -586,6 +595,18 @@ export function createApiClient(options: ApiClientOptions) {
       totpDisable: (code: string): Promise<void> =>
         post('/v1/auth/totp/disable', { code }).then(() => undefined),
       me: (signal?: AbortSignal): Promise<User> => get('/v1/me', { schema: userSchema, signal }),
+    },
+    /** The waitlist site (cookie session, through its own web server). */
+    waitlist: {
+      requestCode: (input: WaitlistCodeInput): Promise<WaitlistCodeResponse> =>
+        post('/v1/waitlist/code', input, { schema: waitlistCodeResponseSchema, auth: false }),
+      /** Saves the account as soon as the code is right and sets the session cookies. */
+      verify: (input: WaitlistVerifyInput): Promise<WaitlistVerifyResponse> =>
+        post('/v1/waitlist/verify', input, { schema: waitlistVerifyResponseSchema, auth: false }),
+      me: (signal?: AbortSignal): Promise<WaitlistMe> =>
+        get('/v1/waitlist/me', { schema: waitlistMeSchema, signal }),
+      saveDetails: (input: WaitlistDetailsInput): Promise<WaitlistMe> =>
+        request('PUT', '/v1/waitlist/me/details', { body: input, schema: waitlistMeSchema }),
     },
     me: {
       /** Every store the caller is active staff of. */

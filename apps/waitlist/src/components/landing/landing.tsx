@@ -3,6 +3,7 @@
 import { waitlistStrings, type WaitlistLocale } from '@ebalangay/i18n/waitlist';
 import type { WaitlistRole } from '@ebalangay/shared';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { siteConfig } from '../../../site.config';
 import { Button } from '../button';
@@ -21,7 +22,12 @@ import {
   ProblemSection,
   StorySection,
 } from './sections';
-import { landingPath, PRIVACY_PATH, TERMS_PATH } from '@/lib/routes';
+import { errorMessage } from '@/lib/messages';
+import { readPending, rememberAttribution } from '@/lib/pending';
+import { toE164 } from '@/lib/phone';
+import { joinPath, landingPath, PRIVACY_PATH, TERMS_PATH } from '@/lib/routes';
+import { sendCode } from '@/lib/send-code';
+import { preloadTurnstile } from '@/lib/turnstile';
 
 /**
  * The landing page, both versions. The role lives here so switching changes every section at
@@ -39,6 +45,9 @@ export function Landing({
   const [digits, setDigits] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [heroGone, setHeroGone] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const router = useRouter();
+  const botBox = useRef<HTMLDivElement>(null);
   const phoneRef = useRef<HTMLInputElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const business = role === 'merchant_owner';
@@ -49,6 +58,13 @@ export function Landing({
     window.history.replaceState(window.history.state, '', landingPath(locale, next));
     document.title = next === 'merchant_owner' ? t.meta.businessTitle : t.meta.customerTitle;
   }
+
+  // First visit's utm_* and ?ref; and "Change number" brings the number back.
+  useEffect(() => {
+    rememberAttribution(window.location.search);
+    const pending = readPending();
+    if (pending?.mode === 'join') setDigits(pending.digits);
+  }, []);
 
   // The sticky button shows once the form has scrolled up out of view.
   useEffect(() => {
@@ -69,15 +85,24 @@ export function Landing({
     input.focus({ preventScroll: true });
   }
 
-  function submit(e: FormEvent) {
+  async function submit(e: FormEvent) {
     e.preventDefault();
-    if (digits.length !== 10) {
+    if (busy) return;
+    if (!toE164(digits)) {
       setError(t.join.messages.numberShort);
       phoneRef.current?.focus();
       return;
     }
+    if (!botBox.current) return;
     setError(null);
-    // Phase 3: bot check, send the code and go to /join.
+    setBusy(true);
+    try {
+      await sendCode({ digits, role, locale, mode: 'join', botBox: botBox.current });
+      router.push(joinPath(locale));
+    } catch (err) {
+      setError(errorMessage(t, err));
+      setBusy(false);
+    }
   }
 
   const language = siteConfig.bisayaEnabled
@@ -126,15 +151,17 @@ export function Landing({
                 digits={digits}
                 onDigits={(d) => {
                   setDigits(d);
+                  preloadTurnstile();
                   if (error && d.length === 10) setError(null);
                 }}
                 labels={t.phone}
                 error={error}
                 inputRef={phoneRef}
               />
-              <Button type="submit" full>
+              <Button type="submit" full disabled={busy} aria-busy={busy}>
                 {hero.button}
               </Button>
+              <div ref={botBox} />
               <p className="text-[0.95rem] leading-snug">{hero.under}</p>
               <p className="text-sm leading-snug text-ink/80">
                 {t.hero.legalBefore}

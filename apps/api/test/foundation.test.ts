@@ -80,6 +80,8 @@ describe('config', () => {
       R2_ACCOUNT_ID: 'acct',
       R2_ACCESS_KEY_ID: 'key',
       R2_SECRET_ACCESS_KEY: 'secret',
+      SMS_DAILY_CAP: '1000',
+      TURNSTILE_SECRET_KEY: 'turnstile-secret',
     });
     expect(env.DOCS_ENABLED).toBe(false);
   });

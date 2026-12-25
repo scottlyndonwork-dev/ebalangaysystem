@@ -4,10 +4,10 @@ import type { AppPlatform as DbAppPlatform } from '../../generated/prisma/client
 /** Data access for OTPs, refresh tokens and devices. No business rules here. */
 export function authRepo(db: Db) {
   return {
-    countOtpsSince(where: { phone: string } | { ip: string }, since: Date) {
+    countOtpsSince(where: { phone: string } | { ipHash: string }, since: Date) {
       return db.otpRequest.count({ where: { ...where, createdAt: { gte: since } } });
     },
-    oldestOtpSince(where: { phone: string } | { ip: string }, since: Date) {
+    oldestOtpSince(where: { phone: string } | { ipHash: string }, since: Date) {
       return db.otpRequest.findFirst({
         where: { ...where, createdAt: { gte: since } },
         orderBy: { createdAt: 'asc' },
@@ -24,7 +24,7 @@ export function authRepo(db: Db) {
       });
     },
     /** A new code supersedes any earlier unexpired code for the phone. */
-    async replaceOtp(data: { phone: string; codeHash: string; ip: string; expiresAt: Date }) {
+    async replaceOtp(data: { phone: string; codeHash: string; ipHash: string; expiresAt: Date }) {
       const now = new Date();
       return db.$transaction(async (tx) => {
         await tx.otpRequest.updateMany({

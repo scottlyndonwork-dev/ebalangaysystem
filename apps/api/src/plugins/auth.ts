@@ -138,6 +138,10 @@ export async function authenticate(req: FastifyRequest): Promise<AuthContext> {
       : new AppError(ErrorCode.UNAUTHENTICATED, 'Invalid token');
   }
   if (claims.typ !== 'access') throw new AppError(ErrorCode.UNAUTHENTICATED, 'Invalid token');
+  // A waitlist sign-in opens only the waitlist routes: nothing else is open to these accounts yet.
+  if (claims.app === 'waitlist' && !/^\/v1\/waitlist(\/|\?|$)/.test(req.url)) {
+    throw new AppError(ErrorCode.FORBIDDEN, 'Not available yet');
+  }
 
   const via = header ? 'bearer' : 'cookie';
   // Cookie sessions: a custom header forces a CORS preflight, so other sites can't forge writes.

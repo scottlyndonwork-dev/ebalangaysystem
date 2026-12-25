@@ -11,7 +11,9 @@ export interface SmsSender {
  */
 export class ConsoleSms implements SmsSender {
   async send(phone: string, message: string): Promise<void> {
-    process.stdout.write(`\n[sms:console] to ${phone}: ${message}\n\n`);
+    // Never a full number in output, even locally; the code is what's needed to sign in.
+    const masked = `${phone.slice(0, 6)}*****${phone.slice(-2)}`;
+    process.stdout.write(`\n[sms:console] to ${masked}: ${message}\n\n`);
   }
 }
 

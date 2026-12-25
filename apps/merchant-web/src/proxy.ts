@@ -7,7 +7,7 @@ import {
   REFRESH_COOKIE,
   type SessionCookie,
   serializeSessionCookie,
-} from '@/lib/session';
+} from '@ebalangay/api-client/server';
 import { apiUrl, isProduction, upstreamHeaders } from '@/lib/upstream';
 
 type Refresh = { ok: true; cookies: SessionCookie[] } | { ok: false; signedOut: boolean };

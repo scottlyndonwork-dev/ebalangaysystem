@@ -4,7 +4,7 @@ import {
   parseSessionCookies,
   safeNextPath,
   serializeSessionCookie,
-} from './session';
+} from './session.js';
 
 const token = (exp: unknown) => `h.${Buffer.from(JSON.stringify({ exp })).toString('base64url')}.s`;
 

@@ -9,3 +9,12 @@ describe('landingPath', () => {
     expect(landingPath('ceb', 'merchant_owner')).toBe('/ceb/negosyo');
   });
 });
+
+describe('flow paths', () => {
+  it('keep the language prefix', async () => {
+    const { joinPath, loginPath } = await import('./routes');
+    expect(joinPath('en')).toBe('/join');
+    expect(joinPath('ceb')).toBe('/ceb/join');
+    expect(loginPath('ceb')).toBe('/ceb/login');
+  });
+});

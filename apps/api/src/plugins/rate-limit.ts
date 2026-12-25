@@ -19,6 +19,11 @@ export const RATE_LIMITS = {
   auth: { max: 10, timeWindow: '1 minute', keyGenerator: byIp },
   /** Login with password / TOTP, per IP: slow down credential stuffing. */
   credentials: { max: 5, timeWindow: '1 minute', keyGenerator: byIp },
+  /**
+   * /v1/waitlist/*: per IP but looser, since many phones share one mobile network address. Codes
+   * keep their own per-number limits and 5 tries each.
+   */
+  waitlist: { max: 30, timeWindow: '1 minute', keyGenerator: byIp },
 } as const;
 
 /** Redis-backed so limits hold across API instances. Fails open if Redis is unavailable. */

@@ -32,6 +32,9 @@ export function testEnv(overrides: EnvInput = {}): Env {
     DATABASE_URL: url,
     REDIS_URL: process.env.TEST_REDIS_URL ?? 'redis://localhost:6379/1',
     LOG_LEVEL: 'silent',
+    // Never from a local .env: tests that need them pass them.
+    SMS_DAILY_CAP: '',
+    TURNSTILE_SECRET_KEY: '',
     ...overrides,
   });
 }
@@ -122,7 +125,7 @@ export async function signInWithOtp(
   platform = 'customer',
   deviceId?: string,
 ) {
-  await ageOtps(ctx, phone, 60_000);
+  await ageOtps(ctx, phone, 61_000);
   await request(ctx.app.server)
     .post('/v1/auth/otp/request')
     .set('x-forwarded-for', randomIp())

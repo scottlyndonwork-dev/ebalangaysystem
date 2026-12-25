@@ -242,6 +242,9 @@ importers:
 
   apps/waitlist:
     dependencies:
+      '@ebalangay/api-client':
+        specifier: workspace:*
+        version: link:../../packages/api-client
       '@ebalangay/i18n':
         specifier: workspace:*
         version: link:../../packages/i18n

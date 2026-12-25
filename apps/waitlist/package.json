@@ -13,6 +13,7 @@
     "test:e2e": "playwright test"
   },
   "dependencies": {
+    "@ebalangay/api-client": "workspace:*",
     "@ebalangay/i18n": "workspace:*",
     "@ebalangay/shared": "workspace:*",
     "next": "^16.5.2",

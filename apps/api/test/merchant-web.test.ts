@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { hmac } from '../src/lib/crypto.js';
 import type { AppPlatform, MerchantProfile, UserRole } from '@ebalangay/shared';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -25,7 +26,7 @@ const cookieHeader = (res: request.Response) =>
 const web = { 'x-app-platform': 'merchant-web' };
 
 async function textCode(phone: string) {
-  await ageOtps(ctx, phone, 60_000);
+  await ageOtps(ctx, phone, 61_000);
   await api()
     .post('/v1/auth/otp/request')
     .set('x-forwarded-for', randomIp())
@@ -159,14 +160,15 @@ describe('visitor IP from the web server', () => {
     const phone = randomPhone();
     await api().post('/v1/auth/otp/request').set(headers).send({ phone }).expect(200);
     const row = await ctx.app.db.otpRequest.findFirstOrThrow({ where: { phone } });
-    return row.ip;
+    return row.ipHash;
   };
+  const hashed = (ip: string) => hmac(ctx.app.env.OTP_PEPPER, `ip:${ip}`);
   it('is trusted only with the shared secret', async () => {
     const [server, visitor, other] = [randomIp(), randomIp(), randomIp()];
     const base = { 'x-forwarded-for': server, 'x-eb-client-ip': visitor };
-    expect(await ipOf({ ...base, 'x-eb-proxy-secret': PROXY_SECRET })).toBe(visitor);
-    expect(await ipOf({ ...base, 'x-eb-proxy-secret': 'wrong' })).toBe(server);
-    expect(await ipOf({ 'x-forwarded-for': other, 'x-eb-client-ip': visitor })).toBe(other);
+    expect(await ipOf({ ...base, 'x-eb-proxy-secret': PROXY_SECRET })).toBe(hashed(visitor));
+    expect(await ipOf({ ...base, 'x-eb-proxy-secret': 'wrong' })).toBe(hashed(server));
+    expect(await ipOf({ 'x-forwarded-for': other, 'x-eb-client-ip': visitor })).toBe(hashed(other));
   });
 });
 
