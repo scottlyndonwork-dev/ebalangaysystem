@@ -71,6 +71,8 @@ export const waitlistEn = {
 
   preview: {
     label: 'Design preview',
+    customer: { title: 'Stores near you', open: 'Open' },
+    business: { title: "Today's sales", low: 'Running low' },
   },
 
   problem: {
@@ -225,6 +227,11 @@ export const waitlistEn = {
     privacy: 'Privacy',
     terms: 'Terms',
     facebook: 'Facebook',
+  },
+
+  legal: {
+    draft: 'Draft. A lawyer in the Philippines is still reviewing this page.',
+    back: 'Back to eBalangay',
   },
 
   join: {

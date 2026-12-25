@@ -56,3 +56,11 @@ function must<T>(v: T | undefined): T {
   if (v === undefined) throw new Error('missing');
   return v;
 }
+
+describe('waitlist legal drafts', () => {
+  it('use only the config placeholders the page knows', async () => {
+    const { waitlistPrivacyEn, waitlistTermsEn } = await import('./waitlist.js');
+    const text = JSON.stringify([waitlistPrivacyEn, waitlistTermsEn]);
+    expect(new Set(placeholders(text))).toEqual(new Set(['contactEmail', 'legalName']));
+  });
+});

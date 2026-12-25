@@ -1,16 +1,8 @@
-import { waitlistStrings } from '@ebalangay/i18n/waitlist';
-import { FoundationPreview } from '@/components/foundation-preview';
-import { Logo } from '@/components/logo';
+import { Landing } from '@/components/landing/landing';
+import { landingMetadata } from '@/lib/metadata';
 
-const t = waitlistStrings('en');
+export const metadata = landingMetadata('en', 'customer');
 
-export default function Home() {
-  return (
-    <main className="mx-auto max-w-md px-4 py-4">
-      <Logo href="/" label={t.header.logo} />
-      <div className="mt-4">
-        <FoundationPreview t={t} />
-      </div>
-    </main>
-  );
+export default function Page() {
+  return <Landing locale="en" initialRole="customer" />;
 }

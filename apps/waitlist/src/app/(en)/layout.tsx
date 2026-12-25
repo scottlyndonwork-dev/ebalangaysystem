@@ -2,10 +2,12 @@ import type { Metadata, Viewport } from 'next';
 import type { ReactNode } from 'react';
 import { waitlistStrings } from '@ebalangay/i18n/waitlist';
 import { RootDocument } from '@/components/root-document';
+import { metadataBase } from '@/lib/metadata';
 
 const t = waitlistStrings('en');
 
 export const metadata: Metadata = {
+  metadataBase,
   title: { default: t.meta.customerTitle, template: `%s · ${t.meta.siteName}` },
   description: t.meta.customerDescription,
 };
@@ -17,6 +19,6 @@ export const viewport: Viewport = {
   themeColor: '#ffffff',
 };
 
-export default function EnglishLayout({ children }: { children: ReactNode }) {
+export default function Layout({ children }: { children: ReactNode }) {
   return <RootDocument lang="en">{children}</RootDocument>;
 }

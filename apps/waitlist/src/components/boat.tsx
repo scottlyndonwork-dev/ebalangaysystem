@@ -13,16 +13,17 @@ export function Boat({
   className = '',
 }: {
   placed: number;
-  /** e.g. "Your boat: 4 of 10 planks in place". */
-  label: string;
+  /** e.g. "Your boat: 4 of 10 planks in place". Leave out where the boat is only decoration. */
+  label?: string;
   className?: string;
 }) {
   const firstPlaced = useRef(placed);
   const count = Math.max(0, Math.min(PLANK_COUNT, placed));
   return (
     <svg
-      role="img"
+      role={label ? 'img' : undefined}
       aria-label={label}
+      aria-hidden={label ? undefined : true}
       viewBox="0 8 320 104"
       className={`h-auto w-full max-w-xs ${className}`}
     >

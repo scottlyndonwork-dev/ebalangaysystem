@@ -6,6 +6,8 @@ import { waitlistCeb } from './locales/waitlist/ceb.js';
 import { waitlistEn, type WaitlistResources } from './locales/waitlist/en.js';
 
 export type { WaitlistResources };
+export { waitlistPrivacyEn, waitlistTermsEn } from './locales/waitlist/legal-en.js';
+export type { LegalDoc, LegalSection } from './locales/waitlist/legal-en.js';
 export const WAITLIST_LOCALES = ['en', 'ceb'] as const;
 export type WaitlistLocale = (typeof WAITLIST_LOCALES)[number];
 

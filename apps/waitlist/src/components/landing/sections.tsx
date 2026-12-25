@@ -1,0 +1,266 @@
+import { fill, type WaitlistResources } from '@ebalangay/i18n/waitlist';
+import Image from 'next/image';
+import type { ReactNode } from 'react';
+import { siteConfig } from '../../../site.config';
+import { Boat } from '../boat';
+import { Button } from '../button';
+import { PhotoSlot } from '../photo-slot';
+
+type Copy = { t: WaitlistResources; business: boolean };
+
+function Section({
+  id,
+  title,
+  tint = false,
+  children,
+}: {
+  id: string;
+  title: string;
+  tint?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <section aria-labelledby={id} className={tint ? 'bg-sky-pale' : undefined}>
+      <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6 md:py-16">
+        <h2
+          id={id}
+          className="max-w-2xl text-[1.75rem] leading-tight font-bold tracking-tight md:text-4xl"
+        >
+          {title}
+        </h2>
+        {children}
+      </div>
+    </section>
+  );
+}
+
+const Tick = () => (
+  <svg aria-hidden viewBox="0 0 20 20" className="mt-1 size-5 shrink-0">
+    <circle cx="10" cy="10" r="10" fill="var(--color-sky)" />
+    <path d="M6 10.5l2.6 2.6L14 7.6" fill="none" stroke="var(--color-ink)" strokeWidth="2" />
+  </svg>
+);
+const Later = () => (
+  <svg aria-hidden viewBox="0 0 20 20" className="mt-1 size-5 shrink-0">
+    <circle
+      cx="10"
+      cy="10"
+      r="9"
+      fill="none"
+      stroke="var(--color-ink)"
+      strokeWidth="1.5"
+      strokeOpacity="0.5"
+    />
+    <path d="M10 5.5V10l3 2" fill="none" stroke="var(--color-ink)" strokeWidth="1.5" />
+  </svg>
+);
+
+function TickList({ items, icon = 'tick' }: { items: string[]; icon?: 'tick' | 'later' }) {
+  return (
+    <ul className="flex flex-col gap-3">
+      {items.map((item) => (
+        <li key={item} className="flex gap-3">
+          {icon === 'tick' ? <Tick /> : <Later />}
+          <span>{item}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export function ProblemSection({ t, business }: Copy) {
+  const p = business ? t.problem.business : t.problem.customer;
+  return (
+    <Section id="problem" title={p.title} tint>
+      <ul className="mt-8 grid gap-4 md:grid-cols-3">
+        {Object.values(p.items).map((item) => (
+          <li
+            key={item.title}
+            className="rounded-[var(--radius-card)] border border-line bg-white p-5"
+          >
+            <p className="text-lg font-bold">{item.title}</p>
+            <p className="mt-1">{item.body}</p>
+          </li>
+        ))}
+      </ul>
+    </Section>
+  );
+}
+
+export function HowSection({ t, business }: Copy) {
+  const h = t.how;
+  const steps = business
+    ? [
+        h.business.s1,
+        h.business.s2,
+        siteConfig.supplierOrderingTag === 'later' ? h.business.s3Later : h.business.s3,
+      ]
+    : [h.customer.s1, h.customer.s2, h.customer.s3];
+  return (
+    <Section id="how" title={h.title}>
+      <ol className="mt-8 grid gap-6 md:grid-cols-3">
+        {steps.map((s, i) => (
+          <li key={s.title} className="flex gap-4 md:flex-col">
+            <span
+              aria-hidden
+              className="flex size-11 shrink-0 items-center justify-center rounded-full bg-sky text-lg font-bold"
+            >
+              {i + 1}
+            </span>
+            <div>
+              <p className="sr-only">{fill(h.step, { n: i + 1 })}</p>
+              <p className="text-lg font-bold">{s.title}</p>
+              <p className="mt-1">{s.body}</p>
+            </div>
+          </li>
+        ))}
+      </ol>
+    </Section>
+  );
+}
+
+export function BuildingSection({ t, business }: Copy) {
+  const b = t.building;
+  const later = siteConfig.supplierOrderingTag === 'later';
+  const opening = business ? Object.values(b.business.opening) : Object.values(b.customer.opening);
+  const comingLater = business ? Object.values(b.business.later) : Object.values(b.customer.later);
+  if (business) (later ? comingLater : opening).push(b.business.suppliers);
+  return (
+    <Section id="building" title={b.title} tint>
+      <div className="mt-8 grid gap-4 md:grid-cols-2">
+        <div className="rounded-[var(--radius-card)] border border-line bg-white p-5">
+          <h3 className="mb-4 text-lg font-bold">{b.atOpening}</h3>
+          <TickList items={opening} />
+        </div>
+        <div className="rounded-[var(--radius-card)] border border-line bg-white p-5">
+          <h3 className="mb-4 text-lg font-bold">{b.comingLater}</h3>
+          <TickList items={comingLater} icon="later" />
+        </div>
+      </div>
+      <p className="mt-6 font-semibold">{b.closing}</p>
+    </Section>
+  );
+}
+
+export function BenefitsSection({ t, business }: Copy) {
+  const { foundingOfferEnabled, foundingOfferLimit, promoPermitNumber, openByBarangay } =
+    siteConfig;
+  const c = t.benefits.customer;
+  const m = t.benefits.business;
+  const items = business
+    ? foundingOfferEnabled
+      ? [m.offer, m.setup, m.listed, fill(m.limit, { limit: foundingOfferLimit })]
+      : [m.fallback, m.setup, m.listed]
+    : [c.ready, c.early, c.badge, ...(openByBarangay ? [c.count] : [])];
+  return (
+    <Section id="benefits" title={business ? m.title : c.title}>
+      <div className="mt-8 max-w-2xl">
+        <TickList items={items} />
+        {business && foundingOfferEnabled && promoPermitNumber && (
+          <p className="mt-6 text-sm text-ink/75">
+            {fill(t.benefits.permit, { permit: promoPermitNumber })}
+          </p>
+        )}
+      </div>
+    </Section>
+  );
+}
+
+export function StorySection({ t }: { t: WaitlistResources }) {
+  const { team } = siteConfig;
+  return (
+    <Section id="story" title={t.story.title} tint>
+      <div className="mt-6 grid items-center gap-8 md:grid-cols-2">
+        <div>
+          <p className="max-w-xl">{t.story.body}</p>
+          <p className="mt-6 font-semibold">{t.story.team}</p>
+          {team.length > 0 && (
+            <ul className="mt-4 flex flex-col gap-4">
+              {team.map((m) => (
+                <li key={m.name} className="flex items-center gap-3">
+                  {m.photo && (
+                    <Image
+                      src={m.photo}
+                      alt=""
+                      width={56}
+                      height={56}
+                      className="size-14 rounded-full object-cover"
+                    />
+                  )}
+                  <span>
+                    <span className="block font-semibold">{m.name}</span>
+                    <span className="block">{m.line}</span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+        <div>
+          <Boat placed={10} className="mx-auto max-w-sm" />
+          <PhotoSlot slot="story" className="mt-6" />
+        </div>
+      </div>
+    </Section>
+  );
+}
+
+export function FaqSection({ t }: { t: WaitlistResources }) {
+  const f = t.faq;
+  const items = [
+    f.now,
+    {
+      q: f.when.q,
+      a: siteConfig.openingDate
+        ? fill(f.when.a, { date: siteConfig.openingDate })
+        : f.when.fallback,
+    },
+    f.free,
+    f.number,
+    f.questions,
+    f.both,
+    f.documents,
+    f.grab,
+    f.delete,
+  ];
+  return (
+    <Section id="faq" title={f.title}>
+      <div className="mt-8 max-w-3xl divide-y divide-ink/15 border-y border-line">
+        {items.map((item) => (
+          <details key={item.q} className="group">
+            <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-4 py-3 text-lg font-semibold [&::-webkit-details-marker]:hidden">
+              {item.q}
+              <svg
+                aria-hidden
+                viewBox="0 0 20 20"
+                className="size-5 shrink-0 transition-transform group-open:rotate-180"
+              >
+                <path d="M5 7.5l5 5 5-5" fill="none" stroke="currentColor" strokeWidth="2" />
+              </svg>
+            </summary>
+            <p className="pb-5">{item.a}</p>
+          </details>
+        ))}
+      </div>
+    </Section>
+  );
+}
+
+export function FinalSection({ t, business, onReserve }: Copy & { onReserve: () => void }) {
+  const f = business ? t.final.business : t.final.customer;
+  return (
+    <section aria-labelledby="final" className="bg-sky-pale">
+      <div className="mx-auto flex max-w-6xl flex-col items-start gap-6 px-4 py-14 sm:px-6 md:items-center md:text-center">
+        <h2
+          id="final"
+          className="text-[1.75rem] leading-tight font-bold tracking-tight md:text-4xl"
+        >
+          {f.title}
+        </h2>
+        <Button onClick={onReserve} className="w-full sm:w-auto">
+          {f.button}
+        </Button>
+      </div>
+    </section>
+  );
+}

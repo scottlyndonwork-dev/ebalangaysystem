@@ -12,7 +12,7 @@ export function PhoneFrame({
   children: ReactNode;
 }) {
   return (
-    <figure className="mx-auto w-full max-w-[17rem]">
+    <figure className="mx-auto w-full max-w-[17rem] md:max-w-[21rem]">
       <div
         role="img"
         aria-label={`${label}: ${title}`}

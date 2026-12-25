@@ -80,6 +80,8 @@ export const waitlistCeb: Stringify<WaitlistResources> = {
 
   preview: {
     label: 'Design preview',
+    customer: { title: 'Mga tindahan duol nimo', open: 'Abli' },
+    business: { title: 'Benta karong adlawa', low: 'Hapit na mahurot' },
   },
 
   problem: {
@@ -260,6 +262,11 @@ export const waitlistCeb: Stringify<WaitlistResources> = {
     privacy: 'Privacy',
     terms: 'Mga Termino',
     facebook: 'Facebook',
+  },
+
+  legal: {
+    draft: 'Draft. Gi-review pa kini sa usa ka abogado sa Pilipinas.',
+    back: 'Balik sa eBalangay',
   },
 
   join: {
