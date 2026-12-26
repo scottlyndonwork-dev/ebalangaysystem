@@ -8,7 +8,7 @@ const base =
 const variants: Record<Variant, string> = {
   // White text only ever sits on sky-deep (7:1); sky itself is too light for it.
   primary: 'bg-sky-deep text-white hover:bg-ink',
-  secondary: 'border border-line bg-white text-ink hover:bg-sky-pale',
+  secondary: 'border border-control bg-white text-ink hover:bg-sky-pale',
 };
 
 export function Button({

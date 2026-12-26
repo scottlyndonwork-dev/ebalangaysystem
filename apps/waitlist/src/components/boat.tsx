@@ -10,11 +10,14 @@ import { PLANK_COUNT, PLANKS } from '@/lib/boat';
 export function Boat({
   placed,
   label,
+  size = 'md',
   className = '',
 }: {
   placed: number;
   /** e.g. "Your boat: 4 of 10 planks in place". Leave out where the boat is only decoration. */
   label?: string;
+  /** sm: a quiet progress line above sign-up steps; md: the finished boat on /me. */
+  size?: 'sm' | 'md';
   className?: string;
 }) {
   const firstPlaced = useRef(placed);
@@ -25,7 +28,7 @@ export function Boat({
       aria-label={label}
       aria-hidden={label ? undefined : true}
       viewBox="0 8 320 104"
-      className={`h-auto w-full max-w-xs ${className}`}
+      className={`h-auto w-full ${size === 'sm' ? 'max-w-[11rem]' : 'max-w-xs'} ${className}`}
     >
       {PLANKS.map((p, i) => {
         const done = i < count;
@@ -33,11 +36,17 @@ export function Boat({
           <path
             key={p.id}
             d={p.d}
-            fill={done ? (i % 2 ? 'var(--color-sky)' : 'var(--color-sky-deep)') : 'none'}
+            // Planks still to come are pale outlines of the finished boat, not a sketch.
+            fill={
+              done
+                ? i % 2
+                  ? 'var(--color-sky)'
+                  : 'var(--color-sky-deep)'
+                : 'var(--color-sky-pale)'
+            }
             stroke="var(--color-ink)"
-            strokeOpacity={done ? 0.9 : 0.18}
+            strokeOpacity={done ? 0.9 : 0.12}
             strokeWidth={done ? 1.2 : 1}
-            strokeDasharray={done ? undefined : '4 3'}
             strokeLinejoin="round"
             className={done && i >= firstPlaced.current ? 'plank-settle' : undefined}
           />

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const answerSurvey = vi.fn();
 vi.mock('./api', () => ({ api: { waitlist: { answerSurvey } } }));
@@ -17,6 +17,9 @@ const load = async () => {
   vi.resetModules();
   return import('./survey-queue');
 };
+
+// The first import compiles the module; on a busy machine that alone can pass 5 s.
+beforeAll(() => import('./survey-queue'), 30_000);
 
 beforeEach(() => {
   store.clear();

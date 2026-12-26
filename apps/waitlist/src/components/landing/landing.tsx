@@ -128,7 +128,7 @@ export function Landing({
           <Button
             onClick={reserve}
             // With the language switch on, small screens keep the hero button and the sticky one.
-            className={`min-h-12 max-w-[11.5rem] px-3 text-[0.9rem] leading-tight ${language ? 'max-sm:hidden' : ''}`}
+            className={`px-4 leading-tight sm:whitespace-nowrap max-sm:min-h-11 max-sm:max-w-[10rem] max-sm:px-3 max-sm:text-sm ${language ? 'max-sm:hidden' : ''}`}
           >
             {t.header.reserve}
           </Button>
@@ -182,7 +182,12 @@ export function Landing({
               </p>
             </form>
           </div>
-          <div className="mt-10 md:mt-0">
+          <div className="relative isolate mt-10 md:mt-0 md:py-10">
+            {/* One calm sky shape behind the preview: decoration only. */}
+            <div
+              aria-hidden
+              className="absolute inset-x-6 top-1/2 -z-10 hidden aspect-square -translate-y-1/2 rounded-full bg-sky-pale md:block"
+            />
             {business ? <BusinessPreview t={t} /> : <CustomerPreview t={t} />}
             <PhotoSlot slot={business ? 'heroBusiness' : 'heroCustomer'} className="mt-6" />
           </div>

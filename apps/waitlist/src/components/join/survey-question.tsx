@@ -120,14 +120,14 @@ export function SurveyQuestion({
                 className={`flex min-h-12 w-full items-center gap-3 rounded-[var(--radius-card)] border px-4 py-3 text-left text-base transition-colors disabled:opacity-50 ${
                   on
                     ? 'border-sky-deep bg-sky-pale font-semibold'
-                    : 'border-line bg-white hover:bg-sky-pale'
+                    : 'border-control bg-white hover:bg-sky-pale'
                 }`}
               >
                 {multi && (
                   <span
                     aria-hidden
                     className={`flex size-5 shrink-0 items-center justify-center rounded border ${
-                      on ? 'border-sky-deep bg-sky-deep text-white' : 'border-line'
+                      on ? 'border-sky-deep bg-sky-deep text-white' : 'border-control'
                     }`}
                   >
                     {on ? '✓' : ''}

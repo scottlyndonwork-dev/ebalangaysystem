@@ -71,10 +71,10 @@ export function BarangayPicker({
         autoComplete="off"
         enterKeyHint="search"
         className={`min-h-12 w-full rounded-t-[var(--radius-card)] border bg-white px-3 outline-none placeholder:text-ink/60 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-sky-deep ${
-          error ? 'border-2 border-ink' : 'border-line'
+          error ? 'border-2 border-ink' : 'border-control'
         }`}
       />
-      <div className="max-h-60 overflow-y-auto rounded-b-[var(--radius-card)] border border-t-0 border-line">
+      <div className="max-h-60 overflow-y-auto rounded-b-[var(--radius-card)] border border-t-0 border-control">
         {shown.map((b) => option(b.code, b.name))}
         {shown.length === 0 && <p className="px-3 py-3 text-ink/75">{labels.none}</p>}
         {option(OUTSIDE_BUTUAN, labels.outside)}
@@ -94,7 +94,7 @@ export function BarangayPicker({
             aria-describedby={cityError ? `${id}-city-error` : undefined}
             onChange={(e) => onCity(e.target.value)}
             className={`min-h-12 w-full rounded-[var(--radius-card)] border bg-white px-3 outline-none focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-sky-deep ${
-              cityError ? 'border-2 border-ink' : 'border-line'
+              cityError ? 'border-2 border-ink' : 'border-control'
             }`}
           />
           <FieldError id={`${id}-city-error`}>{cityError}</FieldError>

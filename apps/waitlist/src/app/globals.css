@@ -61,3 +61,8 @@
     scroll-behavior: auto;
   }
 }
+
+/* Edges of things you type in or tap: ink at 55% is 3:1 or more on white and sky-pale (WCAG 1.4.11). */
+@utility border-control {
+  border-color: color-mix(in srgb, var(--color-ink) 55%, transparent);
+}

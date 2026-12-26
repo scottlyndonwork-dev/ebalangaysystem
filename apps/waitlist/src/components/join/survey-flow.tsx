@@ -203,7 +203,8 @@ export function SurveyFlow({ locale }: { locale: WaitlistLocale }) {
       <Boat
         placed={placed}
         label={fill(t.boat.label, { placed, total: PLANK_COUNT })}
-        className="mx-auto mb-6"
+        size="sm"
+        className="mx-auto mb-4"
       />
       <WelcomeBack t={t} />
       {(offline || notice) && view.name !== 'error' && (

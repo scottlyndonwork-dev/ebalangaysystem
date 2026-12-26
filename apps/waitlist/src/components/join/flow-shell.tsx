@@ -13,9 +13,12 @@ export function FlowShell({
   children: ReactNode;
 }) {
   return (
-    <>
+    // Phones: one plain column. Wider screens: a white card on the pale sky page.
+    <div className="min-h-dvh md:bg-sky-pale md:pb-16">
       <SiteHeader t={t} homeHref={homeHref} />
-      <main className="mx-auto w-full max-w-md px-4 pt-2 pb-16">{children}</main>
-    </>
+      <main className="mx-auto w-full max-w-md px-4 pt-2 pb-16 md:mt-4 md:max-w-lg md:rounded-[20px] md:bg-white md:px-10 md:py-10">
+        {children}
+      </main>
+    </div>
   );
 }

@@ -57,7 +57,7 @@ function TextField({
         aria-describedby={described.join(' ') || undefined}
         onChange={(e) => onChange(e.target.value)}
         className={`min-h-12 w-full rounded-[var(--radius-card)] border bg-white px-3 text-lg outline-none focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-sky-deep ${
-          error ? 'border-2 border-ink' : 'border-line'
+          error ? 'border-2 border-ink' : 'border-control'
         }`}
       />
       <FieldError id={`${id}-error`}>{error}</FieldError>
@@ -210,7 +210,7 @@ export function DetailsStep({
           aria-describedby={errors.businessType ? `${typeId}-error` : undefined}
           onChange={(e) => setBusinessType(e.target.value as WaitlistBusinessType)}
           className={`min-h-12 w-full rounded-[var(--radius-card)] border bg-white px-3 text-lg outline-none focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-sky-deep ${
-            errors.businessType ? 'border-2 border-ink' : 'border-line'
+            errors.businessType ? 'border-2 border-ink' : 'border-control'
           }`}
         >
           <option value="" disabled>

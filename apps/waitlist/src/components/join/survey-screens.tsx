@@ -81,7 +81,7 @@ export function SurveyLast({
           aria-describedby="fix-first-hint"
           value={fixFirst}
           onChange={(e) => setFixFirst(e.target.value)}
-          className="rounded-[var(--radius-card)] border border-line px-4 py-3 text-base"
+          className="rounded-[var(--radius-card)] border border-control px-4 py-3 text-base"
         />
       </div>
       <label className="flex min-h-12 items-start gap-3">

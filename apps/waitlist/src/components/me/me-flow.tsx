@@ -21,6 +21,10 @@ import { FlowShell } from '../join/flow-shell';
 import { WelcomeBack } from '../join/welcome-back';
 import { ShareBox } from './share-box';
 
+const ROW_BUTTON = 'shrink-0 text-[0.95rem] whitespace-nowrap';
+const QUIET_BUTTON =
+  'min-h-12 px-1 font-semibold text-ink underline underline-offset-4 hover:text-sky-deep disabled:opacity-60';
+
 type View =
   | { name: 'loading' }
   | { name: 'account' }
@@ -256,16 +260,16 @@ function Account({
 
       <section className="flex flex-col gap-4 border-t border-line pt-6">
         <div className="flex items-center justify-between gap-4">
-          <div>
+          <div className="min-w-0">
             <p className="text-[0.95rem] text-ink/75">{t.me.number}</p>
             <p className="font-semibold">{me.phoneMasked}</p>
           </div>
-          <Button variant="secondary" onClick={onEdit}>
+          <Button variant="secondary" onClick={onEdit} className={ROW_BUTTON}>
             {t.me.edit}
           </Button>
         </div>
         <div className="flex items-center justify-between gap-4">
-          <div>
+          <div className="min-w-0">
             <p className="text-[0.95rem] text-ink/75">{t.me.news}</p>
             <p className="font-semibold" aria-live="polite">
               {me.news ? t.me.newsOn : t.me.newsOff}
@@ -273,6 +277,7 @@ function Account({
           </div>
           <Button
             variant="secondary"
+            className={ROW_BUTTON}
             onClick={() => void toggleNews()}
             disabled={busy !== null}
             aria-busy={busy === 'news'}
@@ -316,20 +321,24 @@ function Account({
               {t.me.cancel}
             </Button>
           </div>
-        ) : (
-          <Button variant="secondary" full onClick={() => setConfirming(true)}>
-            {t.me.delete}
-          </Button>
-        )}
-        <Button
-          variant="secondary"
-          full
-          onClick={() => void logout()}
-          disabled={busy !== null}
-          aria-busy={busy === 'logout'}
-        >
-          {t.me.logout}
-        </Button>
+        ) : null}
+        {/* Account actions stay quiet: text buttons, still full-size tap targets. */}
+        <div className="flex flex-wrap items-center justify-between gap-x-4">
+          <button
+            type="button"
+            onClick={() => void logout()}
+            disabled={busy !== null}
+            aria-busy={busy === 'logout'}
+            className={QUIET_BUTTON}
+          >
+            {t.me.logout}
+          </button>
+          {!confirming && (
+            <button type="button" onClick={() => setConfirming(true)} className={QUIET_BUTTON}>
+              {t.me.delete}
+            </button>
+          )}
+        </div>
       </section>
     </div>
   );

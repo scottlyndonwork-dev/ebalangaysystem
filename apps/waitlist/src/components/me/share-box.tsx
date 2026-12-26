@@ -63,14 +63,14 @@ export function ShareBox({
             readOnly
             value={link}
             onFocus={(e) => e.currentTarget.select()}
-            className="min-h-12 w-full rounded-[var(--radius-card)] border border-line bg-white px-3 text-base"
+            className="min-h-12 w-full rounded-[var(--radius-card)] border border-control bg-white px-3 text-base"
           />
           <div className="grid grid-cols-2 gap-3">
             <a
               href={facebookShareUrl(link)}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex min-h-12 items-center justify-center rounded-[var(--radius-card)] border border-line bg-white px-3 text-center font-semibold hover:bg-sky-pale"
+              className="inline-flex min-h-12 items-center justify-center rounded-[var(--radius-card)] border border-control bg-white px-3 text-center font-semibold hover:bg-sky-pale"
             >
               {t.me.shareFacebook}
             </a>

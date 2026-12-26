@@ -30,7 +30,7 @@ export function RoleSwitch({
     </label>
   );
   return (
-    <fieldset className="flex gap-1 rounded-[var(--radius-card)] border border-line bg-white p-1">
+    <fieldset className="flex gap-1 rounded-[var(--radius-card)] border border-control bg-white p-1">
       <legend className="sr-only">{labels.legend}</legend>
       {option('customer', labels.customer)}
       {option('merchant_owner', labels.business)}

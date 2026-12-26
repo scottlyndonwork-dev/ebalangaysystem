@@ -77,7 +77,8 @@ export function JoinFlow({ locale }: { locale: WaitlistLocale }) {
       <Boat
         placed={placed}
         label={fill(t.boat.label, { placed, total: 10 })}
-        className="mx-auto mb-6"
+        size="sm"
+        className="mx-auto mb-4"
       />
       {step.name === 'details' && <WelcomeBack t={t} />}
       {step.name === 'code' && (

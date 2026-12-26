@@ -125,7 +125,7 @@ export function CodeStep({
             if (next.length === 6) void verify(next);
           }}
           className={`min-h-14 w-full rounded-[var(--radius-card)] border bg-white px-4 text-center text-2xl font-semibold tracking-[0.5em] outline-none focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-sky-deep ${
-            error ? 'border-2 border-ink' : 'border-line'
+            error ? 'border-2 border-ink' : 'border-control'
           }`}
         />
         <FieldError id={`${id}-error`}>{error}</FieldError>

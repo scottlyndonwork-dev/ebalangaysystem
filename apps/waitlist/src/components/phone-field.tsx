@@ -27,7 +27,7 @@ export function PhoneField({
       </label>
       <div
         className={`flex min-h-13 overflow-hidden rounded-[var(--radius-card)] border bg-white focus-within:outline-3 focus-within:outline-offset-2 focus-within:outline-sky-deep ${
-          error ? 'border-2 border-ink' : 'border-line'
+          error ? 'border-2 border-ink' : 'border-control'
         }`}
       >
         <span
