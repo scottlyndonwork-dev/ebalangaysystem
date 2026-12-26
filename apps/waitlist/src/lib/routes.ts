@@ -14,3 +14,4 @@ export const TERMS_PATH = '/terms';
 const prefix = (locale: WaitlistLocale) => (locale === 'en' ? '' : `/${locale}`);
 export const joinPath = (locale: WaitlistLocale) => `${prefix(locale)}/join`;
 export const loginPath = (locale: WaitlistLocale) => `${prefix(locale)}/login`;
+export const questionsPath = (locale: WaitlistLocale) => `${prefix(locale)}/join/questions`;

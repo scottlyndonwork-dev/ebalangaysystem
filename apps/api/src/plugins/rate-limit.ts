@@ -24,6 +24,8 @@ export const RATE_LIMITS = {
    * keep their own per-number limits and 5 tries each.
    */
   waitlist: { max: 30, timeWindow: '1 minute', keyGenerator: byIp },
+  /** Signed-in waitlist calls (details, answers): per session, an answer can come every few seconds. */
+  waitlistSession: { max: 120, timeWindow: '1 minute', keyGenerator: byUserOrIp },
 } as const;
 
 /** Redis-backed so limits hold across API instances. Fails open if Redis is unavailable. */

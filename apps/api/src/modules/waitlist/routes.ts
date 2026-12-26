@@ -4,6 +4,11 @@ import {
   waitlistCodeResponseSchema,
   waitlistDetailsInputSchema,
   waitlistMeSchema,
+  waitlistSurveyAnswerInputSchema,
+  waitlistSurveyAnswerParamsSchema,
+  waitlistSurveyFinishInputSchema,
+  waitlistSurveyParamsSchema,
+  waitlistSurveySchema,
   waitlistVerifyInputSchema,
   waitlistVerifyResponseSchema,
 } from '@ebalangay/shared';
@@ -13,9 +18,11 @@ import { AppError } from '../../lib/errors.js';
 import { authenticate, setSessionCookies } from '../../plugins/auth.js';
 import { RATE_LIMITS } from '../../plugins/rate-limit.js';
 import { waitlistService } from './service.js';
+import { surveyService } from './survey.js';
 
 const tags = ['waitlist'];
 const config = { rateLimit: RATE_LIMITS.waitlist };
+const sessionConfig = { rateLimit: RATE_LIMITS.waitlistSession };
 
 /** Only sessions made by the waitlist site; its tokens open nothing else either. */
 async function waitlistUser(req: FastifyRequest): Promise<string> {
@@ -28,6 +35,7 @@ async function waitlistUser(req: FastifyRequest): Promise<string> {
 export async function waitlistRoutes(app: FastifyInstance): Promise<void> {
   const r = app.withTypeProvider<ZodTypeProvider>();
   const waitlist = waitlistService(app);
+  const survey = surveyService(app);
 
   r.post(
     '/code',
@@ -59,16 +67,64 @@ export async function waitlistRoutes(app: FastifyInstance): Promise<void> {
     },
   );
 
-  r.get('/me', { schema: { tags, response: { 200: waitlistMeSchema } }, config }, async (req) =>
-    waitlist.me(await waitlistUser(req)),
+  r.get(
+    '/me',
+    { schema: { tags, response: { 200: waitlistMeSchema } }, config: sessionConfig },
+    async (req) => waitlist.me(await waitlistUser(req)),
   );
 
   r.put(
     '/me/details',
     {
       schema: { tags, body: waitlistDetailsInputSchema, response: { 200: waitlistMeSchema } },
-      config,
+      config: sessionConfig,
     },
     async (req) => waitlist.saveDetails(await waitlistUser(req), req.body),
+  );
+
+  const surveySchema = { tags, response: { 200: waitlistSurveySchema } };
+
+  r.get(
+    '/survey/:role',
+    { schema: { ...surveySchema, params: waitlistSurveyParamsSchema }, config: sessionConfig },
+    async (req) => survey.get(await waitlistUser(req), req.params.role),
+  );
+
+  r.post(
+    '/survey/:role/start',
+    { schema: { ...surveySchema, params: waitlistSurveyParamsSchema }, config: sessionConfig },
+    async (req) => survey.start(await waitlistUser(req), req.params.role),
+  );
+
+  r.put(
+    '/survey/:role/answers/:questionId',
+    {
+      schema: {
+        ...surveySchema,
+        params: waitlistSurveyAnswerParamsSchema,
+        body: waitlistSurveyAnswerInputSchema,
+      },
+      config: sessionConfig,
+    },
+    async (req) =>
+      survey.answer(
+        await waitlistUser(req),
+        req.params.role,
+        req.params.questionId,
+        req.body.value,
+      ),
+  );
+
+  r.post(
+    '/survey/:role/finish',
+    {
+      schema: {
+        ...surveySchema,
+        params: waitlistSurveyParamsSchema,
+        body: waitlistSurveyFinishInputSchema,
+      },
+      config: sessionConfig,
+    },
+    async (req) => survey.finish(await waitlistUser(req), req.params.role, req.body),
   );
 }

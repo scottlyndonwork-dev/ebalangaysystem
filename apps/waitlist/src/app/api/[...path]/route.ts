@@ -13,7 +13,7 @@ import { APP_PLATFORM } from '@/lib/api';
 
 const MAX_BODY_BYTES = 16 * 1024;
 const ALLOWED = (path: string) =>
-  /^\/v1\/waitlist\/[a-z/-]+$/.test(path) || path === REFRESH_PATH || path === LOGOUT_PATH;
+  /^\/v1\/waitlist\/[A-Za-z0-9/_-]+$/.test(path) || path === REFRESH_PATH || path === LOGOUT_PATH;
 
 async function handle(req: NextRequest): Promise<Response> {
   const path = req.nextUrl.pathname.slice('/api'.length);

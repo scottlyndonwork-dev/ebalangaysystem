@@ -1,3 +1,4 @@
+import { SURVEY_QUESTIONS } from '@ebalangay/shared';
 import { describe, expect, it } from 'vitest';
 import { waitlistCeb } from './locales/waitlist/ceb.js';
 import { waitlistEn } from './locales/waitlist/en.js';
@@ -43,6 +44,27 @@ describe('waitlist strings', () => {
     for (const locale of ['en', 'ceb'] as const) {
       for (const text of Object.values(waitlistStrings(locale).sms)) {
         expect(text).not.toMatch(/https?:|www\.|\.ph\b|\.com\b/i);
+      }
+    }
+  });
+
+  it('has a question and every option for each survey question', () => {
+    for (const t of [waitlistEn, waitlistCeb]) {
+      for (const [role, questions] of Object.entries(SURVEY_QUESTIONS)) {
+        const set = (role === 'customer'
+          ? t.survey.customer
+          : t.survey.business) as unknown as Record<
+          string,
+          { q?: string; o?: Record<string, string> }
+        >;
+        for (const q of questions) {
+          expect(set[q.id]?.q, `${role}.${q.id}`).toBeTruthy();
+          const labels = q.kind === 'pick' ? set[q.from]?.o : set[q.id]?.o;
+          const options = q.kind === 'pick' ? [] : q.options;
+          for (const o of options) expect(labels?.[o], `${role}.${q.id}.${o}`).toBeTruthy();
+          if (q.kind !== 'pick')
+            expect(Object.keys(labels ?? {}).sort()).toEqual([...options].sort());
+        }
       }
     }
   });

@@ -14,7 +14,7 @@ import {
   readPending,
   type PendingCode,
 } from '@/lib/pending';
-import { landingPath } from '@/lib/routes';
+import { landingPath, questionsPath } from '@/lib/routes';
 import { Boat } from '../boat';
 import { Button } from '../button';
 import { FieldError } from '../field-error';
@@ -23,7 +23,7 @@ import { DetailsStep } from './details-step';
 import { FlowShell } from './flow-shell';
 import { JoinedSummary } from './joined-summary';
 
-/** Planks in place after each step; the questions (phase 4) add the rest. */
+/** Planks in place after each step; the questions add the rest. */
 const PLANKS = { code: 0, details: 2, done: 10 } as const;
 
 type Step =
@@ -47,7 +47,9 @@ export function JoinFlow({ locale }: { locale: WaitlistLocale }) {
   async function openAccount() {
     try {
       const me = await api.waitlist.me();
-      setStep(me.detailsCompleted ? { name: 'done', me } : { name: 'details', me });
+      // Left halfway through the questions: back to the same question.
+      if (me.next === 'questions') router.replace(questionsPath(locale));
+      else setStep(me.detailsCompleted ? { name: 'done', me } : { name: 'details', me });
     } catch (err) {
       if (isApiClientError(err) && (err.status === 401 || err.status === 403)) {
         router.replace(home);
@@ -102,7 +104,7 @@ export function JoinFlow({ locale }: { locale: WaitlistLocale }) {
         />
       )}
       {step.name === 'details' && (
-        <DetailsStep t={t} me={step.me} onSaved={(me) => setStep({ name: 'done', me })} />
+        <DetailsStep t={t} me={step.me} onSaved={() => router.push(questionsPath(locale))} />
       )}
       {step.name === 'done' && <JoinedSummary t={t} me={step.me} />}
       {step.name === 'error' && (

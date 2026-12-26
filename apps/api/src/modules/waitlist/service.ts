@@ -166,11 +166,20 @@ export function waitlistService(app: FastifyInstance) {
       result: {
         registered: true,
         alreadyRegistered: onList,
-        next: !profile?.detailsCompletedAt || needsBusiness ? 'details' : 'me',
+        next:
+          !profile?.detailsCompletedAt || needsBusiness
+            ? 'details'
+            : (await surveyInProgress(user.id))
+              ? 'questions'
+              : 'me',
       },
       session,
     };
   }
+
+  /** Started the questions and left before the end: they come back to them. */
+  const surveyInProgress = async (userId: string) =>
+    (await db.surveyResponse.count({ where: { link: { userId }, completedAt: null } })) > 0;
 
   async function latestConsent(userId: string, purpose: 'marketing' | 'research_contact') {
     const row = await db.consent.findFirst({
@@ -208,7 +217,11 @@ export function waitlistService(app: FastifyInstance) {
       businessType: profile.businessType as WaitlistBusinessType | null,
       news: await latestConsent(userId, 'marketing'),
       detailsCompleted: profile.detailsCompletedAt !== null,
-      next: profile.detailsCompletedAt ? 'me' : 'details',
+      next: !profile.detailsCompletedAt
+        ? 'details'
+        : (await surveyInProgress(userId))
+          ? 'questions'
+          : 'me',
     };
   }
 

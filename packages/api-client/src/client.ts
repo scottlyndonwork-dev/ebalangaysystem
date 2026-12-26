@@ -231,11 +231,16 @@ import {
   type WaitlistCodeInput,
   type WaitlistCodeResponse,
   type WaitlistDetailsInput,
+  type SurveyRole,
   type WaitlistMe,
+  type WaitlistSurvey,
+  type WaitlistSurveyAnswerInput,
+  type WaitlistSurveyFinishInput,
   type WaitlistVerifyInput,
   type WaitlistVerifyResponse,
   waitlistCodeResponseSchema,
   waitlistMeSchema,
+  waitlistSurveySchema,
   waitlistVerifyResponseSchema,
 } from '@ebalangay/shared';
 import { z } from 'zod';
@@ -607,6 +612,22 @@ export function createApiClient(options: ApiClientOptions) {
         get('/v1/waitlist/me', { schema: waitlistMeSchema, signal }),
       saveDetails: (input: WaitlistDetailsInput): Promise<WaitlistMe> =>
         request('PUT', '/v1/waitlist/me/details', { body: input, schema: waitlistMeSchema }),
+      survey: (role: SurveyRole, signal?: AbortSignal): Promise<WaitlistSurvey> =>
+        get(`/v1/waitlist/survey/${role}`, { schema: waitlistSurveySchema, signal }),
+      /** Creates the response once, with this person's shuffled order; safe to repeat. */
+      startSurvey: (role: SurveyRole): Promise<WaitlistSurvey> =>
+        post(`/v1/waitlist/survey/${role}/start`, {}, { schema: waitlistSurveySchema }),
+      answerSurvey: (
+        role: SurveyRole,
+        questionId: string,
+        input: WaitlistSurveyAnswerInput,
+      ): Promise<WaitlistSurvey> =>
+        request('PUT', `/v1/waitlist/survey/${role}/answers/${encodeURIComponent(questionId)}`, {
+          body: input,
+          schema: waitlistSurveySchema,
+        }),
+      finishSurvey: (role: SurveyRole, input: WaitlistSurveyFinishInput): Promise<WaitlistSurvey> =>
+        post(`/v1/waitlist/survey/${role}/finish`, input, { schema: waitlistSurveySchema }),
     },
     me: {
       /** Every store the caller is active staff of. */
