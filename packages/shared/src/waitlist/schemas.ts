@@ -104,5 +104,19 @@ export const waitlistMeSchema = z.object({
   news: z.boolean(),
   detailsCompleted: z.boolean(),
   next: waitlistNextStepSchema,
+  /** For the personal invite link (?ref=). Random, never a number or user id. */
+  shareCode: z.string().nullable(),
+  /**
+   * Verified accounts in the person's barangay; null outside Butuan. people: everyone who
+   * joined. customers: those with the customer role. The site hides counts below its minimum.
+   */
+  barangayCount: z.object({ people: z.number().int(), customers: z.number().int() }).nullable(),
+  /** Questionnaire state per role the person joined with. */
+  surveys: z.array(
+    z.object({ role: waitlistRoleSchema, state: z.enum(['none', 'started', 'completed']) }),
+  ),
 });
 export type WaitlistMe = z.infer<typeof waitlistMeSchema>;
+
+export const waitlistNewsInputSchema = z.object({ news: z.boolean() });
+export type WaitlistNewsInput = z.infer<typeof waitlistNewsInputSchema>;

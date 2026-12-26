@@ -24,7 +24,7 @@ async function handle(req: NextRequest): Promise<Response> {
   if (Number(req.headers.get('content-length') ?? 0) > MAX_BODY_BYTES) {
     return proxyError(413, ErrorCode.VALIDATION_FAILED, 'Request too large');
   }
-  const body = req.method === 'GET' ? null : await req.arrayBuffer();
+  const body = req.method === 'GET' || req.method === 'DELETE' ? null : await req.arrayBuffer();
   if (body && body.byteLength > MAX_BODY_BYTES) {
     return proxyError(413, ErrorCode.VALIDATION_FAILED, 'Request too large');
   }
@@ -37,4 +37,4 @@ async function handle(req: NextRequest): Promise<Response> {
   });
 }
 
-export { handle as GET, handle as POST, handle as PUT };
+export { handle as DELETE, handle as GET, handle as POST, handle as PUT };

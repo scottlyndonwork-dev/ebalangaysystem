@@ -42,6 +42,9 @@ export function enqueueAnswer(item: QueuedAnswer) {
 
 export const hasQueuedAnswers = () => read().length > 0;
 
+/** After the account is deleted or the person logs out: nothing of theirs stays here. */
+export const clearQueuedAnswers = () => write([]);
+
 export type FlushResult = 'saved' | 'offline' | 'failed';
 
 let running: Promise<FlushResult> | null = null;

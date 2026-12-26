@@ -14,23 +14,21 @@ import {
   readPending,
   type PendingCode,
 } from '@/lib/pending';
-import { landingPath, questionsPath } from '@/lib/routes';
+import { landingPath, mePath, questionsPath } from '@/lib/routes';
 import { Boat } from '../boat';
 import { Button } from '../button';
 import { FieldError } from '../field-error';
 import { CodeStep } from './code-step';
 import { DetailsStep } from './details-step';
 import { FlowShell } from './flow-shell';
-import { JoinedSummary } from './joined-summary';
 
 /** Planks in place after each step; the questions add the rest. */
-const PLANKS = { code: 0, details: 2, done: 10 } as const;
+const PLANKS = { code: 0, details: 2 } as const;
 
 type Step =
   | { name: 'loading' }
   | { name: 'code'; pending: PendingCode }
   | { name: 'details'; me: WaitlistMe }
-  | { name: 'done'; me: WaitlistMe }
   | { name: 'error'; message: string };
 
 /**
@@ -49,7 +47,8 @@ export function JoinFlow({ locale }: { locale: WaitlistLocale }) {
       const me = await api.waitlist.me();
       // Left halfway through the questions: back to the same question.
       if (me.next === 'questions') router.replace(questionsPath(locale));
-      else setStep(me.detailsCompleted ? { name: 'done', me } : { name: 'details', me });
+      else if (me.detailsCompleted) router.replace(mePath(locale));
+      else setStep({ name: 'details', me });
     } catch (err) {
       if (isApiClientError(err) && (err.status === 401 || err.status === 403)) {
         router.replace(home);
@@ -67,18 +66,15 @@ export function JoinFlow({ locale }: { locale: WaitlistLocale }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const placed =
-    step.name === 'details' ? PLANKS.details : step.name === 'done' ? PLANKS.done : PLANKS.code;
+  const placed = step.name === 'details' ? PLANKS.details : PLANKS.code;
 
   return (
     <FlowShell t={t} homeHref={home}>
-      {step.name !== 'done' && (
-        <Boat
-          placed={placed}
-          label={fill(t.boat.label, { placed, total: 10 })}
-          className="mx-auto mb-6"
-        />
-      )}
+      <Boat
+        placed={placed}
+        label={fill(t.boat.label, { placed, total: 10 })}
+        className="mx-auto mb-6"
+      />
       {welcomeBack && step.name !== 'code' && (
         <p
           role="status"
@@ -106,7 +102,6 @@ export function JoinFlow({ locale }: { locale: WaitlistLocale }) {
       {step.name === 'details' && (
         <DetailsStep t={t} me={step.me} onSaved={() => router.push(questionsPath(locale))} />
       )}
-      {step.name === 'done' && <JoinedSummary t={t} me={step.me} />}
       {step.name === 'error' && (
         <div className="flex flex-col gap-4">
           <FieldError id="join-error">{step.message}</FieldError>

@@ -12,11 +12,13 @@ describe('landingPath', () => {
 
 describe('flow paths', () => {
   it('keep the language prefix', async () => {
-    const { joinPath, loginPath, questionsPath } = await import('./routes');
+    const { joinPath, loginPath, mePath, questionsPath } = await import('./routes');
     expect(joinPath('en')).toBe('/join');
     expect(joinPath('ceb')).toBe('/ceb/join');
     expect(loginPath('ceb')).toBe('/ceb/login');
     expect(questionsPath('en')).toBe('/join/questions');
     expect(questionsPath('ceb')).toBe('/ceb/join/questions');
+    expect(mePath('en')).toBe('/me');
+    expect(mePath('ceb')).toBe('/ceb/me');
   });
 });

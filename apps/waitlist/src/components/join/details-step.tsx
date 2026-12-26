@@ -91,16 +91,22 @@ type Errors = Partial<
   Record<'firstName' | 'barangay' | 'city' | 'businessName' | 'businessType' | 'email', string>
 >;
 
-/** "Your account is reserved." The account already exists; this only fills it in. */
+/**
+ * "Your account is reserved." The account already exists; this only fills it in. With `onCancel`
+ * it is "Edit my details" on /me, where news has its own switch.
+ */
 export function DetailsStep({
   t,
   me,
   onSaved,
+  onCancel,
 }: {
   t: WaitlistResources;
   me: WaitlistMe;
   onSaved: (me: WaitlistMe) => void;
+  onCancel?: () => void;
 }) {
+  const editing = onCancel !== undefined;
   const d = t.join.details;
   const businessFirst = me.signupRole === 'merchant_owner';
   const hadBusiness = me.signups.some((s) => s.role === 'merchant_owner');
@@ -116,6 +122,8 @@ export function DetailsStep({
   );
   const [email, setEmail] = useState(me.email ?? '');
   const [news, setNews] = useState(me.news);
+  // A business already on the list keeps its business fields; the role isn't removed here.
+  const lockBusiness = editing && hadBusiness;
   const [errors, setErrors] = useState<Errors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -229,7 +237,7 @@ export function DetailsStep({
       className="flex flex-col gap-5"
     >
       <h1 className="text-[1.75rem] leading-tight font-bold tracking-tight">
-        {businessFirst ? d.businessHeading : d.customerHeading}
+        {editing ? t.me.edit : businessFirst ? d.businessHeading : d.customerHeading}
       </h1>
       <TextField
         label={d.firstName}
@@ -257,9 +265,11 @@ export function DetailsStep({
       />
       {!businessFirst && (
         <>
-          <Check checked={alsoBusiness} onChange={setAlsoBusiness}>
-            {d.alsoBusiness}
-          </Check>
+          {!lockBusiness && (
+            <Check checked={alsoBusiness} onChange={setAlsoBusiness}>
+              {d.alsoBusiness}
+            </Check>
+          )}
           {alsoBusiness && businessFields}
         </>
       )}
@@ -273,13 +283,20 @@ export function DetailsStep({
         autoComplete="email"
         maxLength={254}
       />
-      <Check checked={news} onChange={setNews}>
-        {d.news}
-      </Check>
+      {!editing && (
+        <Check checked={news} onChange={setNews}>
+          {d.news}
+        </Check>
+      )}
       <FieldError id="details-error">{formError}</FieldError>
       <Button type="submit" full disabled={busy} aria-busy={busy}>
-        {d.continue}
+        {editing ? t.me.save : d.continue}
       </Button>
+      {onCancel && (
+        <Button variant="secondary" full onClick={onCancel} disabled={busy}>
+          {t.me.cancel}
+        </Button>
+      )}
     </form>
   );
 }

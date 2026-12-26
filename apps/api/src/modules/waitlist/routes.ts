@@ -4,6 +4,7 @@ import {
   waitlistCodeResponseSchema,
   waitlistDetailsInputSchema,
   waitlistMeSchema,
+  waitlistNewsInputSchema,
   waitlistSurveyAnswerInputSchema,
   waitlistSurveyAnswerParamsSchema,
   waitlistSurveyFinishInputSchema,
@@ -15,7 +16,7 @@ import {
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from '../../lib/zod-provider.js';
 import { AppError } from '../../lib/errors.js';
-import { authenticate, setSessionCookies } from '../../plugins/auth.js';
+import { authenticate, clearSessionCookies, setSessionCookies } from '../../plugins/auth.js';
 import { RATE_LIMITS } from '../../plugins/rate-limit.js';
 import { waitlistService } from './service.js';
 import { surveyService } from './survey.js';
@@ -81,6 +82,22 @@ export async function waitlistRoutes(app: FastifyInstance): Promise<void> {
     },
     async (req) => waitlist.saveDetails(await waitlistUser(req), req.body),
   );
+
+  r.put(
+    '/me/news',
+    {
+      schema: { tags, body: waitlistNewsInputSchema, response: { 200: waitlistMeSchema } },
+      config: sessionConfig,
+    },
+    async (req) => waitlist.setNews(await waitlistUser(req), req.body.news),
+  );
+
+  /** Deletes the account: details, answers and every sign-in. Safe to repeat. */
+  r.delete('/me', { schema: { tags }, config: sessionConfig }, async (req, reply) => {
+    await waitlist.deleteMe(await waitlistUser(req));
+    clearSessionCookies(reply);
+    return reply.code(204).send();
+  });
 
   const surveySchema = { tags, response: { 200: waitlistSurveySchema } };
 

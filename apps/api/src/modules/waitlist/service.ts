@@ -18,6 +18,7 @@ import { verifyTurnstile } from '../../lib/turnstile.js';
 import { authService, clientInfo, type Session } from '../auth/service.js';
 import { isUniqueViolation } from '../orders/place.js';
 import { newReferralCode } from '../referrals/service.js';
+import { deleteAccount } from '../users/deletion.js';
 
 type CodeInput = z.output<typeof waitlistCodeInputSchema>;
 type VerifyInput = z.output<typeof waitlistVerifyInputSchema>;
@@ -190,6 +191,40 @@ export function waitlistService(app: FastifyInstance) {
     return row?.granted ?? false;
   }
 
+  /** Verified accounts only: every waitlist account is made by a right code; deleted ones have no profile. */
+  async function barangayCount(code: string | null): Promise<WaitlistMe['barangayCount']> {
+    if (!code) return null;
+    const [people, customers] = await Promise.all([
+      db.waitlistProfile.count({
+        where: { barangayCode: code, detailsCompletedAt: { not: null }, user: { deletedAt: null } },
+      }),
+      db.waitlistSignup.count({
+        where: {
+          role: 'customer',
+          user: {
+            deletedAt: null,
+            waitlistProfile: { barangayCode: code, detailsCompletedAt: { not: null } },
+          },
+        },
+      }),
+    ]);
+    return { people, customers };
+  }
+
+  async function surveyStates(
+    userId: string,
+    roles: WaitlistRole[],
+  ): Promise<WaitlistMe['surveys']> {
+    const rows = await db.surveyResponse.findMany({
+      where: { link: { userId } },
+      select: { role: true, completedAt: true },
+    });
+    return roles.map((role) => {
+      const row = rows.find((r) => r.role === role);
+      return { role, state: !row ? 'none' : row.completedAt ? 'completed' : 'started' };
+    });
+  }
+
   async function me(userId: string): Promise<WaitlistMe> {
     const user = await db.user.findUnique({
       where: { id: userId },
@@ -202,6 +237,11 @@ export function waitlistService(app: FastifyInstance) {
     if (!user || !profile || user.deletedAt) {
       throw new AppError(ErrorCode.UNAUTHENTICATED, 'Sign in required');
     }
+    const roles = user.waitlistSignups.map((s) => s.role as WaitlistRole);
+    const [count, surveys] = await Promise.all([
+      barangayCount(profile.barangayCode),
+      surveyStates(userId, roles),
+    ]);
     return {
       phoneMasked: maskPhone(user.phone ?? ''),
       firstName: user.firstName,
@@ -222,7 +262,37 @@ export function waitlistService(app: FastifyInstance) {
         : (await surveyInProgress(userId))
           ? 'questions'
           : 'me',
+      shareCode: user.referralCode,
+      barangayCount: count,
+      surveys,
     };
+  }
+
+  /** "Stop news" / "Send me news": a consent row only when the choice changes. */
+  async function setNews(userId: string, news: boolean): Promise<WaitlistMe> {
+    await me(userId);
+    await db.$transaction(async (tx) => {
+      const had = await tx.consent.findFirst({
+        where: { userId, purpose: 'marketing' },
+        orderBy: { createdAt: 'desc' },
+        select: { granted: true },
+      });
+      if ((had?.granted ?? false) !== news) {
+        await tx.consent.create({
+          data: {
+            userId,
+            purpose: 'marketing',
+            granted: news,
+            textVersion: WAITLIST_CONSENT_VERSION,
+          },
+        });
+      }
+    });
+    return me(userId);
+  }
+
+  async function deleteMe(userId: string): Promise<void> {
+    await db.$transaction((tx) => deleteAccount(tx, userId));
   }
 
   async function saveDetails(userId: string, input: DetailsInput): Promise<WaitlistMe> {
@@ -284,5 +354,5 @@ export function waitlistService(app: FastifyInstance) {
     return me(userId);
   }
 
-  return { requestCode, verify, me, saveDetails };
+  return { requestCode, verify, me, saveDetails, setNews, deleteMe };
 }

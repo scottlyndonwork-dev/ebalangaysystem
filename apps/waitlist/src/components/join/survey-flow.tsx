@@ -19,13 +19,12 @@ import { useCallback, useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 import { PLANK_COUNT } from '@/lib/boat';
 import { errorMessage, isOffline } from '@/lib/messages';
-import { joinPath, landingPath } from '@/lib/routes';
+import { joinPath, landingPath, mePath } from '@/lib/routes';
 import { enqueueAnswer, flushAnswers, hasQueuedAnswers } from '@/lib/survey-queue';
 import { Boat } from '../boat';
 import { Button } from '../button';
 import { FieldError } from '../field-error';
 import { FlowShell } from './flow-shell';
-import { JoinedSummary } from './joined-summary';
 import { SurveyQuestion } from './survey-question';
 import { SurveyIntro, SurveyLast } from './survey-screens';
 
@@ -37,12 +36,14 @@ type View =
   | { name: 'intro' }
   | { name: 'question'; id: string }
   | { name: 'last' }
-  | { name: 'done' }
   | { name: 'error'; message: string };
 
-/** Someone with both roles answers the business set first. */
-const firstRole = (me: WaitlistMe): SurveyRole =>
-  me.signups.some((s) => s.role === 'merchant_owner') ? 'merchant_owner' : 'customer';
+/** The first set not finished yet; someone with both roles answers the business set first. */
+const firstRole = (me: WaitlistMe): SurveyRole | null => {
+  const open = (role: SurveyRole) =>
+    me.surveys.some((s) => s.role === role && s.state !== 'completed');
+  return open('merchant_owner') ? 'merchant_owner' : open('customer') ? 'customer' : null;
+};
 
 /**
  * /join/questions. Every answer is kept in this browser and sent as it is given; back keeps
@@ -61,8 +62,6 @@ export function SurveyFlow({ locale }: { locale: WaitlistLocale }) {
   const [busy, setBusy] = useState(false);
   const [offline, setOffline] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
-  /** The customer set is still open for someone who just finished the business one. */
-  const [customerOpen, setCustomerOpen] = useState(false);
 
   const fail = useCallback(
     (err: unknown) => {
@@ -92,13 +91,17 @@ export function SurveyFlow({ locale }: { locale: WaitlistLocale }) {
         return;
       }
       const r = nextRole ?? firstRole(person);
+      if (!r) {
+        router.replace(mePath(locale));
+        return;
+      }
       const s = await api.waitlist.survey(r);
       setMe(person);
       setRole(r);
       setAnswers(s.answers as SurveyAnswers);
       setOrder(s.orderShown);
       setContact(s.contact);
-      if (s.completed) await showDone(person, r);
+      if (s.completed) router.replace(mePath(locale));
       else if (!s.started) setView({ name: 'intro' });
       else {
         const at = resumeQuestion(r, s.answers as SurveyAnswers);
@@ -109,15 +112,8 @@ export function SurveyFlow({ locale }: { locale: WaitlistLocale }) {
     }
   }
 
-  async function showDone(person: WaitlistMe, finished: SurveyRole) {
-    const both = person.signups.length > 1;
-    let open = false;
-    if (both && finished === 'merchant_owner') {
-      open = !(await api.waitlist.survey('customer').catch(() => ({ completed: true }))).completed;
-    }
-    setCustomerOpen(open);
-    setView({ name: 'done' });
-  }
+  /** Finished or skipped: the account page, which offers any set still open. */
+  const done = () => router.replace(mePath(locale));
 
   useEffect(() => {
     void open();
@@ -170,7 +166,7 @@ export function SurveyFlow({ locale }: { locale: WaitlistLocale }) {
         return;
       }
       await api.waitlist.finishSurvey(role, input);
-      if (me) await showDone(me, role);
+      done();
     } catch (err) {
       if (isOffline(err)) setOffline(true);
       else fail(err);
@@ -183,27 +179,23 @@ export function SurveyFlow({ locale }: { locale: WaitlistLocale }) {
   const position =
     view.name === 'question' ? asked.findIndex((q) => q.id === view.id) + 1 : asked.length;
   const placed =
-    view.name === 'done'
-      ? PLANK_COUNT
-      : view.name === 'last'
-        ? PLANK_COUNT - 1
-        : view.name === 'question'
-          ? PLANKS_BEFORE +
-            Math.round(
-              ((position - 1) / Math.max(1, asked.length)) * (PLANK_COUNT - 1 - PLANKS_BEFORE),
-            )
-          : PLANKS_BEFORE;
+    view.name === 'last'
+      ? PLANK_COUNT - 1
+      : view.name === 'question'
+        ? PLANKS_BEFORE +
+          Math.round(
+            ((position - 1) / Math.max(1, asked.length)) * (PLANK_COUNT - 1 - PLANKS_BEFORE),
+          )
+        : PLANKS_BEFORE;
   const question = view.name === 'question' ? surveyQuestion(role, view.id) : undefined;
 
   return (
     <FlowShell t={t} homeHref={home}>
-      {view.name !== 'done' && (
-        <Boat
-          placed={placed}
-          label={fill(t.boat.label, { placed, total: PLANK_COUNT })}
-          className="mx-auto mb-6"
-        />
-      )}
+      <Boat
+        placed={placed}
+        label={fill(t.boat.label, { placed, total: PLANK_COUNT })}
+        className="mx-auto mb-6"
+      />
       {(offline || notice) && view.name !== 'error' && (
         <p
           role="status"
@@ -213,13 +205,7 @@ export function SurveyFlow({ locale }: { locale: WaitlistLocale }) {
         </p>
       )}
       {view.name === 'intro' && (
-        <SurveyIntro
-          t={t}
-          role={role}
-          busy={busy}
-          onStart={() => void start()}
-          onSkip={() => me && void showDone(me, role)}
-        />
+        <SurveyIntro t={t} role={role} busy={busy} onStart={() => void start()} onSkip={done} />
       )}
       {view.name === 'question' && question && (
         <SurveyQuestion
@@ -244,16 +230,6 @@ export function SurveyFlow({ locale }: { locale: WaitlistLocale }) {
           onFinish={(input) => void finish(input)}
           onBack={() => back('last')}
         />
-      )}
-      {view.name === 'done' && me && (
-        <div className="flex flex-col gap-6">
-          <JoinedSummary t={t} me={me} />
-          {customerOpen && (
-            <Button variant="secondary" onClick={() => void open('customer')}>
-              {t.survey.customerSetLink}
-            </Button>
-          )}
-        </div>
       )}
       {view.name === 'error' && (
         <div className="flex flex-col gap-4">

@@ -233,6 +233,7 @@ import {
   type WaitlistDetailsInput,
   type SurveyRole,
   type WaitlistMe,
+  type WaitlistNewsInput,
   type WaitlistSurvey,
   type WaitlistSurveyAnswerInput,
   type WaitlistSurveyFinishInput,
@@ -612,6 +613,11 @@ export function createApiClient(options: ApiClientOptions) {
         get('/v1/waitlist/me', { schema: waitlistMeSchema, signal }),
       saveDetails: (input: WaitlistDetailsInput): Promise<WaitlistMe> =>
         request('PUT', '/v1/waitlist/me/details', { body: input, schema: waitlistMeSchema }),
+      setNews: (input: WaitlistNewsInput): Promise<WaitlistMe> =>
+        request('PUT', '/v1/waitlist/me/news', { body: input, schema: waitlistMeSchema }),
+      /** Removes the account, its answers and every sign-in; the session cookies are cleared. */
+      deleteAccount: (): Promise<void> =>
+        request('DELETE', '/v1/waitlist/me').then(() => undefined),
       survey: (role: SurveyRole, signal?: AbortSignal): Promise<WaitlistSurvey> =>
         get(`/v1/waitlist/survey/${role}`, { schema: waitlistSurveySchema, signal }),
       /** Creates the response once, with this person's shuffled order; safe to repeat. */
