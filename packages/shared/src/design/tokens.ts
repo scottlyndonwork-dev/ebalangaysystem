@@ -117,7 +117,7 @@ export const MIN_TOUCH_TARGET = 44;
 export const waitlistColors = {
   white: '#FFFFFF',
   ink: '#0F172A',
-  sky: '#0EA5E9',
+  sky: '#05B2FF',
   skyDeep: '#0369A1',
   skyPale: '#E0F2FE',
 } as const;

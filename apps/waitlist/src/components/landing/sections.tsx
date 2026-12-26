@@ -96,24 +96,31 @@ export function HowSection({ t, business }: Copy) {
         siteConfig.supplierOrderingTag === 'later' ? h.business.s3Later : h.business.s3,
       ]
     : [h.customer.s1, h.customer.s2, h.customer.s3];
+  const icons = business ? [StoreIcon, BagIcon, BoxIcon] : [StoreIcon, BagIcon, ScooterIcon];
   return (
     <Section id="how" title={h.title}>
       <ol className="mt-8 grid gap-6 md:grid-cols-3">
-        {steps.map((s, i) => (
-          <li key={s.title} className="flex gap-4 md:flex-col">
-            <span
-              aria-hidden
-              className="flex size-11 shrink-0 items-center justify-center rounded-full bg-sky text-lg font-bold"
-            >
-              {i + 1}
-            </span>
-            <div>
-              <p className="sr-only">{fill(h.step, { n: i + 1 })}</p>
-              <p className="text-lg font-bold">{s.title}</p>
-              <p className="mt-1">{s.body}</p>
-            </div>
-          </li>
-        ))}
+        {steps.map((s, i) => {
+          const Icon = icons[i] ?? StoreIcon;
+          return (
+            <li key={s.title} className="flex gap-4 md:flex-col">
+              <span
+                aria-hidden
+                className="relative flex size-16 shrink-0 items-center justify-center rounded-full bg-sky-pale text-sky-deep"
+              >
+                <Icon />
+                <span className="absolute -top-1 -right-1 flex size-7 items-center justify-center rounded-full bg-sky text-sm font-bold text-ink">
+                  {i + 1}
+                </span>
+              </span>
+              <div>
+                <p className="sr-only">{fill(h.step, { n: i + 1 })}</p>
+                <p className="text-lg font-bold">{s.title}</p>
+                <p className="mt-1">{s.body}</p>
+              </div>
+            </li>
+          );
+        })}
       </ol>
     </Section>
   );
@@ -249,7 +256,7 @@ export function FaqSection({ t }: { t: WaitlistResources }) {
 export function FinalSection({ t, business, onReserve }: Copy & { onReserve: () => void }) {
   const f = business ? t.final.business : t.final.customer;
   return (
-    <section aria-labelledby="final" className="bg-sky-pale">
+    <section aria-labelledby="final" className="bg-sky-deep text-white">
       <div className="mx-auto flex max-w-6xl flex-col items-start gap-6 px-4 py-14 sm:px-6 md:items-center md:text-center">
         <h2
           id="final"
@@ -257,10 +264,61 @@ export function FinalSection({ t, business, onReserve }: Copy & { onReserve: () 
         >
           {f.title}
         </h2>
-        <Button onClick={onReserve} className="w-full sm:w-auto">
+        <Button
+          variant="inverse"
+          onClick={onReserve}
+          className="w-full focus-visible:outline-white sm:w-auto"
+        >
           {f.button}
         </Button>
       </div>
     </section>
   );
 }
+
+/* Step icons: simple line drawings in sky-deep, decoration next to the step's own text. */
+function Icon({ children }: { children: ReactNode }) {
+  return (
+    <svg
+      aria-hidden
+      viewBox="0 0 24 24"
+      className="size-8"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      {children}
+    </svg>
+  );
+}
+const StoreIcon = () => (
+  <Icon>
+    <path d="M4 10v10h16V10" />
+    <path d="M3 10l1.6-5.5h14.8L21 10z" />
+    <path d="M10 20v-5h4v5" />
+  </Icon>
+);
+const BagIcon = () => (
+  <Icon>
+    <path d="M5 8h14l-1.2 12H6.2z" />
+    <path d="M9 8V6.5a3 3 0 0 1 6 0V8" />
+  </Icon>
+);
+const ScooterIcon = () => (
+  <Icon>
+    <circle cx="6" cy="17.5" r="2.3" />
+    <circle cx="18.5" cy="17.5" r="2.3" />
+    <path d="M3.5 7.5h6v5h-6z" />
+    <path d="M3 14.5h9.5l2 3h1.7" />
+    <path d="M18.5 17.5 15.5 6h-2" />
+  </Icon>
+);
+const BoxIcon = () => (
+  <Icon>
+    <path d="M3.5 7.5 12 3.5l8.5 4v9L12 20.5l-8.5-4z" />
+    <path d="M3.5 7.5 12 11.5l8.5-4" />
+    <path d="M12 11.5v9" />
+  </Icon>
+);

@@ -120,78 +120,87 @@ export function Landing({
 
   return (
     <>
-      <SiteHeader
-        t={t}
-        homeHref={landingPath(locale, role)}
-        language={language}
-        action={
-          <Button
-            onClick={reserve}
-            // With the language switch on, small screens keep the hero button and the sticky one.
-            className={`px-4 leading-tight sm:whitespace-nowrap max-sm:min-h-11 max-sm:max-w-[10rem] max-sm:px-3 max-sm:text-sm ${language ? 'max-sm:hidden' : ''}`}
-          >
-            {t.header.reserve}
-          </Button>
-        }
-      />
+      {/* Header and hero share one flat sky-pale band, closed by the wave. */}
+      <div className="bg-sky-pale">
+        <SiteHeader
+          t={t}
+          homeHref={landingPath(locale, role)}
+          language={language}
+          action={
+            <Button
+              onClick={reserve}
+              // With the language switch on, small screens keep the hero button and the sticky one.
+              className={`px-4 leading-tight sm:whitespace-nowrap max-sm:min-h-11 max-sm:max-w-[10rem] max-sm:px-3 max-sm:text-sm ${language ? 'max-sm:hidden' : ''}`}
+            >
+              {t.header.reserve}
+            </Button>
+          }
+        />
+      </div>
 
       <main>
-        <section className="mx-auto max-w-6xl px-4 pt-1 pb-12 sm:px-6 md:grid md:grid-cols-[1.1fr_1fr] md:items-center md:gap-12 md:pt-10 md:pb-16">
-          <div className="flex flex-col gap-3.5 md:gap-5">
-            <RoleSwitch
-              value={role}
-              onChange={switchRole}
-              labels={{
-                legend: t.role.label,
-                customer: t.role.customer,
-                business: t.role.business,
-              }}
-            />
-            <p className="text-[0.95rem] font-semibold text-sky-deep">{t.hero.label}</p>
-            <h1 className="text-[2.125rem] leading-[1.08] font-bold tracking-tight md:text-5xl">
-              {hero.headline}
-            </h1>
-            <p className="text-[1.0625rem] leading-snug md:text-xl">{hero.supporting}</p>
-            <form ref={formRef} onSubmit={submit} noValidate className="flex flex-col gap-3">
-              <PhoneField
-                digits={digits}
-                onDigits={(d) => {
-                  setDigits(d);
-                  preloadTurnstile();
-                  if (error && d.length === 10) setError(null);
+        <div className="bg-sky-pale">
+          <section className="mx-auto max-w-6xl px-4 pt-1 pb-8 sm:px-6 md:grid md:grid-cols-[1.1fr_1fr] md:items-center md:gap-12 md:pt-10 md:pb-8">
+            <div className="flex flex-col gap-3.5 md:gap-5">
+              <RoleSwitch
+                value={role}
+                onChange={switchRole}
+                labels={{
+                  legend: t.role.label,
+                  customer: t.role.customer,
+                  business: t.role.business,
                 }}
-                labels={t.phone}
-                error={error}
-                inputRef={phoneRef}
               />
-              <Button type="submit" full disabled={busy} aria-busy={busy}>
-                {hero.button}
-              </Button>
-              <div ref={botBox} />
-              <p className="text-[0.95rem] leading-snug">{hero.under}</p>
-              <p className="text-sm leading-snug text-ink/80">
-                {t.hero.legalBefore}
-                <Link href={TERMS_PATH} className="text-sky-deep underline underline-offset-2">
-                  {t.hero.legalTerms}
-                </Link>
-                {t.hero.legalMiddle}
-                <Link href={PRIVACY_PATH} className="text-sky-deep underline underline-offset-2">
-                  {t.hero.legalPrivacy}
-                </Link>
-                {t.hero.legalAfter}
+              <p className="inline-flex w-fit items-center gap-2 rounded-full bg-white px-3 py-1 text-[0.95rem] font-semibold text-sky-deep">
+                <Megaphone />
+                {t.hero.label}
               </p>
-            </form>
-          </div>
-          <div className="relative isolate mt-10 md:mt-0 md:py-10">
-            {/* One calm sky shape behind the preview: decoration only. */}
-            <div
-              aria-hidden
-              className="absolute inset-x-6 top-1/2 -z-10 hidden aspect-square -translate-y-1/2 rounded-full bg-sky-pale md:block"
-            />
-            {business ? <BusinessPreview t={t} /> : <CustomerPreview t={t} />}
-            <PhotoSlot slot={business ? 'heroBusiness' : 'heroCustomer'} className="mt-6" />
-          </div>
-        </section>
+              <h1 className="text-[2.125rem] leading-[1.08] font-bold tracking-tight md:text-5xl">
+                {hero.headline}
+              </h1>
+              <p className="text-[1.0625rem] leading-snug md:text-xl">{hero.supporting}</p>
+              <form
+                ref={formRef}
+                onSubmit={submit}
+                noValidate
+                className="flex flex-col gap-3 md:rounded-[var(--radius-card)] md:border md:border-line md:bg-white md:p-6"
+              >
+                <PhoneField
+                  digits={digits}
+                  onDigits={(d) => {
+                    setDigits(d);
+                    preloadTurnstile();
+                    if (error && d.length === 10) setError(null);
+                  }}
+                  labels={t.phone}
+                  error={error}
+                  inputRef={phoneRef}
+                />
+                <Button type="submit" full disabled={busy} aria-busy={busy}>
+                  {hero.button}
+                </Button>
+                <div ref={botBox} />
+                <p className="text-[0.95rem] leading-snug">{hero.under}</p>
+                <p className="text-sm leading-snug text-ink/80">
+                  {t.hero.legalBefore}
+                  <Link href={TERMS_PATH} className="text-sky-deep underline underline-offset-2">
+                    {t.hero.legalTerms}
+                  </Link>
+                  {t.hero.legalMiddle}
+                  <Link href={PRIVACY_PATH} className="text-sky-deep underline underline-offset-2">
+                    {t.hero.legalPrivacy}
+                  </Link>
+                  {t.hero.legalAfter}
+                </p>
+              </form>
+            </div>
+            <div className="mt-10 md:mt-0 md:py-10">
+              {business ? <BusinessPreview t={t} /> : <CustomerPreview t={t} />}
+              <PhotoSlot slot={business ? 'heroBusiness' : 'heroCustomer'} className="mt-6" />
+            </div>
+          </section>
+          <Wave />
+        </div>
 
         <ProblemSection t={t} business={business} />
         <HowSection t={t} business={business} />
@@ -220,3 +229,34 @@ export function Landing({
     </>
   );
 }
+
+const Megaphone = () => (
+  <svg
+    aria-hidden
+    viewBox="0 0 24 24"
+    className="size-4.5 shrink-0"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinejoin="round"
+    strokeLinecap="round"
+  >
+    <path d="M3 10v4h4l7 4V6L7 10z" />
+    <path d="M18 9a4 4 0 0 1 0 6" />
+  </svg>
+);
+
+/** Flat sky ribbon where the hero meets the next sky-pale section. Decoration only. */
+const Wave = () => (
+  <svg
+    aria-hidden
+    viewBox="0 0 1440 64"
+    preserveAspectRatio="none"
+    className="block h-8 w-full md:h-14"
+  >
+    <path
+      d="M0 30C360 62 720 2 1080 20c180 9 300 18 360 16v10c-60 2-180-7-360-16C720 12 360 72 0 40z"
+      fill="var(--color-sky)"
+    />
+  </svg>
+);

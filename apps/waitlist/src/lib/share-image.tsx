@@ -2,7 +2,14 @@ import { waitlistStrings, type WaitlistLocale } from '@ebalangay/i18n/waitlist';
 import type { WaitlistRole } from '@ebalangay/shared';
 import { waitlistColors } from '@ebalangay/shared/design';
 import { ImageResponse } from 'next/og';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { PLANKS } from './boat';
+
+let mark: string | undefined;
+/** The header logo as a data URL; share cards are drawn at build time from the app folder. */
+const logoMark = () =>
+  (mark ??= `data:image/png;base64,${readFileSync(join(process.cwd(), 'public/brand/logo-mark.png')).toString('base64')}`);
 
 export const shareImageSize = { width: 1200, height: 630 };
 export const shareImageType = 'image/png';
@@ -30,7 +37,17 @@ export function shareImage(locale: WaitlistLocale, role: WaitlistRole) {
         borderBottom: `24px solid ${c.sky}`,
       }}
     >
-      <div style={{ display: 'flex', fontSize: 44, fontWeight: 700, letterSpacing: -1 }}>
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: 18,
+          fontSize: 44,
+          fontWeight: 700,
+          letterSpacing: -1,
+        }}
+      >
+        <img src={logoMark()} width={66} height={88} alt="" />
         {t.meta.siteName}
       </div>
       <div style={{ display: 'flex', alignItems: 'flex-end', gap: 40 }}>
