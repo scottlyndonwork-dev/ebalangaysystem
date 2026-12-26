@@ -109,6 +109,26 @@ describe('waitlist account page', () => {
     expect((await getMe(a.cookie)).surveys).toEqual([{ role: 'customer', state: 'started' }]);
   });
 
+  it('sends a customer who later joins as a business back to the details for the business fields', async () => {
+    const { phone } = await member('customer');
+    const { body, cookie } = await signIn(phone, 'join', 'merchant_owner');
+    expect(body.next).toBe('details');
+    // Also after a reload: the account itself says the details are not done.
+    expect((await getMe(cookie)).next).toBe('details');
+    await api()
+      .put('/v1/waitlist/me/details')
+      .set(site)
+      .set('cookie', cookie)
+      .send({
+        firstName: 'Ana',
+        barangayCode: barangay,
+        businessName: 'Ana Store',
+        businessType: 'sari_sari',
+      })
+      .expect(200);
+    expect((await getMe(cookie)).next).toBe('me');
+  });
+
   it('has no count for people outside Butuan', async () => {
     const phone = randomPhone();
     const { cookie } = await signIn(phone, 'join');

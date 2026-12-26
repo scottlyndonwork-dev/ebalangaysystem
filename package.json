@@ -16,6 +16,7 @@
     "db:migrate": "pnpm --filter @ebalangay/api exec prisma migrate dev",
     "db:seed": "pnpm --filter @ebalangay/api exec prisma db seed",
     "db:test:reset": "pnpm --filter @ebalangay/api run db:test:reset",
+    "waitlist:report": "pnpm --filter @ebalangay/api run waitlist:report",
     "prepare": "husky"
   },
   "devDependencies": {

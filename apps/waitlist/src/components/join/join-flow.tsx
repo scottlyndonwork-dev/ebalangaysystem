@@ -2,7 +2,7 @@
 
 import { isApiClientError } from '@ebalangay/api-client/core';
 import { fill, waitlistStrings, type WaitlistLocale } from '@ebalangay/i18n/waitlist';
-import type { WaitlistMe } from '@ebalangay/shared';
+import type { WaitlistMe, WaitlistNextStep } from '@ebalangay/shared';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { api } from '@/lib/api';
@@ -10,17 +10,20 @@ import { errorMessage } from '@/lib/messages';
 import {
   clearAttribution,
   clearPending,
+  markWelcomeBack,
   readAttribution,
   readPending,
   type PendingCode,
 } from '@/lib/pending';
 import { landingPath, mePath, questionsPath } from '@/lib/routes';
+import { barangayOf, track } from '@/lib/track';
 import { Boat } from '../boat';
 import { Button } from '../button';
 import { FieldError } from '../field-error';
 import { CodeStep } from './code-step';
 import { DetailsStep } from './details-step';
 import { FlowShell } from './flow-shell';
+import { WelcomeBack } from './welcome-back';
 
 /** Planks in place after each step; the questions add the rest. */
 const PLANKS = { code: 0, details: 2 } as const;
@@ -40,13 +43,14 @@ export function JoinFlow({ locale }: { locale: WaitlistLocale }) {
   const router = useRouter();
   const home = landingPath(locale, 'customer');
   const [step, setStep] = useState<Step>({ name: 'loading' });
-  const [welcomeBack, setWelcomeBack] = useState(false);
 
-  async function openAccount() {
+  /** `next` from the code check wins: joining as a business adds business fields to fill in. */
+  async function openAccount(next?: WaitlistNextStep) {
     try {
       const me = await api.waitlist.me();
+      if (next === 'details' || me.next === 'details') setStep({ name: 'details', me });
       // Left halfway through the questions: back to the same question.
-      if (me.next === 'questions') router.replace(questionsPath(locale));
+      else if (me.next === 'questions') router.replace(questionsPath(locale));
       else if (me.detailsCompleted) router.replace(mePath(locale));
       else setStep({ name: 'details', me });
     } catch (err) {
@@ -75,14 +79,7 @@ export function JoinFlow({ locale }: { locale: WaitlistLocale }) {
         label={fill(t.boat.label, { placed, total: 10 })}
         className="mx-auto mb-6"
       />
-      {welcomeBack && step.name !== 'code' && (
-        <p
-          role="status"
-          className="mb-5 rounded-[var(--radius-card)] bg-sky-pale px-4 py-3 font-semibold"
-        >
-          {t.join.messages.alreadyRegistered}
-        </p>
-      )}
+      {step.name === 'details' && <WelcomeBack t={t} />}
       {step.name === 'code' && (
         <CodeStep
           t={t}
@@ -93,14 +90,22 @@ export function JoinFlow({ locale }: { locale: WaitlistLocale }) {
           onVerified={(result) => {
             clearPending();
             if (!result.registered) return;
+            track('code_verified', { role: step.pending.role });
             clearAttribution();
-            setWelcomeBack(result.alreadyRegistered);
-            void openAccount();
+            if (result.alreadyRegistered) markWelcomeBack();
+            void openAccount(result.next);
           }}
         />
       )}
       {step.name === 'details' && (
-        <DetailsStep t={t} me={step.me} onSaved={() => router.push(questionsPath(locale))} />
+        <DetailsStep
+          t={t}
+          me={step.me}
+          onSaved={(me) => {
+            track('details_completed', { role: me.signupRole, barangayCode: barangayOf(me) });
+            router.push(questionsPath(locale));
+          }}
+        />
       )}
       {step.name === 'error' && (
         <div className="flex flex-col gap-4">

@@ -21,3 +21,5 @@ playwright-report/
 
 # PSA source downloads (only the extracted rows are committed)
 PSGC-*.xlsx
+# pnpm waitlist:report output (totals only, but not for the repo)
+waitlist-report-*.csv

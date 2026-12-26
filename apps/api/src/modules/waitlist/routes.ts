@@ -3,6 +3,7 @@ import {
   waitlistCodeInputSchema,
   waitlistCodeResponseSchema,
   waitlistDetailsInputSchema,
+  waitlistEventInputSchema,
   waitlistMeSchema,
   waitlistNewsInputSchema,
   waitlistSurveyAnswerInputSchema,
@@ -65,6 +66,30 @@ export async function waitlistRoutes(app: FastifyInstance): Promise<void> {
       const { result, session } = await waitlist.verify(req.body, req);
       if (session) setSessionCookies(reply, session);
       return result;
+    },
+  );
+
+  /** Anonymous: stored with the browser's random visit id, never the account, even when signed in. */
+  r.post(
+    '/events',
+    {
+      schema: { tags, body: waitlistEventInputSchema },
+      config: { rateLimit: RATE_LIMITS.waitlistEvents },
+    },
+    async (req, reply) => {
+      const e = req.body;
+      await app.db.waitlistEvent.create({
+        data: {
+          sessionId: e.sessionId,
+          name: e.name,
+          role: e.role ?? null,
+          source: e.source || null,
+          campaign: e.campaign || null,
+          barangayCode: e.barangayCode ?? null,
+          questionId: e.questionId ?? null,
+        },
+      });
+      return reply.code(204).send();
     },
   );
 

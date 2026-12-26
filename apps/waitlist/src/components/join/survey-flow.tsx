@@ -21,10 +21,12 @@ import { PLANK_COUNT } from '@/lib/boat';
 import { errorMessage, isOffline } from '@/lib/messages';
 import { joinPath, landingPath, mePath } from '@/lib/routes';
 import { enqueueAnswer, flushAnswers, hasQueuedAnswers } from '@/lib/survey-queue';
+import { barangayOf, track } from '@/lib/track';
 import { Boat } from '../boat';
 import { Button } from '../button';
 import { FieldError } from '../field-error';
 import { FlowShell } from './flow-shell';
+import { WelcomeBack } from './welcome-back';
 import { SurveyQuestion } from './survey-question';
 import { SurveyIntro, SurveyLast } from './survey-screens';
 
@@ -86,7 +88,7 @@ export function SurveyFlow({ locale }: { locale: WaitlistLocale }) {
     try {
       await flush();
       const person = await api.waitlist.me();
-      if (!person.detailsCompleted) {
+      if (person.next === 'details') {
         router.replace(joinPath(locale));
         return;
       }
@@ -114,6 +116,10 @@ export function SurveyFlow({ locale }: { locale: WaitlistLocale }) {
 
   /** Finished or skipped: the account page, which offers any set still open. */
   const done = () => router.replace(mePath(locale));
+  const skip = () => {
+    track('survey_skipped', { role, barangayCode: barangayOf(me) });
+    done();
+  };
 
   useEffect(() => {
     void open();
@@ -129,6 +135,7 @@ export function SurveyFlow({ locale }: { locale: WaitlistLocale }) {
     setBusy(true);
     try {
       const s = await api.waitlist.startSurvey(role);
+      track('survey_started', { role, barangayCode: barangayOf(me) });
       setAnswers(s.answers as SurveyAnswers);
       setOrder(s.orderShown);
       const at = resumeQuestion(role, s.answers as SurveyAnswers);
@@ -144,6 +151,7 @@ export function SurveyFlow({ locale }: { locale: WaitlistLocale }) {
     const next = applySurveyAnswer(role, answers, id, value);
     setAnswers(next);
     enqueueAnswer({ role, questionId: id, value });
+    track('question_answered', { role, questionId: id, barangayCode: barangayOf(me) });
     void flush();
     const to = adjacentQuestion(role, next, id, 1);
     setView(to === 'last' || to === null ? { name: 'last' } : { name: 'question', id: to });
@@ -166,6 +174,7 @@ export function SurveyFlow({ locale }: { locale: WaitlistLocale }) {
         return;
       }
       await api.waitlist.finishSurvey(role, input);
+      track('survey_completed', { role, barangayCode: barangayOf(me) });
       done();
     } catch (err) {
       if (isOffline(err)) setOffline(true);
@@ -196,6 +205,7 @@ export function SurveyFlow({ locale }: { locale: WaitlistLocale }) {
         label={fill(t.boat.label, { placed, total: PLANK_COUNT })}
         className="mx-auto mb-6"
       />
+      <WelcomeBack t={t} />
       {(offline || notice) && view.name !== 'error' && (
         <p
           role="status"
@@ -205,7 +215,7 @@ export function SurveyFlow({ locale }: { locale: WaitlistLocale }) {
         </p>
       )}
       {view.name === 'intro' && (
-        <SurveyIntro t={t} role={role} busy={busy} onStart={() => void start()} onSkip={done} />
+        <SurveyIntro t={t} role={role} busy={busy} onStart={() => void start()} onSkip={skip} />
       )}
       {view.name === 'question' && question && (
         <SurveyQuestion

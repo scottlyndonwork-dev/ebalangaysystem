@@ -49,3 +49,16 @@ export function rememberAttribution(search: string): void {
 }
 export const readAttribution = () => read<WaitlistAttribution>(local(), ATTRIBUTION) ?? undefined;
 export const clearAttribution = () => local()?.removeItem(ATTRIBUTION);
+
+/**
+ * "You're already on the list. Welcome back." Set once the code is right, shown by whichever
+ * page comes next (details, questions or the account page), then forgotten.
+ */
+const WELCOME = 'eb_wl_welcome';
+export const markWelcomeBack = () => session()?.setItem(WELCOME, '1');
+export function takeWelcomeBack(): boolean {
+  const s = session();
+  const on = s?.getItem(WELCOME) === '1';
+  if (on) s?.removeItem(WELCOME);
+  return on;
+}

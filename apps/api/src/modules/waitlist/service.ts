@@ -257,11 +257,13 @@ export function waitlistService(app: FastifyInstance) {
       businessType: profile.businessType as WaitlistBusinessType | null,
       news: await latestConsent(userId, 'marketing'),
       detailsCompleted: profile.detailsCompletedAt !== null,
-      next: !profile.detailsCompletedAt
-        ? 'details'
-        : (await surveyInProgress(userId))
-          ? 'questions'
-          : 'me',
+      // A business role added later still needs its business name and type.
+      next:
+        !profile.detailsCompletedAt || (roles.includes('merchant_owner') && !profile.businessName)
+          ? 'details'
+          : (await surveyInProgress(userId))
+            ? 'questions'
+            : 'me',
       shareCode: user.referralCode,
       barangayCount: count,
       surveys,

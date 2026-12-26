@@ -1,5 +1,5 @@
 /**
- * API for browser tests (apps/merchant-web/e2e): the real app on the TEST database, with SMS kept
+ * API for browser tests (apps/merchant-web/e2e, apps/waitlist/e2e): the real app on the TEST database, with SMS kept
  * in memory. A second, loopback-only port hands out codes and test set-up. Never used outside tests.
  */
 import { randomUUID } from 'node:crypto';
@@ -238,6 +238,19 @@ async function adAction(q: URLSearchParams): Promise<string> {
 /** Things only an admin or a background job could do, for tests that need them. */
 const actions: Record<string, (q: URLSearchParams) => Promise<string | null | undefined>> = {
   '/sms': async (q) => sms.lastCodeFor(q.get('phone') ?? ''),
+  /** Waitlist: makes a number's codes `secs` older (resend wait, 15-minute window, expiry). */
+  '/age-otp': async (q) => {
+    const secs = Number(q.get('secs') ?? 0);
+    await app.db.$executeRaw`
+      UPDATE otp_requests
+      SET created_at = created_at - make_interval(secs => ${secs}),
+          expires_at = expires_at - make_interval(secs => ${secs})
+      WHERE phone = ${q.get('phone') ?? ''}`;
+    return 'ok';
+  },
+  /** Waitlist: how many funnel events with this name are stored. */
+  '/events': async (q) =>
+    String(await app.db.waitlistEvent.count({ where: { name: q.get('name') ?? '' } })),
   '/review': customerReview,
   '/activate': async (q) => {
     await app.db.merchant.update({ where: { id: q.get('id') ?? '' }, data: { status: 'active' } });

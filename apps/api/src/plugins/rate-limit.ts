@@ -25,6 +25,8 @@ export const RATE_LIMITS = {
    */
   waitlist: { max: 30, timeWindow: '1 minute', keyGenerator: byIp },
   /** Signed-in waitlist calls (details, answers): per session, an answer can come every few seconds. */
+  /** Anonymous funnel events: a visit sends a dozen or so, many visitors may share one address. */
+  waitlistEvents: { max: 240, timeWindow: '1 minute', keyGenerator: byIp },
   waitlistSession: { max: 120, timeWindow: '1 minute', keyGenerator: byUserOrIp },
 } as const;
 

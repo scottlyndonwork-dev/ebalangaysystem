@@ -12,11 +12,13 @@ import { errorMessage } from '@/lib/messages';
 import { joinPath, landingPath, loginPath, questionsPath } from '@/lib/routes';
 import { shareLink, shareText } from '@/lib/share';
 import { clearQueuedAnswers } from '@/lib/survey-queue';
+import { barangayOf, track } from '@/lib/track';
 import { Boat } from '../boat';
 import { Button, ButtonLink } from '../button';
 import { FieldError } from '../field-error';
 import { DetailsStep } from '../join/details-step';
 import { FlowShell } from '../join/flow-shell';
+import { WelcomeBack } from '../join/welcome-back';
 import { ShareBox } from './share-box';
 
 type View =
@@ -39,7 +41,7 @@ export function MeFlow({ locale }: { locale: WaitlistLocale }) {
     setView({ name: 'loading' });
     try {
       const person = await api.waitlist.me();
-      if (!person.detailsCompleted) {
+      if (person.next === 'details') {
         router.replace(joinPath(locale));
         return;
       }
@@ -62,6 +64,7 @@ export function MeFlow({ locale }: { locale: WaitlistLocale }) {
 
   return (
     <FlowShell t={t} homeHref={home}>
+      <WelcomeBack t={t} />
       {view.name === 'account' && me && (
         <Account
           locale={locale}
@@ -241,6 +244,7 @@ function Account({
           label={business ? t.me.business.share : t.me.customer.share}
           link={link}
           text={shareText(t, siteConfig.openByBarangay, link)}
+          onTap={() => track('share_tapped', { role: me.signupRole, barangayCode: barangayOf(me) })}
         />
       )}
 

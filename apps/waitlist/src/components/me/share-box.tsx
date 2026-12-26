@@ -11,17 +11,21 @@ export function ShareBox({
   label,
   link,
   text,
+  onTap,
 }: {
   t: WaitlistResources;
   label: string;
   link: string;
   text: string;
+  /** Counts share_tapped. */
+  onTap?: () => void;
 }) {
   const [fallback, setFallback] = useState(false);
   const [copied, setCopied] = useState(false);
   const linkId = useId();
 
   async function share() {
+    onTap?.();
     if (typeof navigator.share === 'function') {
       try {
         await navigator.share({ text });

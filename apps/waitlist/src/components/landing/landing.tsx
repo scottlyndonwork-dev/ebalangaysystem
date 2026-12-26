@@ -27,6 +27,7 @@ import { readPending, rememberAttribution } from '@/lib/pending';
 import { toE164 } from '@/lib/phone';
 import { joinPath, landingPath, PRIVACY_PATH, TERMS_PATH } from '@/lib/routes';
 import { sendCode } from '@/lib/send-code';
+import { track } from '@/lib/track';
 import { preloadTurnstile } from '@/lib/turnstile';
 
 /**
@@ -55,6 +56,7 @@ export function Landing({
 
   function switchRole(next: WaitlistRole) {
     setRole(next);
+    track('role_switched', { role: next });
     window.history.replaceState(window.history.state, '', landingPath(locale, next));
     document.title = next === 'merchant_owner' ? t.meta.businessTitle : t.meta.customerTitle;
   }
@@ -62,8 +64,11 @@ export function Landing({
   // First visit's utm_* and ?ref; and "Change number" brings the number back.
   useEffect(() => {
     rememberAttribution(window.location.search);
+    track('landing_viewed', { role: initialRole });
     const pending = readPending();
     if (pending?.mode === 'join') setDigits(pending.digits);
+    // Once per page load: the role switch counts itself.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // The sticky button shows once the form has scrolled up out of view.
@@ -94,6 +99,7 @@ export function Landing({
       return;
     }
     if (!botBox.current) return;
+    track('number_submitted', { role });
     setError(null);
     setBusy(true);
     try {
