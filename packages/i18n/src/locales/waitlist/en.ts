@@ -5,9 +5,9 @@
 export const waitlistEn = {
   meta: {
     siteName: 'eBalangay',
-    customerTitle: 'eBalangay: buy from Butuan stores without leaving home',
+    customerTitle: 'eBalangay | Your Local Marketplace in Butuan',
     customerDescription:
-      'See what nearby stores have, order in a few taps, and a local rider brings it to you. Opening soon in Butuan City.',
+      'Discover local shops in Butuan City, browse products, order what you need and have it delivered to your doorstep. Join the eBalangay waitlist.',
     businessTitle: 'eBalangay for business: run your store, sell online and restock from one app',
     businessDescription:
       'Sales, inventory, utang and online orders in one place, made for businesses in Butuan and Caraga.',
@@ -219,6 +219,108 @@ export const waitlistEn = {
   final: {
     customer: { title: 'Save your spot in your barangay.', button: 'Reserve my account' },
     business: { title: 'Open your store on day one.', button: 'Reserve my business account' },
+  },
+
+  // The marketplace landing page (2026-12-27 redesign brief from the product owner).
+  landing: {
+    tagline: 'Need Something? eBalangay mo!',
+    nav: {
+      label: 'Main',
+      home: 'Home',
+      features: 'Features',
+      business: 'For Businesses',
+      about: 'About',
+      open: 'Open menu',
+      close: 'Close menu',
+    },
+    hero: {
+      badge: 'Opening soon in Butuan City',
+      headlineBefore: 'Your favorite local stores, just a ',
+      headlineHighlight: 'tap away',
+      headlineAfter: '.',
+      supporting:
+        'Discover local shops, browse products, order what you need, and have it delivered right to your doorstep.',
+      benefits: { shop: 'Shop Local', order: 'Order Easily', delivered: 'Get It Delivered' },
+    },
+    card: {
+      customer: {
+        title: 'Shop your favorite local stores.',
+        body: 'Discover products from businesses around Butuan and have your orders delivered.',
+        b1: 'Browse nearby stores.',
+        b2: 'Order products conveniently.',
+        b3: 'Get local delivery.',
+      },
+      business: {
+        title: 'Bring your business online.',
+        body: 'Reach more customers in Butuan and showcase your products through eBalangay.',
+        b1: 'Showcase your products.',
+        b2: 'Receive online orders.',
+        b3: 'Connect with local customers.',
+      },
+      button: 'Join the Waitlist',
+      sending: 'Sending your code…',
+      free: "Free registration. We'll notify you when eBalangay launches.",
+      code: "We'll text a 6-digit code to confirm your number.",
+    },
+    app: {
+      title: 'eBalangay app home screen',
+      city: 'Butuan City',
+      search: 'What are you looking for?',
+      categories: {
+        groceries: 'Groceries',
+        food: 'Food & Drinks',
+        pharmacy: 'Pharmacy',
+        more: 'More',
+      },
+      featured: 'Featured stores',
+      popular: 'Popular products',
+      seeAll: 'See all',
+      open: 'Open',
+      stores: { a: 'Sari-sari store', b: 'Carinderia' },
+      products: { veggies: 'Fresh vegetables', water: 'Bottled water', chips: 'Snacks' },
+      prices: { veggies: '₱45', water: '₱20', chips: '₱28' },
+      nav: { home: 'Home', orders: 'Orders', favorites: 'Favorites', account: 'Account' },
+    },
+    how: {
+      title: 'How eBalangay Works',
+      s1: {
+        title: 'Discover Local Stores',
+        body: 'From sari-sari stores to restaurants, pharmacies, and more.',
+      },
+      s2: {
+        title: 'Shop What You Need',
+        body: 'Browse, add to your Blue Bag, and place your order.',
+      },
+      s3: {
+        title: 'Delivered to Your Doorstep',
+        body: 'Fast and convenient local delivery across Butuan City.',
+      },
+    },
+    partner: {
+      title: 'Bring your business online.',
+      body: 'Reach more customers in Butuan and make your products available through eBalangay.',
+      b1: 'Showcase your products.',
+      b2: 'Receive online orders.',
+      b3: 'Connect with local customers.',
+      button: 'Partner with Us',
+      slogan1: 'Shop Local.',
+      slogan2: 'Support Butuan!',
+    },
+    footer: {
+      about: 'Connecting local businesses and communities through a smarter way to shop.',
+      quick: 'Quick links',
+      customers: 'For Customers',
+      owners: 'For Business Owners',
+      reserve: 'Reserve my account',
+      faq: 'Questions',
+      partner: 'Partner with us',
+      businessPage: 'eBalangay for business',
+      contact: 'Contact',
+      contactSoon: 'Contact details coming soon.',
+      terms: 'Terms and Conditions',
+      privacy: 'Privacy Notice',
+      rights: '© {{year}} {{name}}. All rights reserved.',
+    },
   },
 
   footer: {

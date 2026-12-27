@@ -12,9 +12,9 @@ type Stringify<T> = { [K in keyof T]: T[K] extends string ? string : Stringify<T
 export const waitlistCeb: Stringify<WaitlistResources> = {
   meta: {
     siteName: 'eBalangay',
-    customerTitle: 'eBalangay: palit sa mga tindahan sa Butuan bisan naa ra ka sa balay',
+    customerTitle: 'eBalangay | Imong lokal nga marketplace sa Butuan',
     customerDescription:
-      'Tan-awa kung unsay naa sa duol nga tindahan, mag-order sa pipila ka tap, ug ihatod sa lokal nga rider. Moabli na sa Butuan City.',
+      'Pangitaa ang lokal nga tindahan sa Butuan City, tan-awa ang mga produkto, i-order ang imong kinahanglan ug ihatod sa imong pultahan. Apil sa eBalangay waitlist.',
     businessTitle:
       'eBalangay para sa negosyo: usa ra ka app para sa tindahan, online nga baligya ug restock',
     businessDescription:
@@ -253,6 +253,109 @@ export const waitlistCeb: Stringify<WaitlistResources> = {
     business: {
       title: 'Ablihi imong tindahan sa unang adlaw.',
       button: 'I-reserve akong business account',
+    },
+  },
+
+  // Draft Bisaya for the 2026-12-27 landing redesign: needs the Bisaya review before launch.
+  landing: {
+    tagline: 'Need Something? eBalangay mo!',
+    nav: {
+      label: 'Panguna',
+      home: 'Sugod',
+      features: 'Mga feature',
+      business: 'Para sa negosyo',
+      about: 'Mahitungod',
+      open: 'Ablihi ang menu',
+      close: 'Sirad-i ang menu',
+    },
+    hero: {
+      badge: 'Moabli na sa Butuan City',
+      headlineBefore: 'Imong paboritong lokal nga tindahan, ',
+      headlineHighlight: 'usa ra ka tap',
+      headlineAfter: ' ang layo.',
+      supporting:
+        'Pangitaa ang lokal nga tindahan, tan-awa ang mga produkto, i-order ang imong kinahanglan, ug ihatod hangtod sa imong pultahan.',
+      benefits: { shop: 'Palit sa lokal', order: 'Sayon mag-order', delivered: 'Ihatod sa imo' },
+    },
+    card: {
+      customer: {
+        title: 'Palit sa imong paboritong lokal nga tindahan.',
+        body: 'Pangitaa ang mga produkto sa mga negosyo sa Butuan ug ipahatod ang imong order.',
+        b1: 'Tan-awa ang duol nga tindahan.',
+        b2: 'Sayon nga pag-order.',
+        b3: 'Lokal nga hatod.',
+      },
+      business: {
+        title: 'Dad-a online ang imong negosyo.',
+        body: 'Abti ang mas daghang customer sa Butuan ug ipakita ang imong mga produkto pinaagi sa eBalangay.',
+        b1: 'Ipakita ang imong mga produkto.',
+        b2: 'Dawata ang online nga order.',
+        b3: 'Makig-konekta sa lokal nga customer.',
+      },
+      button: 'Apil sa Waitlist',
+      sending: 'Gipadala ang imong code…',
+      free: 'Libre ang pag-rehistro. Pahibal-on ka namo inig lansad sa eBalangay.',
+      code: 'Mag-text mi ug 6-digit nga code aron makumpirma ang imong numero.',
+    },
+    app: {
+      title: 'Home screen sa eBalangay app',
+      city: 'Butuan City',
+      search: 'Unsay imong gipangita?',
+      categories: {
+        groceries: 'Grocery',
+        food: 'Pagkaon ug ilimnon',
+        pharmacy: 'Botika',
+        more: 'Uban pa',
+      },
+      featured: 'Mga tindahan',
+      popular: 'Sikat nga produkto',
+      seeAll: 'Tan-awa tanan',
+      open: 'Abli',
+      stores: { a: 'Sari-sari store', b: 'Karinderya' },
+      products: { veggies: 'Presko nga utanon', water: 'Tubig nga botelya', chips: 'Snacks' },
+      prices: { veggies: '₱45', water: '₱20', chips: '₱28' },
+      nav: { home: 'Home', orders: 'Mga order', favorites: 'Paborito', account: 'Account' },
+    },
+    how: {
+      title: 'Unsaon paggamit ang eBalangay',
+      s1: {
+        title: 'Pangitaa ang lokal nga tindahan',
+        body: 'Gikan sa sari-sari store hangtod sa restawran, botika, ug uban pa.',
+      },
+      s2: {
+        title: 'Palita ang imong kinahanglan',
+        body: 'Tan-awa, ibutang sa imong Blue Bag, ug i-order.',
+      },
+      s3: {
+        title: 'Ihatod sa imong pultahan',
+        body: 'Paspas ug sayon nga lokal nga hatod sa tibuok Butuan City.',
+      },
+    },
+    partner: {
+      title: 'Dad-a online ang imong negosyo.',
+      body: 'Abti ang mas daghang customer sa Butuan ug ipaabot ang imong mga produkto pinaagi sa eBalangay.',
+      b1: 'Ipakita ang imong mga produkto.',
+      b2: 'Dawata ang online nga order.',
+      b3: 'Makig-konekta sa lokal nga customer.',
+      button: 'Makig-partner namo',
+      slogan1: 'Palit sa lokal.',
+      slogan2: 'Suportahi ang Butuan!',
+    },
+    footer: {
+      about:
+        'Nagkonekta sa lokal nga negosyo ug komunidad pinaagi sa mas maayong paagi sa pagpalit.',
+      quick: 'Mga link',
+      customers: 'Para sa customer',
+      owners: 'Para sa tag-iya sa negosyo',
+      reserve: 'I-reserve akong account',
+      faq: 'Mga pangutana',
+      partner: 'Makig-partner namo',
+      businessPage: 'eBalangay para sa negosyo',
+      contact: 'Kontak',
+      contactSoon: 'Ipahibalo pa ang kontak.',
+      terms: 'Mga Termino ug Kondisyon',
+      privacy: 'Privacy Notice',
+      rights: '© {{year}} {{name}}. Tanang katungod gireserba.',
     },
   },
 

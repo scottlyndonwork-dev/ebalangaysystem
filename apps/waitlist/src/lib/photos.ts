@@ -8,8 +8,10 @@ export interface Photo {
   alt: string;
 }
 
-export const photos: Record<'heroCustomer' | 'heroBusiness' | 'story', Photo | null> = {
+export const photos: Record<'heroCustomer' | 'heroBusiness' | 'story' | 'partner', Photo | null> = {
   heroCustomer: null,
   heroBusiness: null,
   story: null,
+  /** Business banner: a Butuan store owner at their store, with their written permission. */
+  partner: null,
 };

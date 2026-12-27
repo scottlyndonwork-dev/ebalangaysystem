@@ -16,7 +16,10 @@ export const shareImageType = 'image/png';
 
 export const shareImageAlt = (locale: WaitlistLocale, role: WaitlistRole) => {
   const t = waitlistStrings(locale);
-  return role === 'merchant_owner' ? t.hero.business.headline : t.hero.customer.headline;
+  const h = t.landing.hero;
+  return role === 'merchant_owner'
+    ? t.landing.card.business.title
+    : `${h.headlineBefore}${h.headlineHighlight}${h.headlineAfter}`;
 };
 
 /** The share card for a landing page: wordmark, headline, opening line and the finished boat. */

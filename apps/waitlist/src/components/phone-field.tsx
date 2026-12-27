@@ -11,12 +11,15 @@ export function PhoneField({
   labels,
   error,
   inputRef,
+  withIcon = false,
 }: {
   digits: string;
   onDigits: (digits: string) => void;
   labels: { label: string; prefix: string; placeholder: string };
   error?: string | null;
   inputRef?: React.Ref<HTMLInputElement>;
+  /** A phone glyph before the prefix. */
+  withIcon?: boolean;
 }) {
   const id = useId();
   const errorId = `${id}-error`;
@@ -32,8 +35,20 @@ export function PhoneField({
       >
         <span
           aria-hidden
-          className="flex items-center border-r border-line bg-sky-pale px-3 text-lg font-semibold"
+          className="flex items-center gap-2 border-r border-line bg-sky-pale px-3 text-lg font-semibold"
         >
+          {withIcon && (
+            <svg
+              viewBox="0 0 24 24"
+              className="size-5 text-sky-deep"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinejoin="round"
+            >
+              <path d="M5 4h3.5l1.5 4-2 1.5a11 11 0 0 0 6.5 6.5l1.5-2 4 1.5V19a1.5 1.5 0 0 1-1.6 1.5C10.6 20 4 13.4 3.5 5.6A1.5 1.5 0 0 1 5 4z" />
+            </svg>
+          )}
           {labels.prefix}
         </span>
         <input

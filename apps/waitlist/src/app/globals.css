@@ -7,15 +7,25 @@
 @theme {
   --color-*: initial;
   --color-white: #ffffff;
-  --color-ink: #0f172a;
+  --color-ink: #111827;
   --color-sky: #05b2ff;
-  --color-sky-deep: #0369a1;
-  --color-sky-pale: #e0f2fe;
+  --color-sky-deep: #0876a9;
+  --color-deep: #075985;
+  --color-sky-pale: #e6f5fc;
+  --color-mist: #f5fafd;
+  --color-muted: #64748b;
+  --color-accent: #fbbf24;
   --color-transparent: transparent;
   --color-current: currentColor;
 
   --font-sans: var(--font-inter), system-ui, sans-serif;
   --radius-card: 12px;
+  --radius-panel: 20px;
+
+  /* Soft, blue-tinted depth for cards and the phone preview. */
+  --shadow-card: 0 1px 2px rgb(17 24 39 / 0.05), 0 8px 24px -10px rgb(8 118 169 / 0.18);
+  --shadow-lift: 0 2px 4px rgb(17 24 39 / 0.05), 0 18px 40px -14px rgb(8 118 169 / 0.28);
+  --shadow-phone: 0 30px 60px -20px rgb(7 89 133 / 0.45), 0 12px 24px -12px rgb(17 24 39 / 0.3);
 }
 
 @layer base {
@@ -27,6 +37,13 @@
   body {
     font-size: 1.0625rem;
     line-height: 1.6;
+  }
+  html {
+    scroll-behavior: smooth;
+  }
+  /* Anchored sections stop below the sticky header. */
+  [id] {
+    scroll-margin-top: 5.5rem;
   }
   :focus-visible {
     outline: 3px solid var(--color-sky-deep);
@@ -65,4 +82,68 @@
 /* Edges of things you type in or tap: ink at 55% is 3:1 or more on white and sky-pale (WCAG 1.4.11). */
 @utility border-control {
   border-color: color-mix(in srgb, var(--color-ink) 55%, transparent);
+}
+
+/* Entrances: one short rise. Sections below the fold rise when they first come into view. */
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-8px);
+  }
+}
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.rise {
+  animation: rise 500ms ease-out both;
+}
+.rise-late {
+  animation: rise 500ms 120ms ease-out both;
+}
+.reveal-wait {
+  opacity: 0;
+  transform: translateY(14px);
+}
+.reveal-in {
+  animation: rise 600ms ease-out both;
+}
+.float {
+  animation: float 6s ease-in-out infinite;
+}
+.fade-swap {
+  animation: fade 220ms ease-out both;
+}
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .rise,
+  .rise-late,
+  .reveal-in,
+  .float,
+  .fade-swap {
+    animation: none;
+  }
+  .reveal-wait {
+    opacity: 1;
+    transform: none;
+  }
 }

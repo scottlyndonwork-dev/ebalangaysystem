@@ -111,14 +111,19 @@ export const MIN_TOUCH_TARGET = 44;
 
 /**
  * Waitlist site only (apps/waitlist). Sky blue, not the app brand green: it stays separate until
- * one brand color is chosen. `sky` is never used behind white text (too little contrast);
- * white text sits on `skyDeep`.
+ * one brand color is chosen. `sky` (the logo blue) is never used behind white text or as text on
+ * white (2.4:1); white text sits on `skyDeep` (5.0:1). `muted` is for secondary text on white or
+ * `mist` only (4.6:1), not on `skyPale`. `accent` is for small decorative marks, never text.
  */
 export const waitlistColors = {
   white: '#FFFFFF',
-  ink: '#0F172A',
+  ink: '#111827',
   sky: '#05B2FF',
-  skyDeep: '#0369A1',
-  skyPale: '#E0F2FE',
+  skyDeep: '#0876A9',
+  deep: '#075985',
+  skyPale: '#E6F5FC',
+  mist: '#F5FAFD',
+  muted: '#64748B',
+  accent: '#FBBF24',
 } as const;
 export type WaitlistColor = keyof typeof waitlistColors;

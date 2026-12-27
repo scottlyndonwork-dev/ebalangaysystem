@@ -2,37 +2,27 @@
 
 import { waitlistStrings, type WaitlistLocale } from '@ebalangay/i18n/waitlist';
 import type { WaitlistRole } from '@ebalangay/shared';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { siteConfig } from '../../../site.config';
 import { Button } from '../button';
-import { PhoneField } from '../phone-field';
-import { PhotoSlot } from '../photo-slot';
-import { RoleSwitch } from '../role-switch';
-import { SiteFooter } from '../site-footer';
-import { SiteHeader } from '../site-header';
-import { BusinessPreview, CustomerPreview } from './previews';
-import {
-  BenefitsSection,
-  BuildingSection,
-  FaqSection,
-  FinalSection,
-  HowSection,
-  ProblemSection,
-  StorySection,
-} from './sections';
+import { AppPreview } from './app-preview';
+import { BagIcon, BoltIcon, MegaphoneIcon, ScooterIcon } from './icons';
+import { LandingHeader, SECTION_IDS } from './landing-header';
+import { HowEbalangay, LandingFooter, PartnerBanner } from './marketplace-sections';
+import { SignupCard } from './signup-card';
+import { BenefitsSection, BuildingSection, FaqSection, StorySection } from './sections';
 import { errorMessage } from '@/lib/messages';
 import { readPending, rememberAttribution } from '@/lib/pending';
 import { toE164 } from '@/lib/phone';
-import { joinPath, landingPath, PRIVACY_PATH, TERMS_PATH } from '@/lib/routes';
+import { joinPath, landingPath } from '@/lib/routes';
 import { sendCode } from '@/lib/send-code';
 import { track } from '@/lib/track';
 import { preloadTurnstile } from '@/lib/turnstile';
 
 /**
- * The landing page, both versions. The role lives here so switching changes every section at
- * once, rewrites the URL (/ <-> /negosyo) without a reload and keeps a typed number.
+ * The landing page, both versions. The role lives here so the sign-up card, the URL
+ * (/ <-> /negosyo) and the role registered all change together, and a typed number is kept.
  */
 export function Landing({
   locale,
@@ -52,7 +42,7 @@ export function Landing({
   const phoneRef = useRef<HTMLInputElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const business = role === 'merchant_owner';
-  const hero = business ? t.hero.business : t.hero.customer;
+  const h = t.landing.hero;
 
   function switchRole(next: WaitlistRole) {
     setRole(next);
@@ -118,107 +108,130 @@ export function Landing({
       }
     : undefined;
 
+  function partner() {
+    if (!business) switchRole('merchant_owner');
+    reserve();
+  }
+
   return (
     <>
-      {/* Header and hero share one flat sky-pale band, closed by the wave. */}
-      <div className="bg-sky-pale">
-        <SiteHeader
-          t={t}
-          homeHref={landingPath(locale, role)}
-          language={language}
-          action={
-            <Button
-              onClick={reserve}
-              // With the language switch on, small screens keep the hero button and the sticky one.
-              className={`px-4 leading-tight sm:whitespace-nowrap max-sm:min-h-11 max-sm:max-w-[10rem] max-sm:px-3 max-sm:text-sm ${language ? 'max-sm:hidden' : ''}`}
-            >
-              {t.header.reserve}
-            </Button>
-          }
-        />
-      </div>
+      <LandingHeader
+        t={t}
+        homeHref={landingPath(locale, role)}
+        language={language}
+        onReserve={reserve}
+      />
 
       <main>
-        <div className="bg-sky-pale">
-          <section className="mx-auto max-w-6xl px-4 pt-1 pb-8 sm:px-6 md:grid md:grid-cols-[1.1fr_1fr] md:items-center md:gap-12 md:pt-10 md:pb-8">
-            <div className="flex flex-col gap-3.5 md:gap-5">
-              <RoleSwitch
-                value={role}
-                onChange={switchRole}
-                labels={{
-                  legend: t.role.label,
-                  customer: t.role.customer,
-                  business: t.role.business,
-                }}
-              />
-              <p className="inline-flex w-fit items-center gap-2 rounded-full bg-white px-3 py-1 text-[0.95rem] font-semibold text-sky-deep">
-                <Megaphone />
-                {t.hero.label}
-              </p>
-              <h1 className="text-[2.125rem] leading-[1.08] font-bold tracking-tight md:text-5xl">
-                {hero.headline}
-              </h1>
-              <p className="text-[1.0625rem] leading-snug md:text-xl">{hero.supporting}</p>
-              <form
-                ref={formRef}
-                onSubmit={submit}
-                noValidate
-                className="flex flex-col gap-3 md:rounded-[var(--radius-card)] md:border md:border-line md:bg-white md:p-6"
-              >
-                <PhoneField
-                  digits={digits}
-                  onDigits={(d) => {
-                    setDigits(d);
-                    preloadTurnstile();
-                    if (error && d.length === 10) setError(null);
-                  }}
-                  labels={t.phone}
-                  error={error}
-                  inputRef={phoneRef}
-                />
-                <Button type="submit" full disabled={busy} aria-busy={busy}>
-                  {hero.button}
-                </Button>
-                <div ref={botBox} />
-                <p className="text-[0.95rem] leading-snug">{hero.under}</p>
-                <p className="text-sm leading-snug text-ink/80">
-                  {t.hero.legalBefore}
-                  <Link href={TERMS_PATH} className="text-sky-deep underline underline-offset-2">
-                    {t.hero.legalTerms}
-                  </Link>
-                  {t.hero.legalMiddle}
-                  <Link href={PRIVACY_PATH} className="text-sky-deep underline underline-offset-2">
-                    {t.hero.legalPrivacy}
-                  </Link>
-                  {t.hero.legalAfter}
-                </p>
-              </form>
-            </div>
-            <div className="mt-10 md:mt-0 md:py-10">
-              {business ? <BusinessPreview t={t} /> : <CustomerPreview t={t} />}
-              <PhotoSlot slot={business ? 'heroBusiness' : 'heroCustomer'} className="mt-6" />
-            </div>
-          </section>
-          <Wave />
-        </div>
+        <section
+          id={SECTION_IDS.home}
+          aria-labelledby="hero-title"
+          className="relative isolate overflow-hidden"
+        >
+          {/* Butuan sky and bridge; its painted wave closes the hero. Decoration only. */}
+          <img
+            src="/brand/hero-bg-1672.webp"
+            srcSet="/brand/hero-bg-768.webp 768w, /brand/hero-bg-1200.webp 1200w, /brand/hero-bg-1672.webp 1672w"
+            sizes="100vw"
+            width={1672}
+            height={941}
+            alt=""
+            fetchPriority="high"
+            decoding="async"
+            className="absolute inset-0 -z-20 h-full w-full object-cover object-[72%_100%]"
+          />
+          {/* Keeps text readable over the photo: white behind the words, sky where there are none. */}
+          <div
+            aria-hidden
+            className="absolute inset-0 -z-10 bg-linear-to-b from-white/95 via-white/80 to-white/40 lg:bg-linear-to-r lg:from-white/95 lg:via-white/55 lg:via-40% lg:to-white/0"
+          />
 
-        <ProblemSection t={t} business={business} />
-        <HowSection t={t} business={business} />
-        <BuildingSection t={t} business={business} />
+          <div className="mx-auto grid max-w-7xl grid-cols-1 gap-8 px-4 pt-8 pb-24 sm:px-6 md:grid-cols-2 md:pt-12 lg:grid-cols-[1.15fr_0.7fr_1fr] lg:items-center lg:gap-8 lg:pt-14 lg:pb-36">
+            <div className="rise md:col-span-2 lg:col-span-1">
+              <p className="inline-flex items-center gap-2 rounded-full border border-sky-deep/15 bg-sky-pale px-3.5 py-1.5 text-sm font-bold tracking-wide text-sky-deep uppercase">
+                <MegaphoneIcon className="size-4.5" strokeWidth={2.2} />
+                {h.badge}
+              </p>
+              <h1
+                id="hero-title"
+                className="mt-5 text-[2.375rem] leading-[1.05] font-extrabold tracking-tight text-ink sm:text-5xl xl:text-[3.5rem]"
+              >
+                {h.headlineBefore}
+                <span className="relative inline-block text-sky-deep">
+                  {h.headlineHighlight}
+                  <svg
+                    aria-hidden
+                    viewBox="0 0 200 12"
+                    preserveAspectRatio="none"
+                    className="absolute -bottom-1.5 left-0 h-2.5 w-full text-accent"
+                  >
+                    <path
+                      d="M3 9C60 2 140 1 197 6"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="5"
+                      strokeLinecap="round"
+                    />
+                  </svg>
+                </span>
+                {h.headlineAfter}
+              </h1>
+              <p className="mt-5 max-w-xl text-[1.125rem] leading-snug text-ink/85 md:text-xl">
+                {h.supporting}
+              </p>
+              <ul className="mt-6 flex flex-wrap gap-x-6 gap-y-3">
+                <Benefit icon={<BagIcon className="size-5" />} label={h.benefits.shop} />
+                <Benefit icon={<BoltIcon className="size-5" />} label={h.benefits.order} />
+                <Benefit icon={<ScooterIcon className="size-5" />} label={h.benefits.delivered} />
+              </ul>
+            </div>
+
+            <div className="rise-late lg:col-start-3 lg:row-start-1">
+              <SignupCard
+                t={t}
+                role={role}
+                onRole={switchRole}
+                digits={digits}
+                onDigits={(d) => {
+                  setDigits(d);
+                  preloadTurnstile();
+                  if (error && d.length === 10) setError(null);
+                }}
+                error={error}
+                busy={busy}
+                onSubmit={submit}
+                formRef={formRef}
+                phoneRef={phoneRef}
+                botBox={botBox}
+              />
+            </div>
+
+            <div className="self-center lg:col-start-2 lg:row-start-1">
+              <AppPreview t={t} label={t.preview.label} />
+            </div>
+          </div>
+        </section>
+
+        <HowEbalangay t={t} />
+        <PartnerBanner t={t} onPartner={partner} />
+        <div id={SECTION_IDS.features}>
+          <BuildingSection t={t} business={business} />
+        </div>
         <BenefitsSection t={t} business={business} />
-        <StorySection t={t} />
+        <div id={SECTION_IDS.about}>
+          <StorySection t={t} />
+        </div>
         <FaqSection t={t} />
-        <FinalSection t={t} business={business} onReserve={reserve} />
       </main>
 
-      <SiteFooter t={t} />
+      <LandingFooter t={t} locale={locale} onReserve={reserve} />
       {/* Room for the sticky button so it never covers the footer. */}
-      <div aria-hidden className="h-20 md:hidden" />
+      <div aria-hidden className="h-20 bg-mist md:hidden" />
 
       <div
         aria-hidden={!heroGone}
         inert={!heroGone}
-        className={`fixed inset-x-0 bottom-0 z-10 border-t border-line bg-white px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] transition-transform duration-200 motion-reduce:transition-none md:hidden ${
+        className={`fixed inset-x-0 bottom-0 z-20 border-t border-line bg-white px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-lift transition-transform duration-200 motion-reduce:transition-none md:hidden ${
           heroGone ? 'visible translate-y-0' : 'invisible translate-y-full'
         }`}
       >
@@ -230,33 +243,14 @@ export function Landing({
   );
 }
 
-const Megaphone = () => (
-  <svg
-    aria-hidden
-    viewBox="0 0 24 24"
-    className="size-4.5 shrink-0"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-    strokeLinejoin="round"
-    strokeLinecap="round"
-  >
-    <path d="M3 10v4h4l7 4V6L7 10z" />
-    <path d="M18 9a4 4 0 0 1 0 6" />
-  </svg>
-);
-
-/** Flat sky ribbon where the hero meets the next sky-pale section. Decoration only. */
-const Wave = () => (
-  <svg
-    aria-hidden
-    viewBox="0 0 1440 64"
-    preserveAspectRatio="none"
-    className="block h-8 w-full md:h-14"
-  >
-    <path
-      d="M0 30C360 62 720 2 1080 20c180 9 300 18 360 16v10c-60 2-180-7-360-16C720 12 360 72 0 40z"
-      fill="var(--color-sky)"
-    />
-  </svg>
+const Benefit = ({ icon, label }: { icon: ReactNode; label: string }) => (
+  <li className="flex items-center gap-2.5 font-semibold">
+    <span
+      aria-hidden
+      className="flex size-10 items-center justify-center rounded-full bg-white text-sky-deep shadow-card"
+    >
+      {icon}
+    </span>
+    {label}
+  </li>
 );
