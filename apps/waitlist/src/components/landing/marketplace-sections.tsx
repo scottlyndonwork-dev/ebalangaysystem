@@ -7,7 +7,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { siteConfig } from '../../../site.config';
 import { Button } from '../button';
 import { Logo } from '../logo';
-import { ArrowIcon, BagIcon, CheckCircleIcon, ScooterIcon, StoreIcon } from './icons';
+import { ArrowIcon, BagIcon, BoxIcon, CheckCircleIcon, ScooterIcon, StoreIcon } from './icons';
 import { SECTION_IDS } from './landing-header';
 import { photos } from '@/lib/photos';
 import { landingPath, PRIVACY_PATH, TERMS_PATH } from '@/lib/routes';
@@ -43,32 +43,42 @@ export function Reveal({ children, className = '' }: { children: ReactNode; clas
   );
 }
 
-export function HowEbalangay({ t }: { t: WaitlistResources }) {
+export function HowEbalangay({ t, business }: { t: WaitlistResources; business: boolean }) {
   const h = t.landing.how;
-  const steps = [
-    { ...h.s1, icon: <StoreIcon className="size-8" /> },
-    { ...h.s2, icon: <BagIcon className="size-8" /> },
-    { ...h.s3, icon: <ScooterIcon className="size-8" /> },
-  ];
+  const b = t.how.business;
+  const steps = business
+    ? [
+        { ...b.s1, icon: <StoreIcon className="size-8" /> },
+        { ...b.s2, icon: <BagIcon className="size-8" /> },
+        {
+          ...(siteConfig.supplierOrderingTag === 'later' ? b.s3Later : b.s3),
+          icon: <BoxIcon className="size-8" />,
+        },
+      ]
+    : [
+        { ...h.s1, icon: <StoreIcon className="size-8" /> },
+        { ...h.s2, icon: <BagIcon className="size-8" /> },
+        { ...h.s3, icon: <ScooterIcon className="size-8" /> },
+      ];
   return (
     <section aria-labelledby="how" className="bg-white">
       <Reveal className="mx-auto max-w-7xl px-4 py-14 sm:px-6 md:py-20">
         <div className="flex items-center justify-center gap-4">
-          <span aria-hidden className="hidden h-px w-16 bg-sky-deep/40 sm:block" />
+          <span aria-hidden className="hidden h-px w-16 bg-sky/50 sm:block" />
           <h2
             id="how"
             className="text-center text-[1.75rem] leading-tight font-bold tracking-tight md:text-[2.25rem]"
           >
             {h.title}
           </h2>
-          <span aria-hidden className="hidden h-px w-16 bg-sky-deep/40 sm:block" />
+          <span aria-hidden className="hidden h-px w-16 bg-sky/50 sm:block" />
         </div>
-        <ol className="mt-10 grid gap-8 md:grid-cols-3 md:gap-0 md:divide-x md:divide-sky-deep/20">
+        <ol className="mt-10 grid gap-8 md:grid-cols-3 md:gap-0 md:divide-x md:divide-sky/30">
           {steps.map((s, i) => (
             <li key={s.title} className="flex gap-5 md:px-8 md:first:pl-0 md:last:pr-0">
               <span
                 aria-hidden
-                className="flex size-[4.5rem] shrink-0 items-center justify-center rounded-full bg-sky-pale text-sky-deep"
+                className="flex size-[4.5rem] shrink-0 items-center justify-center rounded-full bg-sky-pale text-sky"
               >
                 {s.icon}
               </span>
@@ -120,7 +130,7 @@ export function PartnerBanner({ t, onPartner }: { t: WaitlistResources; onPartne
             <ul className="mt-4 flex flex-col gap-2">
               {[p.b1, p.b2, p.b3].map((b) => (
                 <li key={b} className="flex items-center gap-2 font-medium">
-                  <CheckCircleIcon className="size-5 text-sky-deep" strokeWidth={2} />
+                  <CheckCircleIcon className="size-5 text-sky" strokeWidth={2} />
                   {b}
                 </li>
               ))}
@@ -220,10 +230,12 @@ function ButuanSkyline() {
 export function LandingFooter({
   t,
   locale,
+  business,
   onReserve,
 }: {
   t: WaitlistResources;
   locale: 'en' | 'ceb';
+  business: boolean;
   onReserve: () => void;
 }) {
   const f = t.landing.footer;
@@ -256,9 +268,12 @@ export function LandingFooter({
               </a>
             </li>
             <li>
-              <a href={`#${SECTION_IDS.business}`} className={link}>
-                {n.business}
-              </a>
+              <Link
+                href={landingPath(locale, business ? 'customer' : 'merchant_owner')}
+                className={link}
+              >
+                {business ? n.customers : n.business}
+              </Link>
             </li>
             <li>
               <a href={`#${SECTION_IDS.about}`} className={link}>
@@ -271,9 +286,15 @@ export function LandingFooter({
           <h2 className={heading}>{f.customers}</h2>
           <ul>
             <li>
-              <button type="button" onClick={onReserve} className={link}>
-                {f.reserve}
-              </button>
+              {business ? (
+                <Link href={landingPath(locale, 'customer')} className={link}>
+                  {t.landing.cross.toCustomerLink}
+                </Link>
+              ) : (
+                <button type="button" onClick={onReserve} className={link}>
+                  {f.reserve}
+                </button>
+              )}
             </li>
             <li>
               <a href="#faq" className={link}>
@@ -288,11 +309,13 @@ export function LandingFooter({
                 {f.businessPage}
               </Link>
             </li>
-            <li>
-              <a href={`#${SECTION_IDS.business}`} className={link}>
-                {f.partner}
-              </a>
-            </li>
+            {business && (
+              <li>
+                <button type="button" onClick={onReserve} className={link}>
+                  {f.partner}
+                </button>
+              </li>
+            )}
           </ul>
         </div>
         <div>
@@ -331,5 +354,32 @@ export function LandingFooter({
         </div>
       </div>
     </footer>
+  );
+}
+
+/** One quiet line pointing to the other waitlist, so each page can be advertised on its own. */
+export function CrossLink({
+  t,
+  locale,
+  business,
+}: {
+  t: WaitlistResources;
+  locale: 'en' | 'ceb';
+  business: boolean;
+}) {
+  const c = t.landing.cross;
+  return (
+    <aside className="border-t border-line bg-white">
+      <p className="mx-auto flex max-w-7xl flex-wrap items-center justify-center gap-x-2 gap-y-1 px-4 py-6 text-center sm:px-6">
+        <span>{business ? c.toCustomer : c.toBusiness}</span>
+        <Link
+          href={landingPath(locale, business ? 'customer' : 'merchant_owner')}
+          className="inline-flex min-h-11 items-center gap-1 font-semibold text-sky-deep underline underline-offset-4"
+        >
+          {business ? c.toCustomerLink : c.toBusinessLink}
+          <ArrowIcon className="size-4" strokeWidth={2.2} />
+        </Link>
+      </p>
+    </aside>
   );
 }

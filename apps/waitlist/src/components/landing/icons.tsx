@@ -171,3 +171,10 @@ export const PlusIcon = (p: P) => (
     <path d="M12 6v12M6 12h12" />
   </Icon>
 );
+export const BoxIcon = (p: P) => (
+  <Icon {...p}>
+    <path d="M3.5 7.5 12 3.5l8.5 4v9L12 20.5l-8.5-4z" />
+    <path d="M3.5 7.5 12 11.5l8.5-4" />
+    <path d="M12 11.5v9" />
+  </Icon>
+);

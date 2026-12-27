@@ -17,9 +17,9 @@ export function RoleSwitch({
 }) {
   const option = (role: WaitlistRole, text: string, icon?: ReactNode) => (
     <label
-      className={`flex min-h-12 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl border px-2.5 text-center text-[0.9rem] leading-tight font-semibold transition-colors has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-sky-deep ${
+      className={`flex min-h-12 flex-1 cursor-pointer max-md:min-h-13 max-md:border-transparent items-center justify-center gap-1.5 rounded-xl border px-2.5 text-center text-[0.9rem] leading-tight font-semibold transition-colors has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-sky-deep ${
         value === role
-          ? 'border-sky-deep bg-sky-deep text-white'
+          ? 'border-sky bg-sky text-ink'
           : 'border-control bg-white text-ink hover:bg-sky-pale'
       }`}
     >
@@ -36,7 +36,8 @@ export function RoleSwitch({
     </label>
   );
   return (
-    <fieldset className="flex gap-2">
+    // Phones: one joined control, like an app's segmented switch. Larger screens: two buttons.
+    <fieldset className="flex gap-2 max-md:gap-1 max-md:rounded-2xl max-md:border max-md:border-line max-md:bg-white max-md:p-1 max-md:shadow-card">
       <legend className="sr-only">{labels.legend}</legend>
       {option('customer', labels.customer, icons?.customer)}
       {option('merchant_owner', labels.business, icons?.business)}

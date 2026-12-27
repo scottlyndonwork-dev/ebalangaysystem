@@ -201,7 +201,6 @@ export const waitlistCeb: Stringify<WaitlistResources> = {
   story: {
     title: 'Ginganlan sunod sa usa ka sakayan nga gihimo sa Butuan.',
     body: 'Kaniadto, ang mga taga-Butuan naghimo sa balangay, usa ka sakayan nga gihimo aron magdala sa tibuok komunidad. Ang eBalangay nagpadayon niana nga ideya: mga lokal nga tindahan, rider ug customer nga nagkuyog, sugod diri mismo.',
-    team: 'Gihimo sa usa ka team sa tulo ka developer.',
   },
 
   faq: {
@@ -264,6 +263,7 @@ export const waitlistCeb: Stringify<WaitlistResources> = {
       home: 'Sugod',
       features: 'Mga feature',
       business: 'Para sa negosyo',
+      customers: 'Para sa customer',
       about: 'Mahitungod',
       open: 'Ablihi ang menu',
       close: 'Sirad-i ang menu',
@@ -275,7 +275,44 @@ export const waitlistCeb: Stringify<WaitlistResources> = {
       headlineAfter: ' ang layo.',
       supporting:
         'Pangitaa ang lokal nga tindahan, tan-awa ang mga produkto, i-order ang imong kinahanglan, ug ihatod hangtod sa imong pultahan.',
+      supportingShort:
+        'Pangitaa ang lokal nga tindahan, tan-awa ang mga produkto, ug ipahatod sa imong pultahan.',
       benefits: { shop: 'Palit sa lokal', order: 'Sayon mag-order', delivered: 'Ihatod sa imo' },
+    },
+    // Draft Bisaya: needs the Bisaya review before launch.
+    heroBusiness: {
+      headlineBefore: 'Usa ra ka app para sa tindahan, ',
+      headlineHighlight: 'online nga baligya',
+      headlineAfter: ' ug restock.',
+      supporting:
+        'Benta, inventory, utang ug online nga order sa usa ka lugar, para sa mga negosyo sa Butuan ug Caraga.',
+      supportingShort: 'Benta, inventory, utang ug online nga order sa usa ka lugar.',
+      benefits: { sell: 'Baligya online', stock: 'Bantayi ang stock', utang: 'Listahan sa utang' },
+    },
+    cross: {
+      toBusiness: 'Naa kay negosyo sa Butuan?',
+      toBusinessLink: 'Apil sa waitlist sa negosyo',
+      toCustomer: 'Mopalit ka para sa imong kaugalingon?',
+      toCustomerLink: 'Apil sa waitlist sa customer',
+    },
+    appBusiness: {
+      title: 'Home screen sa eBalangay seller app',
+      store: 'Imong tindahan',
+      seller: 'Seller',
+      sales: 'Benta karong adlawa',
+      salesAmount: '₱4,250',
+      orders: 'Bag-ong order',
+      seeAll: 'Tan-awa tanan',
+      orderA: 'Hatod · 3 ka butang',
+      orderB: 'Pickup · 1 ka butang',
+      amountA: '₱385',
+      amountB: '₱120',
+      accept: 'Dawata',
+      low: 'Hapit na mahutdan',
+      lowA: 'Mantika',
+      lowB: 'Bugas 5 kg',
+      left: '{{n}} na lang',
+      nav: { home: 'Home', orders: 'Mga order', products: 'Produkto', account: 'Account' },
     },
     card: {
       customer: {
@@ -297,6 +334,7 @@ export const waitlistCeb: Stringify<WaitlistResources> = {
       free: 'Libre ang pag-rehistro. Pahibal-on ka namo inig lansad sa eBalangay.',
       code: 'Mag-text mi ug 6-digit nga code aron makumpirma ang imong numero.',
     },
+    first: { title: 'Mahimong usa sa una!', body: 'Makadawat ug pahibalo ug andam sa paglansad.' },
     app: {
       title: 'Home screen sa eBalangay app',
       city: 'Butuan City',

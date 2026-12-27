@@ -172,7 +172,6 @@ export const waitlistEn = {
   story: {
     title: 'Named after a boat built in Butuan.',
     body: 'Long ago, the people of Butuan built the balangay, a boat made to carry a whole community. eBalangay carries that idea forward: local stores, riders and customers moving together, starting right here.',
-    team: 'Built by a team of three developers.',
   },
 
   faq: {
@@ -229,6 +228,7 @@ export const waitlistEn = {
       home: 'Home',
       features: 'Features',
       business: 'For Businesses',
+      customers: 'For Customers',
       about: 'About',
       open: 'Open menu',
       close: 'Close menu',
@@ -240,7 +240,44 @@ export const waitlistEn = {
       headlineAfter: '.',
       supporting:
         'Discover local shops, browse products, order what you need, and have it delivered right to your doorstep.',
+      supportingShort:
+        'Discover local shops, browse products, and have it delivered to your doorstep.',
       benefits: { shop: 'Shop Local', order: 'Order Easily', delivered: 'Get It Delivered' },
+    },
+    // Business page hero: the approved business headline, with "online" highlighted.
+    heroBusiness: {
+      headlineBefore: 'Run your store, sell ',
+      headlineHighlight: 'online',
+      headlineAfter: ' and restock from one app.',
+      supporting:
+        'Sales, inventory, utang and online orders in one place, made for businesses in Butuan and Caraga.',
+      supportingShort: 'Sales, inventory, utang and online orders in one place.',
+      benefits: { sell: 'Sell Online', stock: 'Track Inventory', utang: 'Manage Utang' },
+    },
+    cross: {
+      toBusiness: 'Own a business in Butuan?',
+      toBusinessLink: 'Join the business waitlist',
+      toCustomer: 'Shopping for yourself?',
+      toCustomerLink: 'Join the customer waitlist',
+    },
+    appBusiness: {
+      title: 'eBalangay seller app home screen',
+      store: 'Your store',
+      seller: 'Seller',
+      sales: "Today's sales",
+      salesAmount: '₱4,250',
+      orders: 'New orders',
+      seeAll: 'See all',
+      orderA: 'Delivery · 3 items',
+      orderB: 'Pickup · 1 item',
+      amountA: '₱385',
+      amountB: '₱120',
+      accept: 'Accept',
+      low: 'Running low',
+      lowA: 'Cooking oil',
+      lowB: 'Rice 5 kg',
+      left: '{{n}} left',
+      nav: { home: 'Home', orders: 'Orders', products: 'Products', account: 'Account' },
     },
     card: {
       customer: {
@@ -262,6 +299,7 @@ export const waitlistEn = {
       free: "Free registration. We'll notify you when eBalangay launches.",
       code: "We'll text a 6-digit code to confirm your number.",
     },
+    first: { title: 'Be among the first!', body: 'Get notified and be ready for launch.' },
     app: {
       title: 'eBalangay app home screen',
       city: 'Butuan City',

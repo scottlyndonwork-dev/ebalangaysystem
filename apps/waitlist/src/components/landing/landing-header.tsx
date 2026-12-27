@@ -14,34 +14,47 @@ export const SECTION_IDS = {
   about: 'about',
 } as const;
 
-/** Sticky white bar: logo, four section links (a menu button on small screens) and one action. */
+/**
+ * Sticky bar: logo, four links (a menu button on small screens), one action, and a thin line
+ * that fills as the page scrolls. The third link goes to the other waitlist's page.
+ */
 export function LandingHeader({
   t,
   homeHref,
   language,
   onReserve,
+  other,
 }: {
   t: WaitlistResources;
   homeHref: string;
   language?: { current: WaitlistLocale; hrefs: Record<WaitlistLocale, string> };
   onReserve: () => void;
+  /** The other waitlist's page: business from the customer page, and the other way round. */
+  other: { href: string; label: string };
 }) {
   const n = t.landing.nav;
   const [open, setOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
+  const bar = useRef<HTMLSpanElement>(null);
   const menuId = useId();
   const firstLink = useRef<HTMLAnchorElement>(null);
   const toggle = useRef<HTMLButtonElement>(null);
 
   const links = [
-    { id: SECTION_IDS.home, label: n.home },
-    { id: SECTION_IDS.features, label: n.features },
-    { id: SECTION_IDS.business, label: n.business },
-    { id: SECTION_IDS.about, label: n.about },
+    { href: `#${SECTION_IDS.home}`, label: n.home },
+    { href: `#${SECTION_IDS.features}`, label: n.features },
+    other,
+    { href: `#${SECTION_IDS.about}`, label: n.about },
   ];
 
   useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 8);
+    const onScroll = () => {
+      setScrolled(window.scrollY > 8);
+      // Written straight to the element: no re-render per scroll frame.
+      const max = document.documentElement.scrollHeight - window.innerHeight;
+      if (bar.current)
+        bar.current.style.transform = `scaleX(${max > 0 ? window.scrollY / max : 0})`;
+    };
     onScroll();
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => window.removeEventListener('scroll', onScroll);
@@ -88,23 +101,26 @@ export function LandingHeader({
 
   return (
     <header
-      className={`sticky top-0 z-30 border-b bg-white transition-shadow duration-200 ${
-        scrolled || open ? 'border-line shadow-card' : 'border-transparent'
+      className={`sticky top-0 z-30 border-b transition-[background-color,box-shadow] duration-200 ${
+        scrolled || open
+          ? 'border-line bg-white shadow-card'
+          : 'border-transparent bg-white max-md:bg-transparent'
       }`}
     >
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 lg:h-[4.5rem]">
-        <Logo href={homeHref} label={t.header.logo} />
+        {/* On phones the page opens like an app: a big mark over the photo, compact once scrolled. */}
+        <Logo href={homeHref} label={t.header.logo} large={!scrolled && !open} />
 
         <nav aria-label={n.label} className="hidden lg:block">
           <ul className="flex items-center gap-1">
             {links.map((l) => (
-              <li key={l.id}>
-                <a
-                  href={`#${l.id}`}
-                  className="relative flex min-h-12 items-center rounded-lg px-4 font-medium text-ink transition-colors after:absolute after:inset-x-4 after:bottom-2 after:h-0.5 after:origin-left after:scale-x-0 after:rounded-full after:bg-sky-deep after:transition-transform hover:text-sky-deep hover:after:scale-x-100"
+              <li key={l.href}>
+                <Link
+                  href={l.href}
+                  className="relative flex min-h-12 items-center rounded-lg px-4 font-medium text-ink transition-colors after:absolute after:inset-x-4 after:bottom-2 after:h-0.5 after:origin-left after:scale-x-0 after:rounded-full after:bg-sky after:transition-transform hover:text-sky-deep hover:after:scale-x-100"
                 >
                   {l.label}
-                </a>
+                </Link>
               </li>
             ))}
           </ul>
@@ -125,7 +141,7 @@ export function LandingHeader({
             aria-controls={menuId}
             aria-label={open ? n.close : n.open}
             onClick={() => setOpen((o) => !o)}
-            className="flex size-12 items-center justify-center rounded-lg text-ink hover:bg-sky-pale lg:hidden"
+            className="flex size-12 items-center justify-center rounded-full bg-white text-ink shadow-card hover:bg-sky-pale lg:hidden"
           >
             {open ? <CloseIcon /> : <MenuIcon />}
           </button>
@@ -136,21 +152,29 @@ export function LandingHeader({
         <nav aria-label={n.label} className="mx-auto max-w-7xl px-4 py-2 sm:px-6">
           <ul className="flex flex-col">
             {links.map((l, i) => (
-              <li key={l.id}>
-                <a
+              <li key={l.href}>
+                <Link
                   ref={i === 0 ? firstLink : undefined}
-                  href={`#${l.id}`}
+                  href={l.href}
                   onClick={() => setOpen(false)}
                   className="flex min-h-12 items-center rounded-lg px-2 text-lg font-medium hover:bg-sky-pale hover:text-sky-deep"
                 >
                   {l.label}
-                </a>
+                </Link>
               </li>
             ))}
           </ul>
           {languageLinks && <div className="mt-1 border-t border-line pt-1">{languageLinks}</div>}
         </nav>
       </div>
+      {/* Reading progress: decoration only, so screen readers skip it. */}
+      <span aria-hidden className="absolute inset-x-0 -bottom-px h-[3px] overflow-hidden">
+        <span
+          ref={bar}
+          style={{ transform: 'scaleX(0)' }}
+          className="block h-full origin-left rounded-r-full bg-sky transition-transform duration-100 ease-out motion-reduce:transition-none"
+        />
+      </span>
     </header>
   );
 }

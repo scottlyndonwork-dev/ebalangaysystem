@@ -6,12 +6,12 @@ type Variant = 'primary' | 'secondary' | 'inverse' | 'outline';
 const base =
   'inline-flex min-h-12 items-center justify-center rounded-[var(--radius-card)] px-5 text-base font-semibold transition-[color,background-color,box-shadow,transform] duration-200 disabled:translate-y-0 disabled:cursor-not-allowed disabled:opacity-60';
 const variants: Record<Variant, string> = {
-  // White text only ever sits on sky-deep (5.0:1) or deep; sky itself is too light for it.
-  primary: 'bg-sky-deep text-white hover:bg-deep',
+  // Logo blue with ink text (7.5:1). White text on sky would be 2.4:1, too faint to read.
+  primary: 'bg-sky text-ink hover:bg-sky/85',
   secondary: 'border border-control bg-white text-ink hover:bg-sky-pale',
   // On a sky-deep band: sky-deep text on white (5.9:1).
   inverse: 'bg-white text-sky-deep hover:bg-sky-pale',
-  outline: 'border-2 border-sky-deep bg-white text-sky-deep hover:bg-sky-pale',
+  outline: 'border-2 border-sky bg-white text-ink hover:bg-sky-pale',
 };
 
 export function Button({

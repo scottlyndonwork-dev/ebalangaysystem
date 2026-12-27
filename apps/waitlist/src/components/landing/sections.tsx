@@ -180,7 +180,6 @@ export function StorySection({ t }: { t: WaitlistResources }) {
       <div className="mt-6 grid items-center gap-8 md:grid-cols-2">
         <div>
           <p className="max-w-xl">{t.story.body}</p>
-          <p className="mt-6 font-semibold">{t.story.team}</p>
           {team.length > 0 && (
             <ul className="mt-4 flex flex-col gap-4">
               {team.map((m) => (
@@ -212,7 +211,7 @@ export function StorySection({ t }: { t: WaitlistResources }) {
   );
 }
 
-export function FaqSection({ t }: { t: WaitlistResources }) {
+export function FaqSection({ t, business = false }: { t: WaitlistResources; business?: boolean }) {
   const f = t.faq;
   const items = [
     f.now,
@@ -223,11 +222,11 @@ export function FaqSection({ t }: { t: WaitlistResources }) {
         : f.when.fallback,
     },
     f.free,
+    // Business-only questions stay on the business page.
+    ...(business ? [f.documents, f.grab] : []),
     f.number,
     f.questions,
     f.both,
-    f.documents,
-    f.grab,
     f.delete,
   ];
   return (

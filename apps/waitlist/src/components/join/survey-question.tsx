@@ -127,7 +127,7 @@ export function SurveyQuestion({
                   <span
                     aria-hidden
                     className={`flex size-5 shrink-0 items-center justify-center rounded border ${
-                      on ? 'border-sky-deep bg-sky-deep text-white' : 'border-control'
+                      on ? 'border-sky bg-sky text-ink' : 'border-control'
                     }`}
                   >
                     {on ? '✓' : ''}

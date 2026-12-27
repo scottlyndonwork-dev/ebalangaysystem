@@ -1,4 +1,4 @@
-import type { WaitlistResources } from '@ebalangay/i18n/waitlist';
+import { fill, type WaitlistResources } from '@ebalangay/i18n/waitlist';
 import Image from 'next/image';
 import type { ReactNode } from 'react';
 import mark from '../../../public/brand/logo-mark.png';
@@ -6,6 +6,7 @@ import {
   BagIcon,
   BasketIcon,
   BellIcon,
+  BoxIcon,
   ChevronIcon,
   CupIcon,
   DotsIcon,
@@ -16,6 +17,7 @@ import {
   PlusIcon,
   ReceiptIcon,
   SearchIcon,
+  StoreIcon,
   UserIcon,
 } from './icons';
 
@@ -24,21 +26,30 @@ import {
  * store types and the prices are sample prices: it is captioned "Design preview" and never
  * names a real store, rating or count.
  */
-export function AppPreview({ t, label }: { t: WaitlistResources; label: string }) {
-  const a = t.landing.app;
+/** Phone frame, status bar and bottom tabs shared by both previews. */
+function PhoneShell({
+  label,
+  title,
+  tabs,
+  children,
+}: {
+  label: string;
+  title: string;
+  tabs: ReactNode;
+  children: ReactNode;
+}) {
   return (
     <figure className="mx-auto w-full max-w-[18.5rem]">
       <div className="float [perspective:1400px]">
         <div
           role="img"
-          aria-label={`${label}: ${a.title}`}
+          aria-label={`${label}: ${title}`}
           className="relative rounded-[2.75rem] bg-ink p-[9px] shadow-phone lg:[transform:rotateY(-10deg)_rotateX(4deg)]"
         >
           <div
             aria-hidden
             className="relative overflow-hidden rounded-[2.2rem] bg-white text-ink select-none"
           >
-            {/* Status bar and camera */}
             <div className="flex h-7 items-center justify-between px-6 text-[0.6rem] font-semibold">
               <span>9:41</span>
               <span className="absolute left-1/2 top-1.5 h-[1.1rem] w-20 -translate-x-1/2 rounded-full bg-ink" />
@@ -47,64 +58,9 @@ export function AppPreview({ t, label }: { t: WaitlistResources; label: string }
                 <span className="h-2 w-4 rounded-[3px] border border-ink" />
               </span>
             </div>
-
-            <div className="px-3.5 pb-2">
-              {/* App bar */}
-              <div className="flex items-center justify-between py-1.5">
-                <span className="flex items-center gap-1.5">
-                  <Image src={mark} alt="" className="h-6 w-auto" />
-                  <span className="text-[0.85rem] font-bold tracking-tight text-deep">
-                    eBalangay
-                  </span>
-                </span>
-                <span className="flex items-center gap-2 text-ink">
-                  <BellIcon className="size-[1.05rem]" />
-                  <span className="relative">
-                    <BagIcon className="size-[1.1rem]" />
-                    <span className="absolute -top-1 -right-1 size-2 rounded-full bg-sky" />
-                  </span>
-                </span>
-              </div>
-
-              <p className="flex items-center gap-1 text-[0.62rem] font-semibold">
-                <PinIcon className="size-3 text-sky-deep" strokeWidth={2.2} />
-                {a.city}
-                <ChevronIcon className="size-3" strokeWidth={2.2} />
-              </p>
-
-              <div className="mt-2 flex h-8 items-center gap-1.5 rounded-xl border border-line bg-mist px-2.5 text-[0.6rem] text-muted">
-                <SearchIcon className="size-3.5" />
-                {a.search}
-              </div>
-
-              {/* Categories */}
-              <ul className="mt-3 grid grid-cols-4 gap-1 text-center text-[0.55rem] leading-tight font-medium">
-                <Category icon={<BasketIcon className="size-4" />} label={a.categories.groceries} />
-                <Category icon={<CupIcon className="size-4" />} label={a.categories.food} />
-                <Category icon={<PillIcon className="size-4" />} label={a.categories.pharmacy} />
-                <Category icon={<DotsIcon className="size-4" />} label={a.categories.more} />
-              </ul>
-
-              <Heading title={a.featured} more={a.seeAll} />
-              <ul className="grid grid-cols-2 gap-2">
-                <StoreCard name={a.stores.a} open={a.open} art={<SariSariArt />} />
-                <StoreCard name={a.stores.b} open={a.open} art={<CarinderiaArt />} />
-              </ul>
-
-              <Heading title={a.popular} more={a.seeAll} />
-              <ul className="grid grid-cols-3 gap-1.5">
-                <Product name={a.products.veggies} price={a.prices.veggies} art={<VeggiesArt />} />
-                <Product name={a.products.water} price={a.prices.water} art={<WaterArt />} />
-                <Product name={a.products.chips} price={a.prices.chips} art={<ChipsArt />} />
-              </ul>
-            </div>
-
-            {/* Bottom navigation */}
+            <div className="px-3.5 pb-2">{children}</div>
             <ul className="mt-1 grid grid-cols-4 border-t border-line px-2 pt-1.5 pb-3 text-center text-[0.5rem] font-medium text-muted">
-              <Tab icon={<HomeIcon className="size-4" />} label={a.nav.home} active />
-              <Tab icon={<ReceiptIcon className="size-4" />} label={a.nav.orders} />
-              <Tab icon={<HeartIcon className="size-4" />} label={a.nav.favorites} />
-              <Tab icon={<UserIcon className="size-4" />} label={a.nav.account} />
+              {tabs}
             </ul>
           </div>
         </div>
@@ -116,9 +72,158 @@ export function AppPreview({ t, label }: { t: WaitlistResources; label: string }
   );
 }
 
+const AppBar = ({ children }: { children?: ReactNode }) => (
+  <div className="flex items-center justify-between py-1.5">
+    <span className="flex items-center gap-1.5">
+      <Image src={mark} alt="" className="h-6 w-auto" />
+      <span className="text-[0.85rem] font-bold tracking-tight text-deep">eBalangay</span>
+    </span>
+    {children}
+  </div>
+);
+
+export function AppPreview({ t, label }: { t: WaitlistResources; label: string }) {
+  const a = t.landing.app;
+  return (
+    <PhoneShell
+      label={label}
+      title={a.title}
+      tabs={
+        <>
+          <Tab icon={<HomeIcon className="size-4" />} label={a.nav.home} active />
+          <Tab icon={<ReceiptIcon className="size-4" />} label={a.nav.orders} />
+          <Tab icon={<HeartIcon className="size-4" />} label={a.nav.favorites} />
+          <Tab icon={<UserIcon className="size-4" />} label={a.nav.account} />
+        </>
+      }
+    >
+      <AppBar>
+        <span className="flex items-center gap-2 text-ink">
+          <BellIcon className="size-[1.05rem]" />
+          <span className="relative">
+            <BagIcon className="size-[1.1rem]" />
+            <span className="absolute -top-1 -right-1 size-2 rounded-full bg-sky" />
+          </span>
+        </span>
+      </AppBar>
+      <p className="flex items-center gap-1 text-[0.62rem] font-semibold">
+        <PinIcon className="size-3 text-sky" strokeWidth={2.2} />
+        {a.city}
+        <ChevronIcon className="size-3" strokeWidth={2.2} />
+      </p>
+
+      <div className="mt-2 flex h-8 items-center gap-1.5 rounded-xl border border-line bg-mist px-2.5 text-[0.6rem] text-muted">
+        <SearchIcon className="size-3.5" />
+        {a.search}
+      </div>
+
+      {/* Categories */}
+      <ul className="mt-3 grid grid-cols-4 gap-1 text-center text-[0.55rem] leading-tight font-medium">
+        <Category icon={<BasketIcon className="size-4" />} label={a.categories.groceries} />
+        <Category icon={<CupIcon className="size-4" />} label={a.categories.food} />
+        <Category icon={<PillIcon className="size-4" />} label={a.categories.pharmacy} />
+        <Category icon={<DotsIcon className="size-4" />} label={a.categories.more} />
+      </ul>
+
+      <Heading title={a.featured} more={a.seeAll} />
+      <ul className="grid grid-cols-2 gap-2">
+        <StoreCard name={a.stores.a} open={a.open} art={<SariSariArt />} />
+        <StoreCard name={a.stores.b} open={a.open} art={<CarinderiaArt />} />
+      </ul>
+
+      <Heading title={a.popular} more={a.seeAll} />
+      <ul className="grid grid-cols-3 gap-1.5">
+        <Product name={a.products.veggies} price={a.prices.veggies} art={<VeggiesArt />} />
+        <Product name={a.products.water} price={a.prices.water} art={<WaterArt />} />
+        <Product name={a.products.chips} price={a.prices.chips} art={<ChipsArt />} />
+      </ul>
+    </PhoneShell>
+  );
+}
+
+/** The seller side for the business page: sales, new orders and stock running low. */
+export function SellerPreview({ t, label }: { t: WaitlistResources; label: string }) {
+  const a = t.landing.appBusiness;
+  return (
+    <PhoneShell
+      label={label}
+      title={a.title}
+      tabs={
+        <>
+          <Tab icon={<HomeIcon className="size-4" />} label={a.nav.home} active />
+          <Tab icon={<ReceiptIcon className="size-4" />} label={a.nav.orders} />
+          <Tab icon={<BoxIcon className="size-4" />} label={a.nav.products} />
+          <Tab icon={<UserIcon className="size-4" />} label={a.nav.account} />
+        </>
+      }
+    >
+      <AppBar>
+        <span className="rounded-full bg-sky-pale px-2 py-0.5 text-[0.55rem] font-bold text-deep">
+          {a.seller}
+        </span>
+      </AppBar>
+      <p className="flex items-center gap-1 text-[0.62rem] font-semibold">
+        <StoreIcon className="size-3.5 text-sky" strokeWidth={2.2} />
+        {a.store}
+      </p>
+
+      <div className="mt-2 rounded-xl bg-sky-pale p-2.5">
+        <p className="text-[0.55rem] font-semibold text-muted">{a.sales}</p>
+        <p className="text-[1.15rem] leading-tight font-extrabold">{a.salesAmount}</p>
+        <div className="mt-1.5 flex h-9 items-end gap-1">
+          {[40, 62, 48, 75, 58, 88, 70].map((h, i) => (
+            <span
+              key={i}
+              className={`flex-1 rounded-t ${i === 5 ? 'bg-sky-deep' : 'bg-sky'}`}
+              style={{ height: `${h}%` }}
+            />
+          ))}
+        </div>
+      </div>
+
+      <Heading title={a.orders} more={a.seeAll} />
+      <ul className="flex flex-col gap-1.5">
+        <OrderRow text={a.orderA} amount={a.amountA} accept={a.accept} />
+        <OrderRow text={a.orderB} amount={a.amountB} accept={a.accept} />
+      </ul>
+
+      <Heading title={a.low} more={a.seeAll} />
+      <ul className="grid grid-cols-2 gap-1.5">
+        <LowRow name={a.lowA} left={fill(a.left, { n: 2 })} />
+        <LowRow name={a.lowB} left={fill(a.left, { n: 3 })} />
+      </ul>
+    </PhoneShell>
+  );
+}
+
+const OrderRow = ({ text, amount, accept }: { text: string; amount: string; accept: string }) => (
+  <li className="flex items-center gap-2 rounded-lg border border-line p-1.5">
+    <span className="flex size-7 items-center justify-center rounded-md bg-sky-pale text-sky">
+      <BagIcon className="size-4" />
+    </span>
+    <span className="min-w-0 flex-1">
+      <span className="block truncate text-[0.55rem] font-semibold">{text}</span>
+      <span className="block text-[0.6rem] font-bold">{amount}</span>
+    </span>
+    <span className="rounded-full bg-sky px-2 py-0.5 text-[0.5rem] font-bold text-ink">
+      {accept}
+    </span>
+  </li>
+);
+
+const LowRow = ({ name, left }: { name: string; left: string }) => (
+  <li className="rounded-lg border border-line p-1.5">
+    <span className="block truncate text-[0.55rem] font-semibold">{name}</span>
+    <span className="mt-1 block h-1 rounded-full bg-mist">
+      <span className="block h-full w-1/4 rounded-full bg-accent" />
+    </span>
+    <span className="mt-0.5 block text-[0.5rem] text-muted">{left}</span>
+  </li>
+);
+
 const Category = ({ icon, label }: { icon: ReactNode; label: string }) => (
   <li className="flex flex-col items-center gap-1">
-    <span className="flex size-9 items-center justify-center rounded-full bg-sky-pale text-sky-deep">
+    <span className="flex size-9 items-center justify-center rounded-full bg-sky-pale text-sky">
       {icon}
     </span>
     {label}
@@ -149,7 +254,7 @@ const Product = ({ name, price, art }: { name: string; price: string; art: React
     <div className="h-11 rounded-md bg-mist">{art}</div>
     <p className="mt-1 text-[0.62rem] font-bold">{price}</p>
     <p className="truncate text-[0.5rem] text-muted">{name}</p>
-    <span className="absolute right-1 bottom-1 flex size-4 items-center justify-center rounded-full bg-sky-deep text-white">
+    <span className="absolute right-1 bottom-1 flex size-4 items-center justify-center rounded-full bg-sky text-white">
       <PlusIcon className="size-3" strokeWidth={2.6} />
     </span>
   </li>
@@ -164,7 +269,7 @@ const Tab = ({
   label: string;
   active?: boolean;
 }) => (
-  <li className={`flex flex-col items-center gap-0.5 ${active ? 'text-sky-deep' : ''}`}>
+  <li className={`flex flex-col items-center gap-0.5 ${active ? 'text-sky' : ''}`}>
     {icon}
     {label}
   </li>

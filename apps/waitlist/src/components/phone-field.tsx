@@ -12,6 +12,7 @@ export function PhoneField({
   error,
   inputRef,
   withIcon = false,
+  compactLabel = false,
 }: {
   digits: string;
   onDigits: (digits: string) => void;
@@ -20,16 +21,21 @@ export function PhoneField({
   inputRef?: React.Ref<HTMLInputElement>;
   /** A phone glyph before the prefix. */
   withIcon?: boolean;
+  /** On phones the label is read by screen readers only and the field grows for thumbs. */
+  compactLabel?: boolean;
 }) {
   const id = useId();
   const errorId = `${id}-error`;
   return (
     <div>
-      <label htmlFor={id} className="mb-1.5 block text-[0.95rem] font-semibold">
+      <label
+        htmlFor={id}
+        className={`mb-1.5 block text-[0.95rem] font-semibold ${compactLabel ? 'max-md:sr-only' : ''}`}
+      >
         {labels.label}
       </label>
       <div
-        className={`flex min-h-13 overflow-hidden rounded-[var(--radius-card)] border bg-white focus-within:outline-3 focus-within:outline-offset-2 focus-within:outline-sky-deep ${
+        className={`flex min-h-13 overflow-hidden rounded-[var(--radius-card)] border bg-white ${compactLabel ? 'max-md:min-h-15 max-md:rounded-2xl' : ''} focus-within:outline-3 focus-within:outline-offset-2 focus-within:outline-sky-deep ${
           error ? 'border-2 border-ink' : 'border-control'
         }`}
       >
