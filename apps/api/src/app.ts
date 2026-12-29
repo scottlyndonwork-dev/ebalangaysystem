@@ -160,6 +160,7 @@ export async function buildApp({
   await app.register(healthRoutes);
   await app.register(authRoutes, { prefix: '/v1/auth' });
   await app.register(waitlistRoutes, { prefix: '/v1/waitlist' });
+  if (env.API_MODE === 'waitlist') return app;
   await app.register(meRoutes, { prefix: '/v1/me' });
   await app.register(meStoreRoutes, { prefix: '/v1/me' });
   await app.register(notificationRoutes, { prefix: '/v1/me/notifications' });

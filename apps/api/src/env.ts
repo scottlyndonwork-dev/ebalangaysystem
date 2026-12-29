@@ -19,6 +19,11 @@ const bool = z
 const envSchema = z
   .object({
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+    /**
+     * waitlist: serve only health, auth and /v1/waitlist (the pre-launch site). No sockets,
+     * queues, admin, push or uploads, so their production requirements are skipped.
+     */
+    API_MODE: z.enum(['full', 'waitlist']).default('full'),
     HOST: z.string().default('0.0.0.0'),
     PORT: z.coerce.number().int().positive().default(4000),
     LOG_LEVEL: z
@@ -129,21 +134,22 @@ const envSchema = z
         if (!env[key])
           ctx.addIssue({ code: 'custom', path: [key], message: 'Required in production' });
       }
-      if (env.PUSH_DRIVER !== 'expo') {
+      const full = env.API_MODE === 'full';
+      if (full && env.PUSH_DRIVER !== 'expo') {
         ctx.addIssue({
           code: 'custom',
           path: ['PUSH_DRIVER'],
           message: 'Must be expo in production',
         });
       }
-      if (env.ADMIN_IP_ALLOWLIST.length === 0) {
+      if (full && env.ADMIN_IP_ALLOWLIST.length === 0) {
         ctx.addIssue({
           code: 'custom',
           path: ['ADMIN_IP_ALLOWLIST'],
           message: 'Required in production',
         });
       }
-      if (env.STORAGE_DRIVER !== 'r2') {
+      if (full && env.STORAGE_DRIVER !== 'r2') {
         ctx.addIssue({
           code: 'custom',
           path: ['STORAGE_DRIVER'],

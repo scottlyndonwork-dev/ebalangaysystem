@@ -21,16 +21,17 @@ try {
 
 const redis = createRedis(env.REDIS_URL);
 // Only for Bull Board here; jobs run in the worker process (src/workers).
-const queues = createQueues(bullConnection(env.REDIS_URL));
+const full = env.API_MODE === 'full';
+const queues = full ? createQueues(bullConnection(env.REDIS_URL)) : undefined;
 const app = await buildApp({ env, db, redis, queues });
-attachRealtime(app);
+if (full) attachRealtime(app);
 redis.on('error', (err) => app.log.error({ err }, 'redis error'));
 await redis.connect().catch((err: unknown) => app.log.error({ err }, 'redis connect failed'));
 
 const shutdown = async (signal: string) => {
   app.log.info({ signal }, 'shutting down');
   await app.close();
-  await Promise.allSettled([db.$disconnect(), redis.quit(), closeQueues(queues)]);
+  await Promise.allSettled([db.$disconnect(), redis.quit(), queues && closeQueues(queues)]);
   process.exit(0);
 };
 process.on('SIGINT', () => void shutdown('SIGINT'));

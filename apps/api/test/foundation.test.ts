@@ -85,4 +85,36 @@ describe('config', () => {
     });
     expect(env.DOCS_ENABLED).toBe(false);
   });
+
+  it('waitlist mode skips the push, storage and admin requirements in production', () => {
+    const base = {
+      NODE_ENV: 'production',
+      SMS_DRIVER: 'semaphore',
+      SEMAPHORE_API_KEY: 'k',
+      CORS_ORIGINS: 'https://ebalangay.ph',
+      SMS_DAILY_CAP: '500',
+      TURNSTILE_SECRET_KEY: 'turnstile-secret',
+    } as const;
+    expect(() => testEnv(base)).toThrow(/PUSH_DRIVER/);
+    expect(testEnv({ ...base, API_MODE: 'waitlist' }).API_MODE).toBe('waitlist');
+    expect(() => testEnv({ ...base, API_MODE: 'waitlist', TURNSTILE_SECRET_KEY: '' })).toThrow(
+      /TURNSTILE_SECRET_KEY/,
+    );
+  });
+});
+
+describe('waitlist mode', () => {
+  it('serves health, auth and waitlist routes only', async () => {
+    const { app, close } = await buildTestApp({ env: { API_MODE: 'waitlist' } });
+    try {
+      await app.ready();
+      expect((await request(app.server).get('/v1/health')).status).toBe(200);
+      expect(app.hasRoute({ method: 'POST', url: '/v1/auth/refresh' })).toBe(true);
+      expect(app.hasRoute({ method: 'GET', url: '/v1/waitlist/me' })).toBe(true);
+      expect(app.hasRoute({ method: 'GET', url: '/v1/stores/merchants' })).toBe(false);
+      expect((await request(app.server).get('/v1/admin/users')).status).toBe(404);
+    } finally {
+      await close();
+    }
+  });
 });

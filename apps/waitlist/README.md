@@ -124,13 +124,16 @@ pnpm --filter @ebalangay/waitlist test:e2e        # browser tests
 
 ## Deployment
 
-- **Site:** Vercel, Singapore region, project root `apps/waitlist`. Build `pnpm --filter @ebalangay/waitlist build`, framework Next.js.
-- **API:** the existing Railway service. The waitlist adds no new service, worker or queue.
-- **Order:**
-  1. Run `prisma migrate deploy` on the API (the CI step).
-  2. Deploy the API.
-  3. Deploy the site.
-- **Deploys only from GitHub Actions.** CI currently runs lint, typecheck, tests and Prettier. A deploy job for this site still has to be added next to the others.
+- **Site:** Vercel, Singapore (`sin1`), project root `apps/waitlist`. Settings are in [vercel.json](vercel.json): Turbo builds the workspace packages first, and Git deploys are off.
+- **API:** Railway, Singapore, with `API_MODE=waitlist` until the full system launches. That mode serves only health, auth and `/v1/waitlist`, starts no Socket.IO or queues, and skips the push, storage and admin-allowlist checks. Settings are in [../api/railway.json](../api/railway.json); set the service's config file path to `/apps/api/railway.json`.
+- **Database:** Postgres with PostGIS. Before the first deploy, run the same bootstrap SQL as CI (the `ebalangay_app` role, the `extensions` schema, PostGIS and pg_trgm). The app connects as `ebalangay_app`, never as a superuser.
+- **Order** ([deploy-waitlist.yml](../../.github/workflows/deploy-waitlist.yml)): after CI passes on `main`, or run by hand:
+  1. `railway up` builds the API, and Railway's pre-deploy step runs `prisma migrate deploy`.
+  2. The API goes live once `/v1/health` answers.
+  3. `vercel build` and `vercel deploy --prebuilt --prod` publish the site.
+- **GitHub settings** (environment `production`):
+  - Secrets: `RAILWAY_TOKEN` (a project token), `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`.
+  - Optional variable: `RAILWAY_API_SERVICE`, if the service isn't called `api`.
 - **Cloudflare:**
   - DNS and WAF in front of the site.
   - Create the Turnstile widget in Invisible mode for the site's domain.
