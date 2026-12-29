@@ -203,7 +203,7 @@ export function StorySection({ t }: { t: WaitlistResources }) {
           )}
         </div>
         <div>
-          <Boat placed={10} className="mx-auto max-w-sm" />
+          <FloatingBoat />
           <PhotoSlot slot="story" className="mt-6" />
         </div>
       </div>
@@ -321,3 +321,43 @@ const BoxIcon = () => (
     <path d="M12 11.5v9" />
   </Icon>
 );
+
+/** One wave strip, two periods wide, so sliding it by half loops without a seam. */
+const WAVE = 'M0 10Q25 2 50 10T100 10T150 10T200 10T250 10T300 10T350 10T400 10V24H0Z';
+
+/** The finished boat riding on the river: it bobs, and the front wave covers the hull. */
+function FloatingBoat() {
+  return (
+    <div className="relative mx-auto max-w-sm overflow-hidden px-4 pt-6 pb-1">
+      {/* Back wave, behind the boat */}
+      <svg
+        aria-hidden
+        viewBox="0 0 400 24"
+        preserveAspectRatio="none"
+        className="wave-drift-slow absolute bottom-0 left-0 h-20 w-[200%] text-sky/25"
+      >
+        <path d={WAVE} fill="currentColor" />
+      </svg>
+      <div className="bob relative">
+        <Boat placed={10} className="mx-auto max-w-sm" />
+      </div>
+      {/* Front waves, over the bottom of the hull */}
+      <svg
+        aria-hidden
+        viewBox="0 0 400 24"
+        preserveAspectRatio="none"
+        className="wave-drift absolute bottom-0 left-0 h-14 w-[200%] text-sky/60"
+      >
+        <path d={WAVE} fill="currentColor" />
+      </svg>
+      <svg
+        aria-hidden
+        viewBox="0 0 400 24"
+        preserveAspectRatio="none"
+        className="wave-drift-back absolute -bottom-2 left-0 h-10 w-[200%] text-sky-deep/45"
+      >
+        <path d={WAVE} fill="currentColor" />
+      </svg>
+    </div>
+  );
+}

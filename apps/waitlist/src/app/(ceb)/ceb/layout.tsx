@@ -10,6 +10,8 @@ export const metadata: Metadata = {
   metadataBase,
   title: { default: t.meta.customerTitle, template: `%s · ${t.meta.siteName}` },
   description: t.meta.customerDescription,
+  // Home screen on iPhone: opens full screen with the eBalangay name under the icon.
+  appleWebApp: { capable: true, title: t.meta.siteName, statusBarStyle: 'default' },
 };
 
 export const viewport: Viewport = {

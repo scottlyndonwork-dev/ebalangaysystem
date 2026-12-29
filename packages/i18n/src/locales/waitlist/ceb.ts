@@ -27,6 +27,11 @@ export const waitlistCeb: Stringify<WaitlistResources> = {
     termsTitle: 'Mga Termino',
   },
 
+  pwa: {
+    account: 'Akong account',
+    business: 'Waitlist sa negosyo',
+  },
+
   header: {
     logo: 'eBalangay home',
     language: 'Pinulongan',

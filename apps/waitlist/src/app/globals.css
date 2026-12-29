@@ -131,10 +131,45 @@
 .fade-swap {
   animation: fade 220ms ease-out both;
 }
+/* The About boat: a slow bob and tilt, waves sliding under it. */
+@keyframes bob {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-1.5deg);
+  }
+  50% {
+    transform: translateY(-7px) rotate(1.5deg);
+  }
+}
+@keyframes wave-slide {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+.bob {
+  animation: bob 4.5s ease-in-out infinite;
+  transform-origin: 50% 80%;
+}
+.wave-drift {
+  animation: wave-slide 7s linear infinite;
+}
+.wave-drift-slow {
+  animation: wave-slide 12s linear infinite reverse;
+}
+.wave-drift-back {
+  animation: wave-slide 9s linear infinite reverse;
+}
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
   }
+  .bob,
+  .wave-drift,
+  .wave-drift-slow,
+  .wave-drift-back,
   .rise,
   .rise-late,
   .reveal-in,

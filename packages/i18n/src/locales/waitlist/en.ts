@@ -19,6 +19,12 @@ export const waitlistEn = {
     termsTitle: 'Terms',
   },
 
+  // Installed app (home screen shortcut) names.
+  pwa: {
+    account: 'My account',
+    business: 'Business waitlist',
+  },
+
   header: {
     logo: 'eBalangay home',
     language: 'Language',
