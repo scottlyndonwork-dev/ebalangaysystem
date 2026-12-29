@@ -58,7 +58,7 @@ export const waitlistPrivacyEn: LegalDoc = {
       heading: 'Who receives it',
       list: [
         'Semaphore, our text message provider, receives your number and the message we send.',
-        'Cloudflare runs the check that stops automated sign-ups and sees technical data from your browser.',
+        'Cloudflare runs the check that stops automated sign-ups (Turnstile) and sees technical data from your browser. Its Turnstile Privacy Addendum explains how it handles that data: https://www.cloudflare.com/turnstile-privacy-policy/',
         'Our hosting providers, Railway and Vercel, store and run the service for us.',
       ],
       after: [

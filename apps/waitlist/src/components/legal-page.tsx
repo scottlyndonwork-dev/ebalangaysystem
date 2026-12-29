@@ -16,6 +16,25 @@ const lines = (items: string[] = []) =>
     )
     .map((line) => fill(line, values));
 
+/** Shows a full https:// address in a line as a link that opens in a new tab. */
+function withLinks(line: string) {
+  return line.split(/(https:\/\/\S+[^\s.,;:)])/).map((part, i) =>
+    i % 2 ? (
+      <a
+        key={part}
+        href={part}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="font-semibold break-all text-sky-deep underline underline-offset-4"
+      >
+        {part}
+      </a>
+    ) : (
+      part
+    ),
+  );
+}
+
 export function LegalPage({ doc }: { doc: LegalDoc }) {
   const t = waitlistStrings('en');
   return (
@@ -52,19 +71,19 @@ export function LegalPage({ doc }: { doc: LegalDoc }) {
               <h2 className="text-2xl leading-tight font-bold">{s.heading}</h2>
               {body.map((p) => (
                 <p key={p} className="mt-3">
-                  {p}
+                  {withLinks(p)}
                 </p>
               ))}
               {list.length > 0 && (
                 <ul className="mt-3 flex list-disc flex-col gap-2 pl-6">
                   {list.map((li) => (
-                    <li key={li}>{li}</li>
+                    <li key={li}>{withLinks(li)}</li>
                   ))}
                 </ul>
               )}
               {after.map((p) => (
                 <p key={p} className="mt-3">
-                  {p}
+                  {withLinks(p)}
                 </p>
               ))}
             </section>
